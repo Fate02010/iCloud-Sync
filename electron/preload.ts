@@ -1,73 +1,75 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { ElectronAPI } from '@shared/ipc-types'
+import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
+import type { ElectronAPI, MainToRendererEvents } from '@shared/ipc-types'
 
 const api: ElectronAPI = {
   auth: {
-    login: (appleId, password) => ipcRenderer.invoke('auth:login', appleId, password),
-    verify2FA: (code) => ipcRenderer.invoke('auth:verify-2fa', code),
-    logout: (accountId) => ipcRenderer.invoke('auth:logout', accountId),
+    login: (appleId, password) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGIN, appleId, password),
+    verify2FA: (code) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_VERIFY_2FA, code),
+    logout: (accountId) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT, accountId),
   },
   account: {
-    list: () => ipcRenderer.invoke('account:list'),
-    switch: (accountId) => ipcRenderer.invoke('account:switch', accountId),
-    remove: (accountId) => ipcRenderer.invoke('account:remove', accountId),
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.ACCOUNT_LIST),
+    switch: (accountId) => ipcRenderer.invoke(IPC_CHANNELS.ACCOUNT_SWITCH, accountId),
+    remove: (accountId) => ipcRenderer.invoke(IPC_CHANNELS.ACCOUNT_REMOVE, accountId),
   },
   photo: {
-    list: (options) => ipcRenderer.invoke('photo:list', options),
-    albums: () => ipcRenderer.invoke('photo:albums'),
-    thumbnail: (photoId) => ipcRenderer.invoke('photo:thumbnail', photoId),
-    detail: (photoId) => ipcRenderer.invoke('photo:detail', photoId),
+    list: (options) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_LIST, options),
+    albums: () => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_ALBUMS),
+    thumbnail: (photoId) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_THUMBNAIL, photoId),
+    detail: (photoId) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_DETAIL, photoId),
   },
   download: {
-    start: (fileIds, targetDir) => ipcRenderer.invoke('download:start', fileIds, targetDir),
-    pause: (taskId) => ipcRenderer.invoke('download:pause', taskId),
-    resume: (taskId) => ipcRenderer.invoke('download:resume', taskId),
-    cancel: (taskId) => ipcRenderer.invoke('download:cancel', taskId),
-    retryFailed: (taskId) => ipcRenderer.invoke('download:retry-failed', taskId),
+    start: (fileIds, targetDir) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_START, fileIds, targetDir),
+    pause: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_PAUSE, taskId),
+    resume: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_RESUME, taskId),
+    cancel: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_CANCEL, taskId),
+    retryFailed: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_RETRY_FAILED, taskId),
   },
   sync: {
-    start: () => ipcRenderer.invoke('sync:start'),
-    confirm: () => ipcRenderer.invoke('sync:confirm'),
+    start: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_START),
+    confirm: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_CONFIRM),
   },
   delete: {
-    execute: (fileIds) => ipcRenderer.invoke('delete:execute', fileIds),
+    execute: (fileIds) => ipcRenderer.invoke(IPC_CHANNELS.DELETE_EXECUTE, fileIds),
   },
   system: {
-    selectDirectory: () => ipcRenderer.invoke('system:select-directory'),
-    getDiskSpace: (path) => ipcRenderer.invoke('system:get-disk-space', path),
-    getStorageInfo: () => ipcRenderer.invoke('system:get-storage-info'),
+    selectDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY),
+    getDiskSpace: (path) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_GET_DISK_SPACE, path),
+    getStorageInfo: () => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_GET_STORAGE_INFO),
   },
   settings: {
-    get: () => ipcRenderer.invoke('settings:get'),
-    update: (settings) => ipcRenderer.invoke('settings:update', settings),
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
+    update: (settings) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_UPDATE, settings),
   },
   history: {
-    list: (options) => ipcRenderer.invoke('history:list', options),
-    detail: (taskId) => ipcRenderer.invoke('history:detail', taskId),
+    list: (options) => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_LIST, options),
+    detail: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_DETAIL, taskId),
   },
 }
 
 contextBridge.exposeInMainWorld('electronAPI', api)
 
+type EventCallback<K extends keyof MainToRendererEvents> = MainToRendererEvents[K]
+
+const validEventChannels = new Set<string>(MAIN_TO_RENDERER_CHANNELS)
+
 contextBridge.exposeInMainWorld('electronEvents', {
-  on: (channel: string, callback: (...args: unknown[]) => void) => {
-    const validChannels = [
-      'auth:status-changed',
-      'account:switched',
-      'download:progress',
-      'download:complete',
-      'download:error',
-      'sync:preview',
-      'sync:progress',
-      'sync:complete',
-      'delete:progress',
-      'delete:result',
-    ]
-    if (validChannels.includes(channel)) {
-      ipcRenderer.on(channel, (_event, ...args) => callback(...args))
+  on: <K extends keyof MainToRendererEvents>(
+    channel: K,
+    callback: EventCallback<K>,
+  ): (() => void) => {
+    const channelName = channel as string
+    if (!validEventChannels.has(channelName)) {
+      console.warn(`[electronEvents] Unknown event channel: ${channelName}`)
+      return () => {}
     }
-  },
-  off: (channel: string, callback: (...args: unknown[]) => void) => {
-    ipcRenderer.removeListener(channel, callback)
+    const listener = (_event: unknown, ...args: unknown[]) => {
+      (callback as (...args: unknown[]) => void)(...args)
+    }
+    ipcRenderer.on(channelName, listener)
+    return () => {
+      ipcRenderer.removeListener(channelName, listener)
+    }
   },
 })

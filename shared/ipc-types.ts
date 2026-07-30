@@ -85,12 +85,17 @@ export interface AccountInfo {
   appleId: string
   displayName: string
   avatarUrl?: string
-  status: 'online' | 'offline' | 'token_expired'
+  status: AccountStatus
+  isActive: boolean
 }
 
+export type AccountStatus = 'online' | 'offline' | 'token_expired' | 'removed'
+
 export interface SwitchResult {
-  success: boolean
-  account: AccountInfo
+  status: 'switched' | 'need_reauth'
+  account?: AccountInfo
+  settings?: AccountSettings
+  backgroundTasks?: string
 }
 
 export interface PhotoListOptions {
@@ -166,8 +171,8 @@ export interface AccountSettings {
   rememberLogin: boolean
   tlsValidation: boolean
   diskSpaceWarning: number
-  language: string
-  theme: 'light' | 'dark' | 'auto'
+  language: 'zh-CN' | 'en-US'
+  theme: 'light' | 'dark' | 'system'
 }
 
 export interface DownloadProgress {

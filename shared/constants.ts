@@ -28,3 +28,78 @@ export const DIRECTORY_STRUCTURES = {
   'year-month-day': '{year}/{month}/{day}',
   'flat': '',
 } as const
+
+/** IPC channel names shared between preload and main process handlers. */
+export const IPC_CHANNELS = {
+  // Auth: renderer -> main
+  AUTH_LOGIN: 'auth:login',
+  AUTH_VERIFY_2FA: 'auth:verify-2fa',
+  AUTH_LOGOUT: 'auth:logout',
+  // Auth: main -> renderer
+  AUTH_STATUS_CHANGED: 'auth:status-changed',
+
+  // Account: renderer -> main
+  ACCOUNT_LIST: 'account:list',
+  ACCOUNT_SWITCH: 'account:switch',
+  ACCOUNT_REMOVE: 'account:remove',
+  // Account: main -> renderer
+  ACCOUNT_SWITCHED: 'account:switched',
+
+  // Photo: renderer -> main
+  PHOTO_LIST: 'photo:list',
+  PHOTO_ALBUMS: 'photo:albums',
+  PHOTO_THUMBNAIL: 'photo:thumbnail',
+  PHOTO_DETAIL: 'photo:detail',
+
+  // Download: renderer -> main
+  DOWNLOAD_START: 'download:start',
+  DOWNLOAD_PAUSE: 'download:pause',
+  DOWNLOAD_RESUME: 'download:resume',
+  DOWNLOAD_CANCEL: 'download:cancel',
+  DOWNLOAD_RETRY_FAILED: 'download:retry-failed',
+  // Download: main -> renderer
+  DOWNLOAD_PROGRESS: 'download:progress',
+  DOWNLOAD_COMPLETE: 'download:complete',
+  DOWNLOAD_ERROR: 'download:error',
+
+  // Sync: renderer -> main
+  SYNC_START: 'sync:start',
+  SYNC_CONFIRM: 'sync:confirm',
+  // Sync: main -> renderer
+  SYNC_PREVIEW: 'sync:preview',
+  SYNC_PROGRESS: 'sync:progress',
+  SYNC_COMPLETE: 'sync:complete',
+
+  // Delete: renderer -> main
+  DELETE_EXECUTE: 'delete:execute',
+  // Delete: main -> renderer
+  DELETE_PROGRESS: 'delete:progress',
+  DELETE_RESULT: 'delete:result',
+
+  // System: renderer -> main
+  SYSTEM_SELECT_DIRECTORY: 'system:select-directory',
+  SYSTEM_GET_DISK_SPACE: 'system:get-disk-space',
+  SYSTEM_GET_STORAGE_INFO: 'system:get-storage-info',
+
+  // Settings: renderer -> main
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_UPDATE: 'settings:update',
+
+  // History: renderer -> main
+  HISTORY_LIST: 'history:list',
+  HISTORY_DETAIL: 'history:detail',
+} as const
+
+/** Channels that the main process sends to the renderer (events, not invoke). */
+export const MAIN_TO_RENDERER_CHANNELS: readonly string[] = [
+  IPC_CHANNELS.AUTH_STATUS_CHANGED,
+  IPC_CHANNELS.ACCOUNT_SWITCHED,
+  IPC_CHANNELS.DOWNLOAD_PROGRESS,
+  IPC_CHANNELS.DOWNLOAD_COMPLETE,
+  IPC_CHANNELS.DOWNLOAD_ERROR,
+  IPC_CHANNELS.SYNC_PREVIEW,
+  IPC_CHANNELS.SYNC_PROGRESS,
+  IPC_CHANNELS.SYNC_COMPLETE,
+  IPC_CHANNELS.DELETE_PROGRESS,
+  IPC_CHANNELS.DELETE_RESULT,
+] as const
