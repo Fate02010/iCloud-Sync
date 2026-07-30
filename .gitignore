@@ -31,3 +31,10 @@ pnpm-debug.log*
 
 # Test coverage
 coverage/
+
+# Native addon build
+native/target/
+*.node
+
+# Electron builder cache
+.electron-builder-cache/

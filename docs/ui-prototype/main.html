@@ -1,0 +1,935 @@
+<title>iCloud Sync - Photos</title>
+<style>
+  :root {
+    --bg: #F5F5F7;
+    --sidebar-bg: rgba(245, 245, 247, 0.85);
+    --sidebar-w: 230px;
+    --surface: #FFFFFF;
+    --surface-hover: rgba(0, 0, 0, 0.03);
+    --surface-active: rgba(0, 122, 255, 0.08);
+    --card-border: rgba(0, 0, 0, 0.06);
+    --text-primary: #1D1D1F;
+    --text-secondary: #86868B;
+    --text-tertiary: #AEAEB2;
+    --blue: #007AFF;
+    --blue-soft: rgba(0, 122, 255, 0.08);
+    --green: #34C759;
+    --red: #FF3B30;
+    --orange: #FF9500;
+    --divider: rgba(0, 0, 0, 0.06);
+    --scrollbar: rgba(0, 0, 0, 0.15);
+    --check-bg: rgba(0, 122, 255, 0.85);
+    --overlay: rgba(0, 0, 0, 0.03);
+    --statusbar-bg: rgba(245, 245, 247, 0.9);
+    --badge-bg: rgba(0, 122, 255, 0.1);
+    --badge-text: #007AFF;
+    --toolbar-bg: rgba(255, 255, 255, 0.75);
+    --nav-active: rgba(0, 122, 255, 0.1);
+    --backdrop: blur(40px) saturate(180%);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.04);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.06);
+    --avatar-ring: rgba(0, 122, 255, 0.3);
+    --photo-radius: 6px;
+    --month-gap: 36px;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg: #000000;
+    --sidebar-bg: rgba(28, 28, 30, 0.85);
+    --surface: #1C1C1E;
+    --surface-hover: rgba(255, 255, 255, 0.04);
+    --surface-active: rgba(10, 132, 255, 0.12);
+    --card-border: rgba(255, 255, 255, 0.06);
+    --text-primary: #F5F5F7;
+    --text-secondary: #98989D;
+    --text-tertiary: #636366;
+    --blue: #0A84FF;
+    --blue-soft: rgba(10, 132, 255, 0.12);
+    --divider: rgba(255, 255, 255, 0.06);
+    --scrollbar: rgba(255, 255, 255, 0.15);
+    --check-bg: rgba(10, 132, 255, 0.9);
+    --overlay: rgba(255, 255, 255, 0.02);
+    --statusbar-bg: rgba(28, 28, 30, 0.9);
+    --badge-bg: rgba(10, 132, 255, 0.18);
+    --badge-text: #409CFF;
+    --toolbar-bg: rgba(28, 28, 30, 0.75);
+    --nav-active: rgba(10, 132, 255, 0.15);
+    --avatar-ring: rgba(10, 132, 255, 0.4);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.2);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.3);
+  }}
+  :root[data-theme="dark"] {
+    --bg: #000000;
+    --sidebar-bg: rgba(28, 28, 30, 0.85);
+    --surface: #1C1C1E;
+    --surface-hover: rgba(255, 255, 255, 0.04);
+    --surface-active: rgba(10, 132, 255, 0.12);
+    --card-border: rgba(255, 255, 255, 0.06);
+    --text-primary: #F5F5F7;
+    --text-secondary: #98989D;
+    --text-tertiary: #636366;
+    --blue: #0A84FF;
+    --blue-soft: rgba(10, 132, 255, 0.12);
+    --divider: rgba(255, 255, 255, 0.06);
+    --scrollbar: rgba(255, 255, 255, 0.15);
+    --check-bg: rgba(10, 132, 255, 0.9);
+    --overlay: rgba(255, 255, 255, 0.02);
+    --statusbar-bg: rgba(28, 28, 30, 0.9);
+    --badge-bg: rgba(10, 132, 255, 0.18);
+    --badge-text: #409CFF;
+    --toolbar-bg: rgba(28, 28, 30, 0.75);
+    --nav-active: rgba(10, 132, 255, 0.15);
+    --avatar-ring: rgba(10, 132, 255, 0.4);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.2);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.3);
+  }
+  :root[data-theme="light"] {
+    --bg: #F5F5F7;
+    --sidebar-bg: rgba(245, 245, 247, 0.85);
+    --surface: #FFFFFF;
+    --surface-hover: rgba(0, 0, 0, 0.03);
+    --surface-active: rgba(0, 122, 255, 0.08);
+    --card-border: rgba(0, 0, 0, 0.06);
+    --text-primary: #1D1D1F;
+    --text-secondary: #86868B;
+    --text-tertiary: #AEAEB2;
+    --blue: #007AFF;
+    --blue-soft: rgba(0, 122, 255, 0.08);
+    --divider: rgba(0, 0, 0, 0.06);
+    --scrollbar: rgba(0, 0, 0, 0.15);
+    --check-bg: rgba(0, 122, 255, 0.85);
+    --overlay: rgba(0, 0, 0, 0.03);
+    --statusbar-bg: rgba(245, 245, 247, 0.9);
+    --badge-bg: rgba(0, 122, 255, 0.1);
+    --badge-text: #007AFF;
+    --toolbar-bg: rgba(255, 255, 255, 0.75);
+    --nav-active: rgba(0, 122, 255, 0.1);
+    --avatar-ring: rgba(0, 122, 255, 0.3);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.04);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.06);
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    background:var(--bg);color:var(--text-primary);
+    height:100vh;display:flex;overflow:hidden;
+  }
+
+  ::-webkit-scrollbar{width:6px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:3px;}
+
+  /* ── SIDEBAR ── */
+  .sidebar{
+    width:var(--sidebar-w);min-width:var(--sidebar-w);height:100vh;
+    background:var(--sidebar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);
+    border-right:1px solid var(--card-border);
+    display:flex;flex-direction:column;
+    -webkit-user-select:none;user-select:none;
+    z-index:10;
+  }
+  .sidebar-top{padding:20px 16px 12px;border-bottom:1px solid var(--divider);}
+
+  /* account switcher */
+  .account-switcher{
+    display:flex;align-items:center;gap:10px;
+    padding:8px 10px;border-radius:10px;cursor:pointer;
+    transition:background .15s;position:relative;
+  }
+  .account-switcher:hover{background:var(--surface-hover);}
+  .account-avatar{
+    width:36px;height:36px;border-radius:50%;
+    background:linear-gradient(135deg,#007AFF,#5856D6);
+    display:flex;align-items:center;justify-content:center;
+    color:#fff;font-weight:700;font-size:14px;flex-shrink:0;
+    box-shadow:0 0 0 2px var(--avatar-ring);
+  }
+  .account-info{flex:1;min-width:0;}
+  .account-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .account-email{font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .account-chevron{color:var(--text-tertiary);flex-shrink:0;transition:transform .2s;}
+  .account-switcher.open .account-chevron{transform:rotate(180deg);}
+
+  /* account dropdown */
+  .account-dropdown{
+    position:absolute;top:calc(100% + 6px);left:0;right:0;
+    background:var(--surface);border:1px solid var(--card-border);
+    border-radius:12px;box-shadow:var(--shadow-md);
+    padding:6px;z-index:20;display:none;
+    animation:dropIn .2s cubic-bezier(.16,1,.3,1);
+  }
+  .account-dropdown.open{display:block;}
+  @keyframes dropIn{from{opacity:0;transform:translateY(-6px) scale(.97);}}
+  .dropdown-item{
+    display:flex;align-items:center;gap:10px;
+    padding:8px 10px;border-radius:8px;cursor:pointer;
+    transition:background .12s;font-size:13px;
+  }
+  .dropdown-item:hover{background:var(--surface-hover);}
+  .dropdown-item.active{background:var(--surface-active);}
+  .dropdown-avatar{
+    width:28px;height:28px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    color:#fff;font-weight:700;font-size:11px;flex-shrink:0;
+  }
+  .dropdown-item-info{flex:1;min-width:0;}
+  .dropdown-item-name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .dropdown-item-email{font-size:11px;color:var(--text-secondary);}
+  .dropdown-check{color:var(--blue);opacity:0;}
+  .dropdown-item.active .dropdown-check{opacity:1;}
+  .dropdown-divider{height:1px;background:var(--divider);margin:4px 8px;}
+  .dropdown-add{color:var(--blue);font-weight:500;}
+  .dropdown-add svg{color:var(--blue);}
+
+  /* nav */
+  .sidebar-nav{flex:1;padding:12px 10px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;}
+  .nav-item{
+    display:flex;align-items:center;gap:10px;
+    padding:9px 12px;border-radius:8px;cursor:pointer;
+    font-size:13px;font-weight:500;color:var(--text-secondary);
+    transition:background .12s,color .12s;
+  }
+  .nav-item:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .nav-item.active{background:var(--nav-active);color:var(--blue);font-weight:600;}
+  .nav-item svg{flex-shrink:0;width:18px;height:18px;}
+  .nav-item.active svg{color:var(--blue);}
+  .nav-badge{
+    margin-left:auto;font-size:11px;font-weight:600;
+    background:var(--badge-bg);color:var(--badge-text);
+    padding:1px 7px;border-radius:10px;
+  }
+  .nav-section{
+    font-size:11px;font-weight:600;color:var(--text-tertiary);
+    padding:16px 12px 6px;letter-spacing:.04em;text-transform:uppercase;
+  }
+
+  /* sidebar footer */
+  .sidebar-footer{
+    padding:12px 16px;border-top:1px solid var(--divider);
+    display:flex;align-items:center;gap:8px;
+  }
+  .storage-bar{flex:1;height:4px;background:var(--overlay);border-radius:2px;overflow:hidden;}
+  .storage-fill{height:100%;background:var(--blue);border-radius:2px;width:62%;transition:width .3s;}
+  .storage-text{font-size:11px;color:var(--text-tertiary);white-space:nowrap;}
+
+  /* ── MAIN ── */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;}
+
+  /* toolbar */
+  .toolbar{
+    height:52px;display:flex;align-items:center;gap:12px;
+    padding:0 24px;border-bottom:1px solid var(--card-border);
+    background:var(--toolbar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);
+    flex-shrink:0;position:relative;z-index:20;
+  }
+  .toolbar-title{font-size:18px;font-weight:700;letter-spacing:-.02em;margin-right:auto;}
+  .toolbar-group{display:flex;align-items:center;gap:6px;}
+
+  .filter-chip{
+    display:inline-flex;align-items:center;gap:5px;
+    padding:5px 12px;border-radius:8px;font-size:12px;font-weight:500;
+    background:var(--overlay);color:var(--text-secondary);
+    border:1px solid transparent;cursor:pointer;
+    transition:all .15s;white-space:nowrap;
+  }
+  .filter-chip:hover{background:var(--surface-hover);border-color:var(--card-border);}
+  .filter-chip.active{background:var(--blue-soft);color:var(--blue);border-color:rgba(0,122,255,.15);}
+  .filter-chip svg{width:14px;height:14px;}
+
+  /* time filter dropdown */
+  .time-filter{position:relative;}
+  .time-dropdown{
+    position:absolute;top:calc(100% + 6px);left:0;
+    width:340px;background:var(--surface);
+    border:1px solid var(--card-border);border-radius:14px;
+    box-shadow:0 8px 32px rgba(0,0,0,0.12),0 2px 8px rgba(0,0,0,0.06);
+    padding:14px;z-index:100;
+    display:none;animation:dropIn .2s cubic-bezier(.16,1,.3,1);
+  }
+  .time-dropdown.open{display:block;}
+  .time-tabs{
+    display:flex;gap:2px;background:var(--overlay);border-radius:8px;padding:2px;margin-bottom:12px;
+  }
+  .time-tab{
+    flex:1;padding:6px 0;border-radius:6px;font-size:12px;font-weight:600;
+    text-align:center;cursor:pointer;color:var(--text-secondary);
+    transition:all .15s;border:none;background:none;font-family:inherit;
+  }
+  .time-tab.active{background:var(--surface);color:var(--text-primary);box-shadow:var(--shadow-sm);}
+  .time-tab:hover:not(.active){color:var(--text-primary);}
+  .time-panel{display:none;}
+  .time-panel.active{display:block;}
+
+  /* year grid */
+  .year-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;}
+  .year-cell{
+    padding:8px 4px;border-radius:8px;text-align:center;
+    font-size:13px;font-weight:500;cursor:pointer;
+    transition:all .12s;color:var(--text-primary);border:none;background:none;font-family:inherit;
+  }
+  .year-cell:hover{background:var(--surface-hover);}
+  .year-cell.active{background:var(--blue);color:#fff;}
+  .year-cell.disabled{color:var(--text-tertiary);cursor:default;opacity:.5;}
+  .year-cell.disabled:hover{background:none;}
+
+  /* month grid */
+  .month-picker-header{
+    display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;
+  }
+  .month-picker-year{font-size:14px;font-weight:700;}
+  .month-picker-nav{
+    display:flex;gap:4px;
+  }
+  .month-picker-nav button{
+    width:28px;height:28px;border-radius:6px;border:none;
+    background:var(--overlay);cursor:pointer;color:var(--text-secondary);
+    display:flex;align-items:center;justify-content:center;
+    transition:all .12s;font-family:inherit;
+  }
+  .month-picker-nav button:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .month-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
+  .month-cell{
+    padding:8px 4px;border-radius:8px;text-align:center;
+    font-size:12px;font-weight:500;cursor:pointer;
+    transition:all .12s;color:var(--text-primary);border:none;background:none;font-family:inherit;
+  }
+  .month-cell:hover{background:var(--surface-hover);}
+  .month-cell.active{background:var(--blue);color:#fff;}
+  .month-cell.in-range{background:var(--blue-soft);}
+  .month-cell.disabled{color:var(--text-tertiary);cursor:default;opacity:.5;}
+  .month-cell.disabled:hover{background:none;}
+
+  /* date range */
+  .date-range-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+  .date-input{
+    flex:1;height:36px;padding:0 10px;font-size:13px;font-family:inherit;
+    color:var(--text-primary);background:var(--input-bg);
+    border:1.5px solid transparent;border-radius:8px;outline:none;
+    transition:border-color .2s;
+  }
+  .date-input:focus{border-color:var(--blue);}
+  .date-range-sep{color:var(--text-tertiary);font-size:12px;font-weight:500;}
+
+  /* quick picks */
+  .quick-picks{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;}
+  .quick-pick{
+    padding:5px 10px;border-radius:6px;font-size:11px;font-weight:500;
+    background:var(--overlay);color:var(--text-secondary);
+    border:none;cursor:pointer;font-family:inherit;
+    transition:all .12s;
+  }
+  .quick-pick:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .quick-pick.active{background:var(--blue-soft);color:var(--blue);}
+
+  /* filter actions */
+  .filter-actions{
+    display:flex;justify-content:flex-end;gap:6px;
+    margin-top:12px;padding-top:10px;border-top:1px solid var(--divider);
+  }
+  .filter-actions button{
+    padding:6px 14px;border-radius:8px;font-size:12px;font-weight:600;
+    border:none;cursor:pointer;font-family:inherit;transition:all .12s;
+  }
+  .filter-reset{background:none;color:var(--text-secondary);}
+  .filter-reset:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .filter-apply{background:var(--blue);color:#fff;}
+  .filter-apply:hover{filter:brightness(1.1);}
+
+  .active-filter-tag{
+    display:inline-flex;align-items:center;gap:4px;
+    padding:4px 8px 4px 10px;border-radius:6px;font-size:11px;font-weight:600;
+    background:var(--blue-soft);color:var(--blue);
+  }
+  .active-filter-tag button{
+    width:16px;height:16px;border-radius:50%;border:none;
+    background:rgba(0,122,255,.15);color:var(--blue);
+    cursor:pointer;display:flex;align-items:center;justify-content:center;
+    font-size:14px;line-height:1;font-family:inherit;transition:background .12s;
+  }
+  .active-filter-tag button:hover{background:rgba(0,122,255,.25);}
+
+  .tb-btn{
+    height:32px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;
+    border:none;cursor:pointer;font-family:inherit;
+    display:inline-flex;align-items:center;gap:5px;
+    transition:all .12s;
+  }
+  .tb-btn-ghost{background:transparent;color:var(--text-secondary);}
+  .tb-btn-ghost:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .tb-btn-primary{background:var(--blue);color:#fff;}
+  .tb-btn-primary:hover{filter:brightness(1.1);}
+  .tb-btn-primary:disabled{opacity:.35;cursor:not-allowed;filter:none;}
+  .tb-btn svg{width:15px;height:15px;}
+
+  .tb-separator{width:1px;height:20px;background:var(--divider);}
+
+  /* selection info */
+  .selection-bar{
+    display:none;align-items:center;gap:12px;
+    padding:8px 24px;background:var(--blue-soft);
+    border-bottom:1px solid rgba(0,122,255,.1);
+    font-size:13px;font-weight:500;color:var(--blue);
+    flex-shrink:0;
+  }
+  .selection-bar.visible{display:flex;}
+  .selection-bar .sel-count{font-weight:700;}
+  .selection-bar .sel-actions{margin-left:auto;display:flex;gap:6px;}
+
+  /* photo grid */
+  .content{flex:1;overflow-y:auto;padding:0 24px 24px;}
+  .year-group{margin-top:var(--month-gap);}
+  .year-group:first-child{margin-top:20px;}
+  .year-header{
+    font-size:28px;font-weight:800;letter-spacing:-.03em;
+    margin-bottom:8px;padding:0 2px;
+    position:sticky;top:0;z-index:5;
+    background:var(--bg);padding-top:8px;padding-bottom:4px;
+  }
+  .month-group{margin-bottom:28px;}
+  .month-header{
+    display:flex;align-items:baseline;gap:10px;
+    margin-bottom:10px;padding:0 2px;
+  }
+  .month-name{font-size:16px;font-weight:700;letter-spacing:-.01em;}
+  .month-count{font-size:12px;color:var(--text-tertiary);font-weight:500;}
+
+  .photo-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(120px,1fr));
+    gap:3px;
+  }
+  .photo-cell{
+    position:relative;aspect-ratio:1;border-radius:var(--photo-radius);
+    overflow:hidden;cursor:pointer;
+    transition:transform .15s;
+  }
+  .photo-cell:hover{transform:scale(1.02);z-index:2;}
+  .photo-thumb{width:100%;height:100%;object-fit:cover;display:block;}
+
+  /* mock gradient photos */
+  .photo-mock{
+    width:100%;height:100%;
+    display:flex;align-items:flex-end;padding:6px;
+  }
+
+  .photo-check{
+    position:absolute;top:6px;right:6px;width:22px;height:22px;
+    border-radius:50%;border:2px solid rgba(255,255,255,.7);
+    background:rgba(0,0,0,.15);backdrop-filter:blur(4px);
+    display:flex;align-items:center;justify-content:center;
+    opacity:0;transition:opacity .15s;cursor:pointer;
+  }
+  .photo-cell:hover .photo-check{opacity:1;}
+  .photo-cell.selected .photo-check{
+    opacity:1;background:var(--check-bg);border-color:transparent;
+  }
+  .photo-check svg{width:13px;height:13px;color:#fff;opacity:0;}
+  .photo-cell.selected .photo-check svg{opacity:1;}
+
+  .photo-badge{
+    position:absolute;bottom:6px;left:6px;
+    font-size:10px;font-weight:600;color:#fff;
+    background:rgba(0,0,0,.45);backdrop-filter:blur(4px);
+    padding:2px 6px;border-radius:4px;
+    display:flex;align-items:center;gap:3px;
+  }
+  .photo-badge svg{width:10px;height:10px;}
+
+  /* ── STATUS BAR ── */
+  .statusbar{
+    height:36px;display:flex;align-items:center;gap:16px;
+    padding:0 24px;border-top:1px solid var(--card-border);
+    background:var(--statusbar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);
+    font-size:12px;color:var(--text-tertiary);flex-shrink:0;
+  }
+  .status-dot{
+    width:7px;height:7px;border-radius:50%;background:var(--green);
+    flex-shrink:0;
+  }
+  .status-dot.offline{background:var(--red);}
+  .status-dot.syncing{background:var(--orange);animation:pulse 1.2s infinite;}
+  @keyframes pulse{50%{opacity:.4;}}
+  .status-sep{width:1px;height:14px;background:var(--divider);}
+  .status-progress{display:flex;align-items:center;gap:6px;}
+  .mini-progress{width:80px;height:3px;background:var(--overlay);border-radius:2px;overflow:hidden;}
+  .mini-progress-fill{height:100%;background:var(--blue);border-radius:2px;transition:width .3s;}
+  .status-spacer{flex:1;}
+
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+</style>
+
+<div class="sidebar">
+  <div class="sidebar-top">
+    <div class="account-switcher" id="acctSwitcher" onclick="toggleAccountDropdown()">
+      <div class="account-avatar">MJ</div>
+      <div class="account-info">
+        <div class="account-name">Mai Jinchao</div>
+        <div class="account-email">mai***@icloud.com</div>
+      </div>
+      <svg class="account-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+
+      <div class="account-dropdown" id="acctDropdown">
+        <div class="dropdown-item active" onclick="event.stopPropagation()">
+          <div class="dropdown-avatar" style="background:linear-gradient(135deg,#007AFF,#5856D6)">MJ</div>
+          <div class="dropdown-item-info">
+            <div class="dropdown-item-name">Mai Jinchao</div>
+            <div class="dropdown-item-email">mai***@icloud.com</div>
+          </div>
+          <svg class="dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="dropdown-item" onclick="event.stopPropagation()">
+          <div class="dropdown-avatar" style="background:linear-gradient(135deg,#FF9500,#FF3B30)">LY</div>
+          <div class="dropdown-item-info">
+            <div class="dropdown-item-name">Li Yan</div>
+            <div class="dropdown-item-email">liy***@icloud.com</div>
+          </div>
+          <svg class="dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="dropdown-divider"></div>
+        <div class="dropdown-item dropdown-add" onclick="event.stopPropagation()">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="13" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/><path d="M14 9v10M9 14h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <div class="dropdown-item-name">Add Account</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar-nav">
+    <div class="nav-section">Library</div>
+    <div class="nav-item active" data-page="photos" onclick="switchNav(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+      Photos
+    </div>
+    <div class="nav-item" data-page="albums" onclick="switchNav(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      Albums
+    </div>
+
+    <div class="nav-section">Tools</div>
+    <div class="nav-item" data-page="downloads" onclick="switchNav(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Downloads
+      <span class="nav-badge">2</span>
+    </div>
+    <div class="nav-item" data-page="icloud" onclick="switchNav(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+      iCloud
+    </div>
+    <div class="nav-item" data-page="history" onclick="switchNav(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      History
+    </div>
+
+    <div class="nav-section">System</div>
+    <div class="nav-item" data-page="settings" onclick="switchNav(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Settings
+    </div>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="storage-bar"><div class="storage-fill"></div></div>
+    <span class="storage-text">31 GB / 50 GB</span>
+  </div>
+</div>
+
+<div class="main">
+  <div class="toolbar">
+    <span class="toolbar-title">Photos</span>
+
+    <div class="toolbar-group">
+      <!-- Time filter -->
+      <div class="time-filter" id="timeFilter">
+        <div class="filter-chip active" id="timeChip" onclick="toggleTimeDropdown()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span id="timeChipLabel">All Time</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+
+        <div class="time-dropdown" id="timeDropdown">
+          <div class="time-tabs">
+            <button class="time-tab active" onclick="switchTimeTab('year',this)">Year</button>
+            <button class="time-tab" onclick="switchTimeTab('month',this)">Month</button>
+            <button class="time-tab" onclick="switchTimeTab('range',this)">Date Range</button>
+          </div>
+
+          <!-- Year panel -->
+          <div class="time-panel active" id="panel-year">
+            <div class="year-grid" id="yearGrid"></div>
+          </div>
+
+          <!-- Month panel -->
+          <div class="time-panel" id="panel-month">
+            <div class="month-picker-header">
+              <span class="month-picker-year" id="monthPickerYear">2026</span>
+              <div class="month-picker-nav">
+                <button onclick="changePickerYear(-1)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+                <button onclick="changePickerYear(1)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="9 6 15 12 9 18"/></svg></button>
+              </div>
+            </div>
+            <div class="month-grid" id="monthGrid"></div>
+          </div>
+
+          <!-- Date range panel -->
+          <div class="time-panel" id="panel-range">
+            <div class="date-range-row">
+              <input type="date" class="date-input" id="dateFrom" value="2025-01-01">
+              <span class="date-range-sep">to</span>
+              <input type="date" class="date-input" id="dateTo" value="2026-07-30">
+            </div>
+            <div class="quick-picks">
+              <button class="quick-pick" onclick="setQuickRange(7)">Last 7 days</button>
+              <button class="quick-pick" onclick="setQuickRange(30)">Last 30 days</button>
+              <button class="quick-pick" onclick="setQuickRange(90)">Last 3 months</button>
+              <button class="quick-pick" onclick="setQuickRange(180)">Last 6 months</button>
+              <button class="quick-pick active" onclick="setQuickRange(365)">Last year</button>
+              <button class="quick-pick" onclick="setQuickRange(0)">All</button>
+            </div>
+          </div>
+
+          <div class="filter-actions">
+            <button class="filter-reset" onclick="resetTimeFilter()">Reset</button>
+            <button class="filter-apply" onclick="applyTimeFilter()">Apply</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active filter tags -->
+      <div id="activeFilters" style="display:flex;gap:4px;"></div>
+
+      <div class="tb-separator"></div>
+
+      <!-- Type filters -->
+      <div class="filter-chip" onclick="toggleTypeFilter(this,'photo')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+        Photos
+      </div>
+      <div class="filter-chip" onclick="toggleTypeFilter(this,'video')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+        Videos
+      </div>
+    </div>
+
+    <div class="tb-separator"></div>
+
+    <button class="tb-btn tb-btn-ghost" id="selectAllBtn" onclick="toggleSelectAll()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></svg>
+      Select All
+    </button>
+
+    <button class="tb-btn tb-btn-primary" id="downloadBtn" disabled onclick="handleDownload()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Download
+    </button>
+  </div>
+
+  <div class="selection-bar" id="selectionBar">
+    <span><span class="sel-count" id="selCount">0</span> items selected</span>
+    <span style="font-weight:400;color:var(--text-secondary)" id="selSize"></span>
+    <div class="sel-actions">
+      <button class="tb-btn tb-btn-ghost" onclick="clearSelection()">Clear</button>
+    </div>
+  </div>
+
+  <div class="content" id="photoContent"></div>
+
+  <div class="statusbar">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Connected</span>
+    <div class="status-sep"></div>
+    <div class="status-progress">
+      <div class="mini-progress"><div class="mini-progress-fill" style="width:45%"></div></div>
+      <span>128 / 284 files</span>
+    </div>
+    <div class="status-sep"></div>
+    <span>3.2 MB/s</span>
+    <div class="status-spacer"></div>
+    <span>12,847 photos &middot; 1,203 videos</span>
+  </div>
+</div>
+
+<script>
+  /* ── mock data ── */
+  const gradients = [
+    ['#FF6B6B','#EE5A24'],['#74b9ff','#0984e3'],['#55efc4','#00b894'],
+    ['#ffeaa7','#fdcb6e'],['#dfe6e9','#b2bec3'],['#a29bfe','#6c5ce7'],
+    ['#fd79a8','#e84393'],['#fab1a0','#e17055'],['#81ecec','#00cec9'],
+    ['#636e72','#2d3436'],['#ffc048','#ff793f'],['#c7ecee','#22a6b3'],
+    ['#f8a5c2','#e66767'],['#778beb','#546de5'],['#e77f67','#cf6a87'],
+    ['#58B19F','#2C3A47'],['#D6A2E8','#6D214F'],['#B33771','#6F1E51'],
+    ['#82ccdd','#3c6382'],['#b8e994','#6ab04c'],['#f9ca24','#f0932b'],
+    ['#c44569','#574b90'],['#e15f41','#c44569'],['#aaa69d','#574b90'],
+  ];
+
+  function mockPhotos(count) {
+    const photos = [];
+    for (let i = 0; i < count; i++) {
+      const g = gradients[Math.floor(Math.random() * gradients.length)];
+      const isVideo = Math.random() < 0.12;
+      const size = (Math.random() * 12 + 1).toFixed(1);
+      photos.push({ gradient: g, isVideo, size, duration: isVideo ? Math.floor(Math.random()*180+5) : 0 });
+    }
+    return photos;
+  }
+
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const data = [
+    { year: 2026, months: [
+      { month: 7, count: 48 }, { month: 6, count: 62 }, { month: 5, count: 35 },
+      { month: 4, count: 41 }, { month: 3, count: 58 }, { month: 2, count: 29 },
+      { month: 1, count: 44 },
+    ]},
+    { year: 2025, months: [
+      { month: 12, count: 53 }, { month: 11, count: 67 }, { month: 10, count: 38 },
+      { month: 9, count: 45 }, { month: 8, count: 71 },
+    ]},
+  ];
+
+  function fmtDuration(s) {
+    const m = Math.floor(s/60), ss = s%60;
+    return `${m}:${ss.toString().padStart(2,'0')}`;
+  }
+
+  function renderPhotos() {
+    const container = document.getElementById('photoContent');
+    let html = '';
+    data.forEach(yr => {
+      html += `<div class="year-group"><div class="year-header">${yr.year}</div>`;
+      yr.months.forEach(mo => {
+        const photos = mockPhotos(mo.count);
+        html += `<div class="month-group">
+          <div class="month-header">
+            <span class="month-name">${monthNames[mo.month-1]}</span>
+            <span class="month-count">${mo.count} items</span>
+          </div>
+          <div class="photo-grid">`;
+        photos.forEach(p => {
+          html += `<div class="photo-cell" onclick="toggleSelect(this)">
+            <div class="photo-mock" style="background:linear-gradient(135deg,${p.gradient[0]},${p.gradient[1]})"></div>
+            <div class="photo-check" onclick="event.stopPropagation();toggleSelect(this.parentElement)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            ${p.isVideo ? `<div class="photo-badge"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>${fmtDuration(p.duration)}</div>` : ''}
+          </div>`;
+        });
+        html += '</div></div>';
+      });
+      html += '</div>';
+    });
+    container.innerHTML = html;
+  }
+
+  renderPhotos();
+
+  /* ── selection ── */
+  let selectedCount = 0;
+
+  function toggleSelect(cell) {
+    cell.classList.toggle('selected');
+    selectedCount = document.querySelectorAll('.photo-cell.selected').length;
+    updateSelectionUI();
+  }
+
+  function updateSelectionUI() {
+    const bar = document.getElementById('selectionBar');
+    const btn = document.getElementById('downloadBtn');
+    const countEl = document.getElementById('selCount');
+    const sizeEl = document.getElementById('selSize');
+    if (selectedCount > 0) {
+      bar.classList.add('visible');
+      btn.disabled = false;
+      countEl.textContent = selectedCount;
+      sizeEl.textContent = `~ ${(selectedCount * 4.2).toFixed(0)} MB`;
+    } else {
+      bar.classList.remove('visible');
+      btn.disabled = true;
+    }
+  }
+
+  function toggleSelectAll() {
+    const cells = document.querySelectorAll('.photo-cell');
+    const allSelected = selectedCount === cells.length;
+    cells.forEach(c => c.classList.toggle('selected', !allSelected));
+    selectedCount = allSelected ? 0 : cells.length;
+    updateSelectionUI();
+    document.getElementById('selectAllBtn').innerHTML = allSelected
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></svg>Select All'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>Deselect';
+  }
+
+  function clearSelection() {
+    document.querySelectorAll('.photo-cell.selected').forEach(c => c.classList.remove('selected'));
+    selectedCount = 0;
+    updateSelectionUI();
+    document.getElementById('selectAllBtn').innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></svg>Select All';
+  }
+
+  function handleDownload() {
+    alert(`Starting download of ${selectedCount} items...`);
+  }
+
+  /* ── account dropdown ── */
+  function toggleAccountDropdown() {
+    const sw = document.getElementById('acctSwitcher');
+    const dd = document.getElementById('acctDropdown');
+    sw.classList.toggle('open');
+    dd.classList.toggle('open');
+  }
+
+  /* ── time filter ── */
+  let pickerYear = 2026;
+  let selectedYear = null;
+  let selectedMonth = null;
+  const shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  function toggleTimeDropdown() {
+    document.getElementById('timeDropdown').classList.toggle('open');
+  }
+
+  function switchTimeTab(tab, el) {
+    document.querySelectorAll('.time-tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    document.querySelectorAll('.time-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('panel-' + tab).classList.add('active');
+  }
+
+  function renderYearGrid() {
+    const grid = document.getElementById('yearGrid');
+    let html = '';
+    for (let y = 2026; y >= 2018; y--) {
+      const hasData = y >= 2020;
+      const active = y === selectedYear ? ' active' : '';
+      const dis = !hasData ? ' disabled' : '';
+      html += `<button class="year-cell${active}${dis}" onclick="${hasData ? `selectYear(${y})` : ''}">${y}</button>`;
+    }
+    grid.innerHTML = html;
+  }
+
+  function selectYear(y) {
+    selectedYear = selectedYear === y ? null : y;
+    selectedMonth = null;
+    renderYearGrid();
+    renderMonthGrid();
+  }
+
+  function renderMonthGrid() {
+    const grid = document.getElementById('monthGrid');
+    document.getElementById('monthPickerYear').textContent = pickerYear;
+    let html = '';
+    const now = new Date();
+    for (let m = 0; m < 12; m++) {
+      const isFuture = pickerYear > now.getFullYear() || (pickerYear === now.getFullYear() && m > now.getMonth());
+      const active = selectedYear === pickerYear && selectedMonth === m ? ' active' : '';
+      const dis = isFuture ? ' disabled' : '';
+      html += `<button class="month-cell${active}${dis}" onclick="${isFuture ? '' : `selectMonth(${pickerYear},${m})`}">${shortMonths[m]}</button>`;
+    }
+    grid.innerHTML = html;
+  }
+
+  function selectMonth(y, m) {
+    if (selectedYear === y && selectedMonth === m) {
+      selectedMonth = null;
+    } else {
+      selectedYear = y;
+      selectedMonth = m;
+    }
+    renderYearGrid();
+    renderMonthGrid();
+  }
+
+  function changePickerYear(delta) {
+    pickerYear += delta;
+    if (pickerYear > 2026) pickerYear = 2026;
+    if (pickerYear < 2018) pickerYear = 2018;
+    renderMonthGrid();
+  }
+
+  function setQuickRange(days) {
+    document.querySelectorAll('.quick-pick').forEach(p => p.classList.remove('active'));
+    event.target.classList.add('active');
+    const to = new Date();
+    document.getElementById('dateTo').value = to.toISOString().split('T')[0];
+    if (days === 0) {
+      document.getElementById('dateFrom').value = '2018-01-01';
+    } else {
+      const from = new Date(to);
+      from.setDate(from.getDate() - days);
+      document.getElementById('dateFrom').value = from.toISOString().split('T')[0];
+    }
+  }
+
+  function applyTimeFilter() {
+    const chip = document.getElementById('timeChipLabel');
+    const tags = document.getElementById('activeFilters');
+    const activeTab = document.querySelector('.time-tab.active').textContent;
+
+    if (activeTab === 'Year' && selectedYear) {
+      chip.textContent = String(selectedYear);
+      if (selectedMonth !== null) {
+        chip.textContent = `${shortMonths[selectedMonth]} ${selectedYear}`;
+      }
+      tags.innerHTML = `<div class="active-filter-tag">${chip.textContent}<button onclick="resetTimeFilter()">&times;</button></div>`;
+    } else if (activeTab === 'Month' && selectedYear && selectedMonth !== null) {
+      chip.textContent = `${shortMonths[selectedMonth]} ${selectedYear}`;
+      tags.innerHTML = `<div class="active-filter-tag">${chip.textContent}<button onclick="resetTimeFilter()">&times;</button></div>`;
+    } else if (activeTab === 'Date Range') {
+      const from = document.getElementById('dateFrom').value;
+      const to = document.getElementById('dateTo').value;
+      const activeQuick = document.querySelector('.quick-pick.active');
+      if (activeQuick && activeQuick.textContent !== 'All') {
+        chip.textContent = activeQuick.textContent;
+      } else if (from && to) {
+        chip.textContent = `${from} ~ ${to}`;
+      }
+      if (chip.textContent !== 'All Time') {
+        tags.innerHTML = `<div class="active-filter-tag">${chip.textContent}<button onclick="resetTimeFilter()">&times;</button></div>`;
+      } else {
+        tags.innerHTML = '';
+      }
+    } else {
+      chip.textContent = 'All Time';
+      tags.innerHTML = '';
+    }
+
+    document.getElementById('timeDropdown').classList.remove('open');
+  }
+
+  function resetTimeFilter() {
+    selectedYear = null;
+    selectedMonth = null;
+    document.getElementById('timeChipLabel').textContent = 'All Time';
+    document.getElementById('activeFilters').innerHTML = '';
+    document.querySelectorAll('.quick-pick').forEach(p => p.classList.remove('active'));
+    renderYearGrid();
+    renderMonthGrid();
+    document.getElementById('timeDropdown').classList.remove('open');
+  }
+
+  function toggleTypeFilter(el, type) {
+    el.classList.toggle('active');
+  }
+
+  renderYearGrid();
+  renderMonthGrid();
+
+  /* ── close dropdowns on outside click ── */
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.account-switcher')) {
+      document.getElementById('acctSwitcher').classList.remove('open');
+      document.getElementById('acctDropdown').classList.remove('open');
+    }
+    if (!e.target.closest('.time-filter')) {
+      document.getElementById('timeDropdown').classList.remove('open');
+    }
+  });
+
+  /* ── nav ── */
+  function switchNav(el) {
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    el.classList.add('active');
+    document.querySelector('.toolbar-title').textContent =
+      el.textContent.trim().replace(/\d+/g,'').trim();
+  }
+</script>

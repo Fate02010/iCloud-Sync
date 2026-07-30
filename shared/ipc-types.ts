@@ -1,0 +1,265 @@
+export interface ElectronAPI {
+  auth: {
+    login(appleId: string, password: string): Promise<AuthResult>
+    verify2FA(code: string): Promise<AuthResult>
+    logout(accountId: string): Promise<void>
+  }
+  account: {
+    list(): Promise<AccountInfo[]>
+    switch(accountId: string): Promise<SwitchResult>
+    remove(accountId: string): Promise<void>
+  }
+  photo: {
+    list(options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>>
+    albums(): Promise<Album[]>
+    thumbnail(photoId: string): Promise<string>
+    detail(photoId: string): Promise<PhotoDetail>
+  }
+  download: {
+    start(fileIds: string[], targetDir: string): Promise<string>
+    pause(taskId: string): Promise<void>
+    resume(taskId: string): Promise<void>
+    cancel(taskId: string): Promise<void>
+    retryFailed(taskId: string): Promise<void>
+  }
+  sync: {
+    start(): Promise<void>
+    confirm(): Promise<string>
+  }
+  delete: {
+    execute(fileIds: string[]): Promise<void>
+  }
+  system: {
+    selectDirectory(): Promise<string | null>
+    getDiskSpace(path: string): Promise<DiskSpaceInfo>
+    getStorageInfo(): Promise<StorageInfo>
+  }
+  settings: {
+    get(): Promise<AccountSettings>
+    update(settings: Partial<AccountSettings>): Promise<void>
+  }
+  history: {
+    list(options: HistoryListOptions): Promise<PaginatedResult<HistoryTask>>
+    detail(taskId: string): Promise<HistoryTaskDetail>
+  }
+}
+
+export interface MainToRendererEvents {
+  'auth:status-changed': (status: AuthStatus) => void
+  'account:switched': (account: AccountInfo) => void
+  'download:progress': (progress: DownloadProgress) => void
+  'download:complete': (result: DownloadResult) => void
+  'download:error': (error: DownloadError) => void
+  'sync:preview': (preview: SyncPreview) => void
+  'sync:progress': (progress: SyncProgress) => void
+  'sync:complete': (result: SyncResult) => void
+  'delete:progress': (progress: DeleteProgress) => void
+  'delete:result': (result: DeleteResult) => void
+}
+
+export type AuthStatus =
+  | 'not_authenticated'
+  | 'authenticating'
+  | 'waiting_2fa'
+  | 'authenticated'
+  | 'token_expired'
+  | 'locked'
+
+export interface AuthResult {
+  status: AuthStatus
+  userInfo?: UserInfo
+  remainingAttempts?: number
+  unlockAt?: number
+  error?: { code: string; message: string }
+}
+
+export interface UserInfo {
+  accountId: string
+  appleId: string
+  displayName: string
+  avatarUrl?: string
+}
+
+export interface AccountInfo {
+  id: string
+  appleId: string
+  displayName: string
+  avatarUrl?: string
+  status: 'online' | 'offline' | 'token_expired'
+}
+
+export interface SwitchResult {
+  success: boolean
+  account: AccountInfo
+}
+
+export interface PhotoListOptions {
+  accountId?: string
+  page: number
+  pageSize: number
+  year?: number
+  month?: number
+  dateFrom?: string
+  dateTo?: string
+  type?: 'photo' | 'video' | 'all'
+  albumId?: string
+}
+
+export interface PhotoMetadata {
+  id: string
+  remoteId: string
+  filename: string
+  fileType: 'photo' | 'video'
+  mimeType: string
+  fileSize: number
+  width: number
+  height: number
+  takenAt: string
+  albumId?: string
+  downloaded: boolean
+  localPath?: string
+}
+
+export interface PhotoDetail extends PhotoMetadata {
+  checksum: string
+  thumbnailUrl: string
+}
+
+export interface Album {
+  id: string
+  remoteId: string
+  name: string
+  photoCount: number
+  source: 'user' | 'smart'
+}
+
+export interface PaginatedResult<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
+export interface DiskSpaceInfo {
+  total: number
+  free: number
+  used: number
+}
+
+export interface StorageInfo {
+  total: number
+  used: number
+  photos: number
+  videos: number
+  other: number
+  free: number
+}
+
+export interface AccountSettings {
+  downloadDir: string
+  directoryStructure: 'year' | 'year-month' | 'year-month-day' | 'flat'
+  concurrency: number
+  autoRetry: boolean
+  maxRetryAttempts: number
+  resumeDownloads: boolean
+  rememberLogin: boolean
+  tlsValidation: boolean
+  diskSpaceWarning: number
+  language: string
+  theme: 'light' | 'dark' | 'auto'
+}
+
+export interface DownloadProgress {
+  taskId: string
+  totalFiles: number
+  completedFiles: number
+  failedFiles: number
+  totalBytes: number
+  downloadedBytes: number
+  speed: number
+  eta: number
+  currentFile: string
+}
+
+export interface DownloadResult {
+  taskId: string
+  totalFiles: number
+  completedFiles: number
+  failedFiles: number
+  totalBytes: number
+  duration: number
+}
+
+export interface DownloadError {
+  taskId: string
+  fileId: string
+  filename: string
+  error: string
+  retryCount: number
+}
+
+export interface SyncPreview {
+  newPhotos: number
+  newVideos: number
+  totalSize: number
+}
+
+export interface SyncProgress {
+  phase: 'scanning' | 'downloading'
+  progress: number
+  detail: string
+}
+
+export interface SyncResult {
+  newFiles: number
+  totalSize: number
+  duration: number
+  errors: number
+}
+
+export interface DeleteProgress {
+  total: number
+  completed: number
+  currentFile: string
+}
+
+export interface DeleteResult {
+  total: number
+  deleted: number
+  failed: number
+  errors: Array<{ fileId: string; error: string }>
+}
+
+export interface HistoryListOptions {
+  page: number
+  pageSize: number
+  status?: 'completed' | 'failed' | 'partial' | 'cancelled'
+  search?: string
+}
+
+export interface HistoryTask {
+  id: string
+  accountId: string
+  accountEmail: string
+  totalFiles: number
+  completedFiles: number
+  failedFiles: number
+  totalBytes: number
+  status: 'completed' | 'failed' | 'partial' | 'cancelled'
+  createdAt: string
+  completedAt?: string
+}
+
+export interface HistoryTaskDetail extends HistoryTask {
+  targetDir: string
+  photos: number
+  videos: number
+  duration: number
+  avgSpeed: number
+  failedItems: Array<{
+    filename: string
+    error: string
+    retryCount: number
+  }>
+}

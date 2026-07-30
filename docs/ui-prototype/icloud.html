@@ -1,0 +1,695 @@
+<title>iCloud Sync - iCloud Management</title>
+<style>
+  :root {
+    --bg:#F5F5F7;--surface:#FFFFFF;--surface-hover:rgba(0,0,0,.03);
+    --card-border:rgba(0,0,0,.06);--text-primary:#1D1D1F;--text-secondary:#86868B;
+    --text-tertiary:#AEAEB2;--blue:#007AFF;--blue-soft:rgba(0,122,255,.08);
+    --green:#34C759;--green-soft:rgba(52,199,89,.1);--red:#FF3B30;--red-soft:rgba(255,59,48,.08);
+    --orange:#FF9500;--orange-soft:rgba(255,149,0,.1);--divider:rgba(0,0,0,.06);
+    --overlay:rgba(0,0,0,.03);--sidebar-bg:rgba(245,245,247,.85);--sidebar-w:230px;
+    --toolbar-bg:rgba(255,255,255,.75);--statusbar-bg:rgba(245,245,247,.9);
+    --backdrop:blur(40px) saturate(180%);--shadow-sm:0 1px 3px rgba(0,0,0,.04);
+    --shadow-md:0 4px 16px rgba(0,0,0,.06);--nav-active:rgba(0,122,255,.1);
+    --badge-bg:rgba(0,122,255,.1);--badge-text:#007AFF;--scrollbar:rgba(0,0,0,.15);
+    --avatar-ring:rgba(0,122,255,.3);--input-bg:rgba(120,120,128,.06);
+    --purple:#AF52DE;--purple-soft:rgba(175,82,222,.1);
+    --check-bg:var(--blue);--modal-bg:rgba(0,0,0,.4);
+  }
+  @media(prefers-color-scheme:dark){:root{
+    --bg:#000;--surface:#1C1C1E;--surface-hover:rgba(255,255,255,.04);
+    --card-border:rgba(255,255,255,.06);--text-primary:#F5F5F7;--text-secondary:#98989D;
+    --text-tertiary:#636366;--blue:#0A84FF;--blue-soft:rgba(10,132,255,.12);
+    --green:#30D158;--green-soft:rgba(48,209,88,.12);--red:#FF453A;--red-soft:rgba(255,69,58,.12);
+    --orange:#FF9F0A;--orange-soft:rgba(255,159,10,.12);--divider:rgba(255,255,255,.06);
+    --overlay:rgba(255,255,255,.02);--sidebar-bg:rgba(28,28,30,.85);
+    --toolbar-bg:rgba(28,28,30,.75);--statusbar-bg:rgba(28,28,30,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.2);--shadow-md:0 4px 16px rgba(0,0,0,.3);
+    --nav-active:rgba(10,132,255,.15);--badge-bg:rgba(10,132,255,.18);--badge-text:#409CFF;
+    --scrollbar:rgba(255,255,255,.15);--avatar-ring:rgba(10,132,255,.4);
+    --input-bg:rgba(120,120,128,.16);--purple:#BF5AF2;--purple-soft:rgba(191,90,242,.12);
+    --check-bg:var(--blue);--modal-bg:rgba(0,0,0,.6);
+  }}
+  :root[data-theme="dark"]{
+    --bg:#000;--surface:#1C1C1E;--surface-hover:rgba(255,255,255,.04);
+    --card-border:rgba(255,255,255,.06);--text-primary:#F5F5F7;--text-secondary:#98989D;
+    --text-tertiary:#636366;--blue:#0A84FF;--blue-soft:rgba(10,132,255,.12);
+    --green:#30D158;--green-soft:rgba(48,209,88,.12);--red:#FF453A;--red-soft:rgba(255,69,58,.12);
+    --orange:#FF9F0A;--orange-soft:rgba(255,159,10,.12);--divider:rgba(255,255,255,.06);
+    --overlay:rgba(255,255,255,.02);--sidebar-bg:rgba(28,28,30,.85);
+    --toolbar-bg:rgba(28,28,30,.75);--statusbar-bg:rgba(28,28,30,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.2);--shadow-md:0 4px 16px rgba(0,0,0,.3);
+    --nav-active:rgba(10,132,255,.15);--badge-bg:rgba(10,132,255,.18);--badge-text:#409CFF;
+    --scrollbar:rgba(255,255,255,.15);--avatar-ring:rgba(10,132,255,.4);
+    --input-bg:rgba(120,120,128,.16);--purple:#BF5AF2;--purple-soft:rgba(191,90,242,.12);
+    --check-bg:var(--blue);--modal-bg:rgba(0,0,0,.6);
+  }
+  :root[data-theme="light"]{
+    --bg:#F5F5F7;--surface:#FFFFFF;--surface-hover:rgba(0,0,0,.03);
+    --card-border:rgba(0,0,0,.06);--text-primary:#1D1D1F;--text-secondary:#86868B;
+    --text-tertiary:#AEAEB2;--blue:#007AFF;--blue-soft:rgba(0,122,255,.08);
+    --green:#34C759;--green-soft:rgba(52,199,89,.1);--red:#FF3B30;--red-soft:rgba(255,59,48,.08);
+    --orange:#FF9500;--orange-soft:rgba(255,149,0,.1);--divider:rgba(0,0,0,.06);
+    --overlay:rgba(0,0,0,.03);--sidebar-bg:rgba(245,245,247,.85);
+    --toolbar-bg:rgba(255,255,255,.75);--statusbar-bg:rgba(245,245,247,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.04);--shadow-md:0 4px 16px rgba(0,0,0,.06);
+    --nav-active:rgba(0,122,255,.1);--badge-bg:rgba(0,122,255,.1);--badge-text:#007AFF;
+    --scrollbar:rgba(0,0,0,.15);--avatar-ring:rgba(0,122,255,.3);
+    --input-bg:rgba(120,120,128,.06);--purple:#AF52DE;--purple-soft:rgba(175,82,222,.1);
+    --check-bg:var(--blue);--modal-bg:rgba(0,0,0,.4);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg);color:var(--text-primary);height:100vh;display:flex;overflow:hidden;}
+  ::-webkit-scrollbar{width:6px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:3px;}
+
+  .sidebar{width:var(--sidebar-w);min-width:var(--sidebar-w);height:100vh;background:var(--sidebar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);border-right:1px solid var(--card-border);display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;}
+  .sidebar-top{padding:20px 16px 12px;border-bottom:1px solid var(--divider);}
+  .account-switcher{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;transition:background .15s;}
+  .account-switcher:hover{background:var(--surface-hover);}
+  .account-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#007AFF,#5856D6);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex-shrink:0;box-shadow:0 0 0 2px var(--avatar-ring);}
+  .account-info{flex:1;min-width:0;}
+  .account-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .account-email{font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .sidebar-nav{flex:1;padding:12px 10px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;color:var(--text-secondary);transition:background .12s,color .12s;}
+  .nav-item:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .nav-item.active{background:var(--nav-active);color:var(--blue);font-weight:600;}
+  .nav-item svg{flex-shrink:0;width:18px;height:18px;}.nav-item.active svg{color:var(--blue);}
+  .nav-badge{margin-left:auto;font-size:11px;font-weight:600;background:var(--badge-bg);color:var(--badge-text);padding:1px 7px;border-radius:10px;}
+  .nav-section{font-size:11px;font-weight:600;color:var(--text-tertiary);padding:16px 12px 6px;letter-spacing:.04em;text-transform:uppercase;}
+  .sidebar-footer{padding:12px 16px;border-top:1px solid var(--divider);display:flex;align-items:center;gap:8px;}
+  .storage-bar{flex:1;height:4px;background:var(--overlay);border-radius:2px;overflow:hidden;}
+  .storage-fill{height:100%;background:var(--blue);border-radius:2px;width:62%;}
+  .storage-text{font-size:11px;color:var(--text-tertiary);white-space:nowrap;}
+
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;}
+
+  /* toolbar */
+  .toolbar{height:52px;display:flex;align-items:center;gap:10px;padding:0 24px;border-bottom:1px solid var(--card-border);background:var(--toolbar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);flex-shrink:0;position:relative;z-index:20;}
+  .toolbar-title{font-size:18px;font-weight:700;letter-spacing:-.02em;margin-right:8px;}
+  .tb-btn{height:32px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;border:none;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;transition:all .12s;}
+  .tb-btn-ghost{background:transparent;color:var(--text-secondary);}.tb-btn-ghost:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .tb-btn-danger{background:var(--red-soft);color:var(--red);}.tb-btn-danger:hover{background:var(--red);color:#fff;}
+  .tb-btn svg{width:15px;height:15px;}
+  .tb-separator{width:1px;height:20px;background:var(--divider);}
+  .filter-chips{display:flex;gap:4px;margin-left:auto;}
+  .chip{height:28px;padding:0 12px;border-radius:14px;font-size:12px;font-weight:500;border:1px solid var(--card-border);background:var(--surface);cursor:pointer;color:var(--text-secondary);font-family:inherit;transition:all .12s;display:inline-flex;align-items:center;gap:4px;}
+  .chip:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .chip.active{background:var(--blue-soft);color:var(--blue);border-color:transparent;font-weight:600;}
+
+  /* time filter */
+  .time-filter{position:relative;}
+  .time-btn{height:32px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:500;border:1px solid var(--card-border);background:var(--surface);cursor:pointer;color:var(--text-primary);font-family:inherit;display:inline-flex;align-items:center;gap:6px;transition:all .12s;}
+  .time-btn:hover{background:var(--surface-hover);}
+  .time-btn svg{width:14px;height:14px;color:var(--text-tertiary);}
+  .time-btn .arrow{transition:transform .15s;}
+  .time-btn.open .arrow{transform:rotate(180deg);}
+  .time-panel{position:absolute;top:calc(100% + 6px);left:0;width:360px;background:var(--surface);border:1px solid var(--card-border);border-radius:14px;box-shadow:var(--shadow-md),0 8px 32px rgba(0,0,0,.08);z-index:100;display:none;overflow:hidden;}
+  .time-panel.show{display:block;}
+  .time-tabs{display:flex;border-bottom:1px solid var(--divider);}
+  .time-tab{flex:1;padding:10px 0;text-align:center;font-size:12px;font-weight:600;color:var(--text-tertiary);cursor:pointer;border-bottom:2px solid transparent;transition:all .12s;}
+  .time-tab:hover{color:var(--text-primary);}
+  .time-tab.active{color:var(--blue);border-bottom-color:var(--blue);}
+  .time-tab-content{display:none;padding:14px;}
+  .time-tab-content.active{display:block;}
+  .year-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;}
+  .year-cell{padding:8px 0;text-align:center;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;transition:all .1s;color:var(--text-primary);}
+  .year-cell:hover{background:var(--surface-hover);}
+  .year-cell.active{background:var(--blue);color:#fff;}
+  .month-picker-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .mp-year{font-size:14px;font-weight:700;}
+  .mp-nav{display:flex;gap:4px;}
+  .mp-nav-btn{width:28px;height:28px;border-radius:7px;border:none;background:var(--overlay);cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);transition:all .12s;}
+  .mp-nav-btn:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .mp-nav-btn svg{width:14px;height:14px;}
+  .month-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
+  .month-cell{padding:8px 0;text-align:center;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;transition:all .1s;color:var(--text-primary);}
+  .month-cell:hover{background:var(--surface-hover);}
+  .month-cell.active{background:var(--blue);color:#fff;}
+  .month-cell.disabled{color:var(--text-tertiary);opacity:.4;pointer-events:none;}
+  .date-range-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+  .date-range-row label{font-size:12px;font-weight:500;color:var(--text-secondary);width:32px;flex-shrink:0;}
+  .date-input{flex:1;height:32px;background:var(--input-bg);border:none;border-radius:8px;padding:0 10px;font-size:13px;color:var(--text-primary);font-family:inherit;}
+  .date-input:focus{outline:2px solid var(--blue);outline-offset:1px;}
+  .quick-picks{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;}
+  .quick-pick{padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid var(--card-border);background:var(--surface);cursor:pointer;color:var(--text-secondary);font-family:inherit;transition:all .12s;}
+  .quick-pick:hover{background:var(--blue-soft);color:var(--blue);border-color:transparent;}
+  .time-panel-footer{display:flex;justify-content:flex-end;gap:6px;padding:0 14px 12px;}
+  .tp-btn{height:28px;padding:0 14px;border-radius:7px;font-size:12px;font-weight:600;border:none;cursor:pointer;font-family:inherit;transition:all .12s;}
+  .tp-btn-clear{background:var(--overlay);color:var(--text-secondary);}.tp-btn-clear:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .tp-btn-apply{background:var(--blue);color:#fff;}.tp-btn-apply:hover{filter:brightness(1.1);}
+
+  /* storage overview */
+  .storage-overview{display:flex;gap:16px;padding:20px 24px;border-bottom:1px solid var(--divider);background:var(--surface);}
+  .so-chart{width:120px;height:120px;position:relative;flex-shrink:0;}
+  .so-chart svg{width:100%;height:100%;transform:rotate(-90deg);}
+  .so-chart circle{fill:none;stroke-width:10;stroke-linecap:round;}
+  .so-chart .track{stroke:var(--overlay);}
+  .so-chart .photos-arc{stroke:var(--blue);}
+  .so-chart .videos-arc{stroke:var(--purple);}
+  .so-chart .other-arc{stroke:var(--orange);}
+  .so-chart .free-arc{stroke:var(--green);opacity:.4;}
+  .so-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  .so-center-val{font-size:22px;font-weight:800;letter-spacing:-.02em;}
+  .so-center-label{font-size:10px;color:var(--text-tertiary);font-weight:500;}
+  .so-details{flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px;}
+  .so-row{display:flex;align-items:center;gap:10px;}
+  .so-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0;}
+  .so-row-label{font-size:13px;font-weight:500;flex:1;}
+  .so-row-val{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .so-row-bar{flex:2;height:6px;background:var(--overlay);border-radius:3px;overflow:hidden;max-width:160px;}
+  .so-row-bar-fill{height:100%;border-radius:3px;}
+  .so-action{display:flex;align-items:flex-end;padding-bottom:4px;}
+  .so-action-btn{height:34px;padding:0 16px;border-radius:8px;font-size:13px;font-weight:600;border:none;cursor:pointer;font-family:inherit;background:var(--red-soft);color:var(--red);transition:all .12s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;}
+  .so-action-btn:hover{background:var(--red);color:#fff;}
+  .so-action-btn svg{width:15px;height:15px;}
+
+  /* warning banner */
+  .warn-banner{display:flex;align-items:center;gap:10px;padding:10px 24px;background:var(--orange-soft);border-bottom:1px solid var(--divider);}
+  .warn-banner svg{width:18px;height:18px;color:var(--orange);flex-shrink:0;}
+  .warn-banner span{font-size:13px;color:var(--orange);font-weight:500;flex:1;}
+  .warn-dismiss{width:24px;height:24px;border-radius:6px;border:none;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--orange);transition:background .12s;}
+  .warn-dismiss:hover{background:rgba(255,149,0,.15);}
+  .warn-dismiss svg{width:14px;height:14px;}
+
+  .content{flex:1;overflow-y:auto;padding:0 24px 24px;}
+
+  /* photo grid - reuse from main */
+  .month-group{margin-top:20px;}
+  .month-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;position:sticky;top:0;background:var(--bg);z-index:5;padding:6px 0;}
+  .month-title{font-size:14px;font-weight:700;}
+  .month-meta{font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums;}
+  .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:3px;}
+  .photo-cell{position:relative;aspect-ratio:1;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--overlay);}
+  .photo-cell img{width:100%;height:100%;object-fit:cover;transition:transform .2s;}
+  .photo-cell:hover img{transform:scale(1.04);}
+  .photo-check{position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.8);background:rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s;cursor:pointer;z-index:2;}
+  .photo-cell:hover .photo-check{opacity:1;}
+  .photo-check.checked{opacity:1;background:var(--check-bg);border-color:var(--check-bg);}
+  .photo-check svg{width:12px;height:12px;color:#fff;display:none;}
+  .photo-check.checked svg{display:block;}
+  .video-badge{position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;display:flex;align-items:center;gap:3px;z-index:2;}
+  .video-badge svg{width:8px;height:8px;}
+  .downloaded-badge{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;z-index:2;}
+  .downloaded-badge svg{width:11px;height:11px;color:#fff;}
+
+  /* selection bar */
+  .selection-bar{position:fixed;bottom:56px;left:var(--sidebar-w);right:0;height:52px;background:var(--surface);border-top:1px solid var(--card-border);display:none;align-items:center;gap:14px;padding:0 24px;z-index:30;box-shadow:0 -4px 20px rgba(0,0,0,.08);}
+  .selection-bar.show{display:flex;}
+  .sel-count{font-size:14px;font-weight:700;}
+  .sel-size{font-size:12px;color:var(--text-secondary);}
+  .sel-spacer{flex:1;}
+  .sel-btn{height:34px;padding:0 16px;border-radius:8px;font-size:13px;font-weight:500;border:none;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px;transition:all .12s;}
+  .sel-btn-ghost{background:var(--overlay);color:var(--text-secondary);}.sel-btn-ghost:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .sel-btn-download{background:var(--blue);color:#fff;}.sel-btn-download:hover{filter:brightness(1.1);}
+  .sel-btn-delete{background:var(--red);color:#fff;font-weight:600;}.sel-btn-delete:hover{filter:brightness(1.1);}
+
+  /* modal */
+  .modal-overlay{position:fixed;inset:0;background:var(--modal-bg);display:none;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+  .modal-overlay.show{display:flex;}
+  .modal{background:var(--surface);border-radius:16px;width:420px;max-width:90vw;box-shadow:0 20px 60px rgba(0,0,0,.2);overflow:hidden;animation:modalIn .2s ease;}
+  @keyframes modalIn{from{opacity:0;transform:scale(.95) translateY(10px)}to{opacity:1;transform:none}}
+  .modal-header{padding:20px 24px 0;display:flex;align-items:flex-start;gap:14px;}
+  .modal-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .modal-icon svg{width:22px;height:22px;}
+  .modal-title{font-size:17px;font-weight:700;margin-bottom:4px;}
+  .modal-desc{font-size:13px;color:var(--text-secondary);line-height:1.5;}
+  .modal-body{padding:16px 24px;}
+  .modal-warn{display:flex;align-items:flex-start;gap:8px;padding:12px;background:var(--red-soft);border-radius:10px;font-size:12px;color:var(--red);line-height:1.5;}
+  .modal-warn svg{width:16px;height:16px;flex-shrink:0;margin-top:1px;}
+  .modal-footer{display:flex;gap:8px;padding:0 24px 20px;justify-content:flex-end;}
+  .modal-btn{height:36px;padding:0 20px;border-radius:8px;font-size:13px;font-weight:600;border:none;cursor:pointer;font-family:inherit;transition:all .12s;}
+  .modal-btn-cancel{background:var(--overlay);color:var(--text-primary);}.modal-btn-cancel:hover{background:var(--surface-hover);}
+  .modal-btn-delete{background:var(--red);color:#fff;}.modal-btn-delete:hover{filter:brightness(1.1);}
+
+  .statusbar{height:36px;display:flex;align-items:center;gap:16px;padding:0 24px;border-top:1px solid var(--card-border);background:var(--statusbar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);font-size:12px;color:var(--text-tertiary);flex-shrink:0;}
+  .status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0;}
+  .status-sep{width:1px;height:14px;background:var(--divider);}
+  .status-spacer{flex:1;}
+
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+</style>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-top">
+    <div class="account-switcher">
+      <div class="account-avatar">MJ</div>
+      <div class="account-info">
+        <div class="account-name">Mai Jinchao</div>
+        <div class="account-email">mai***@icloud.com</div>
+      </div>
+    </div>
+  </div>
+  <div class="sidebar-nav">
+    <div class="nav-section">Library</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Photos</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Albums</div>
+    <div class="nav-section">Tools</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Downloads</div>
+    <div class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>iCloud</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</div>
+    <div class="nav-section">System</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="storage-bar"><div class="storage-fill"></div></div>
+    <span class="storage-text">31 GB / 50 GB</span>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="toolbar">
+    <span class="toolbar-title">iCloud</span>
+
+    <!-- Time Filter -->
+    <div class="time-filter">
+      <button class="time-btn" id="timeBtn" onclick="toggleTimePanel()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span id="timeBtnLabel">All Time</span>
+        <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="time-panel" id="timePanel">
+        <div class="time-tabs">
+          <div class="time-tab active" onclick="switchTimeTab(0,this)">Year</div>
+          <div class="time-tab" onclick="switchTimeTab(1,this)">Month</div>
+          <div class="time-tab" onclick="switchTimeTab(2,this)">Date Range</div>
+        </div>
+        <!-- Year -->
+        <div class="time-tab-content active" id="tabYear">
+          <div class="year-grid" id="yearGrid"></div>
+        </div>
+        <!-- Month -->
+        <div class="time-tab-content" id="tabMonth">
+          <div class="month-picker-header">
+            <span class="mp-year" id="mpYear">2026</span>
+            <div class="mp-nav">
+              <button class="mp-nav-btn" onclick="navYear(-1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+              <button class="mp-nav-btn" onclick="navYear(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></button>
+            </div>
+          </div>
+          <div class="month-grid" id="monthGrid"></div>
+        </div>
+        <!-- Date Range -->
+        <div class="time-tab-content" id="tabRange">
+          <div class="date-range-row">
+            <label>From</label>
+            <input class="date-input" type="date" id="dateFrom" value="2026-01-01">
+          </div>
+          <div class="date-range-row">
+            <label>To</label>
+            <input class="date-input" type="date" id="dateTo" value="2026-07-30">
+          </div>
+          <div class="quick-picks">
+            <button class="quick-pick" onclick="setQuickRange(7)">Last 7 days</button>
+            <button class="quick-pick" onclick="setQuickRange(30)">Last 30 days</button>
+            <button class="quick-pick" onclick="setQuickRange(90)">Last 3 months</button>
+            <button class="quick-pick" onclick="setQuickRange(180)">Last 6 months</button>
+            <button class="quick-pick" onclick="setQuickRange(365)">Last year</button>
+          </div>
+        </div>
+        <div class="time-panel-footer">
+          <button class="tp-btn tp-btn-clear" onclick="clearTimeFilter()">Clear</button>
+          <button class="tp-btn tp-btn-apply" onclick="applyTimeFilter()">Apply</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tb-separator"></div>
+    <div class="filter-chips">
+      <button class="chip active" onclick="setTypeFilter('all',this)">All</button>
+      <button class="chip" onclick="setTypeFilter('photo',this)">Photos</button>
+      <button class="chip" onclick="setTypeFilter('video',this)">Videos</button>
+      <button class="chip" onclick="setTypeFilter('downloaded',this)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+        Downloaded
+      </button>
+      <button class="chip" onclick="setTypeFilter('notdownloaded',this)">Not Downloaded</button>
+    </div>
+    <div class="tb-separator"></div>
+    <button class="tb-btn tb-btn-ghost" onclick="toggleSelectAll()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="9 11 12 14 22 4" style="display:none"/></svg>
+      Select All
+    </button>
+    <button class="tb-btn tb-btn-ghost" onclick="refreshCloud()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      Refresh
+    </button>
+  </div>
+
+  <!-- Storage overview -->
+  <div class="storage-overview">
+    <div class="so-chart">
+      <svg viewBox="0 0 120 120">
+        <circle class="track" cx="60" cy="60" r="50"/>
+        <circle class="photos-arc" cx="60" cy="60" r="50" stroke-dasharray="188 126" stroke-dashoffset="0"/>
+        <circle class="videos-arc" cx="60" cy="60" r="50" stroke-dasharray="63 251" stroke-dashoffset="-188"/>
+        <circle class="other-arc" cx="60" cy="60" r="50" stroke-dasharray="19 295" stroke-dashoffset="-251"/>
+        <circle class="free-arc" cx="60" cy="60" r="50" stroke-dasharray="44 270" stroke-dashoffset="-270"/>
+      </svg>
+      <div class="so-center">
+        <div class="so-center-val">62%</div>
+        <div class="so-center-label">Used</div>
+      </div>
+    </div>
+    <div class="so-details">
+      <div class="so-row">
+        <div class="so-dot" style="background:var(--blue)"></div>
+        <span class="so-row-label">Photos</span>
+        <div class="so-row-bar"><div class="so-row-bar-fill" style="width:60%;background:var(--blue)"></div></div>
+        <span class="so-row-val">18.6 GB</span>
+      </div>
+      <div class="so-row">
+        <div class="so-dot" style="background:var(--purple)"></div>
+        <span class="so-row-label">Videos</span>
+        <div class="so-row-bar"><div class="so-row-bar-fill" style="width:20%;background:var(--purple)"></div></div>
+        <span class="so-row-val">8.2 GB</span>
+      </div>
+      <div class="so-row">
+        <div class="so-dot" style="background:var(--orange)"></div>
+        <span class="so-row-label">Other</span>
+        <div class="so-row-bar"><div class="so-row-bar-fill" style="width:6%;background:var(--orange)"></div></div>
+        <span class="so-row-val">4.2 GB</span>
+      </div>
+      <div class="so-row">
+        <div class="so-dot" style="background:var(--green);opacity:.5"></div>
+        <span class="so-row-label">Free</span>
+        <div class="so-row-bar"><div class="so-row-bar-fill" style="width:38%;background:var(--green);opacity:.5"></div></div>
+        <span class="so-row-val">19.0 GB</span>
+      </div>
+    </div>
+    <div class="so-action">
+      <button class="so-action-btn" onclick="showDeleteModal()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        Delete Selected
+      </button>
+    </div>
+  </div>
+
+  <!-- Warning banner -->
+  <div class="warn-banner" id="warnBanner">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    <span>Deleting photos from iCloud is permanent. Make sure files are backed up locally before deleting. Only files already downloaded will show a green checkmark.</span>
+    <button class="warn-dismiss" onclick="document.getElementById('warnBanner').style.display='none'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+
+  <div class="content" id="gridContent">
+    <!-- Month groups generated by JS -->
+  </div>
+
+  <!-- Selection bar -->
+  <div class="selection-bar" id="selBar">
+    <span class="sel-count" id="selCount">0 selected</span>
+    <span class="sel-size" id="selSize">0 MB</span>
+    <span class="sel-spacer"></span>
+    <button class="sel-btn sel-btn-ghost" onclick="clearSelection()">Clear</button>
+    <button class="sel-btn sel-btn-download">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Download First
+    </button>
+    <button class="sel-btn sel-btn-delete" onclick="showDeleteModal()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      Delete from iCloud
+    </button>
+  </div>
+
+  <div class="statusbar">
+    <div class="status-dot"></div>
+    <span>Connected</span>
+    <div class="status-sep"></div>
+    <span>iCloud: 31 GB / 50 GB</span>
+    <div class="status-sep"></div>
+    <span id="statusPhotos">8,426 photos</span>
+    <span>&middot;</span>
+    <span id="statusVideos">1,204 videos</span>
+    <div class="status-spacer"></div>
+    <span>Last synced: 2 min ago</span>
+  </div>
+</div>
+
+<!-- Delete confirmation modal -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-icon" style="background:var(--red-soft);color:var(--red)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+      </div>
+      <div>
+        <div class="modal-title">Delete from iCloud?</div>
+        <div class="modal-desc">You are about to permanently delete <strong id="modalCount">12</strong> items (<strong id="modalSize">156 MB</strong>) from your iCloud account. This action cannot be undone.</div>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="modal-warn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div>Deleted photos and videos will be removed from all your devices synced with this Apple ID. They will be moved to "Recently Deleted" and permanently removed after 30 days.</div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="modal-btn modal-btn-cancel" onclick="hideDeleteModal()">Cancel</button>
+      <button class="modal-btn modal-btn-delete" onclick="confirmDelete()">Delete Permanently</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const colors = [
+    'linear-gradient(135deg,#a8edea,#fed6e3)','linear-gradient(135deg,#fbc2eb,#a6c1ee)',
+    'linear-gradient(135deg,#ffecd2,#fcb69f)','linear-gradient(135deg,#a1c4fd,#c2e9fb)',
+    'linear-gradient(135deg,#d4fc79,#96e6a1)','linear-gradient(135deg,#f093fb,#f5576c)',
+    'linear-gradient(135deg,#4facfe,#00f2fe)','linear-gradient(135deg,#43e97b,#38f9d7)',
+    'linear-gradient(135deg,#fa709a,#fee140)','linear-gradient(135deg,#667eea,#764ba2)',
+    'linear-gradient(135deg,#89f7fe,#66a6ff)','linear-gradient(135deg,#fddb92,#d1fdff)',
+  ];
+  const months = [
+    {name:'July 2026',count:186,vids:12},
+    {name:'June 2026',count:224,vids:18},
+    {name:'May 2026',count:198,vids:14},
+    {name:'April 2026',count:210,vids:22},
+  ];
+
+  let selectedSet = new Set();
+
+  function buildGrid() {
+    const container = document.getElementById('gridContent');
+    let html = '';
+    let globalIdx = 0;
+    months.forEach(m => {
+      html += `<div class="month-group"><div class="month-header"><span class="month-title">${m.name}</span><span class="month-meta">${m.count} items</span></div><div class="photo-grid">`;
+      for (let i = 0; i < Math.min(m.count, 24); i++) {
+        const isVideo = i < m.vids && i % 5 === 0;
+        const downloaded = Math.random() > 0.35;
+        const ci = (globalIdx + i) % colors.length;
+        html += `<div class="photo-cell" data-idx="${globalIdx+i}" data-type="${isVideo?'video':'photo'}" data-dl="${downloaded?'1':'0'}" onclick="toggleSelect(${globalIdx+i})">`;
+        html += `<div style="width:100%;height:100%;background:${colors[ci]}"></div>`;
+        html += `<div class="photo-check" id="chk${globalIdx+i}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+        if (downloaded) html += `<div class="downloaded-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+        if (isVideo) {
+          const dur = `${Math.floor(Math.random()*3)}:${String(Math.floor(Math.random()*60)).padStart(2,'0')}`;
+          html += `<div class="video-badge"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>${dur}</div>`;
+        }
+        html += `</div>`;
+      }
+      html += `</div></div>`;
+      globalIdx += Math.min(m.count, 24);
+    });
+    container.innerHTML = html;
+  }
+
+  function toggleSelect(idx) {
+    const chk = document.getElementById('chk' + idx);
+    if (selectedSet.has(idx)) {
+      selectedSet.delete(idx);
+      chk.classList.remove('checked');
+    } else {
+      selectedSet.add(idx);
+      chk.classList.add('checked');
+    }
+    updateSelBar();
+  }
+
+  function updateSelBar() {
+    const bar = document.getElementById('selBar');
+    const count = selectedSet.size;
+    if (count > 0) {
+      bar.classList.add('show');
+      document.getElementById('selCount').textContent = count + ' selected';
+      const size = (count * 4.2).toFixed(1);
+      document.getElementById('selSize').textContent = '~' + size + ' MB';
+      document.getElementById('modalCount').textContent = count;
+      document.getElementById('modalSize').textContent = size + ' MB';
+    } else {
+      bar.classList.remove('show');
+    }
+  }
+
+  function clearSelection() {
+    selectedSet.forEach(idx => {
+      const chk = document.getElementById('chk' + idx);
+      if (chk) chk.classList.remove('checked');
+    });
+    selectedSet.clear();
+    updateSelBar();
+  }
+
+  function toggleSelectAll() {
+    const cells = document.querySelectorAll('.photo-cell');
+    if (selectedSet.size === cells.length) {
+      clearSelection();
+    } else {
+      cells.forEach(c => {
+        const idx = parseInt(c.dataset.idx);
+        selectedSet.add(idx);
+        const chk = document.getElementById('chk' + idx);
+        if (chk) chk.classList.add('checked');
+      });
+      updateSelBar();
+    }
+  }
+
+  function setTypeFilter(type, el) {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    document.querySelectorAll('.photo-cell').forEach(cell => {
+      if (type === 'all') { cell.style.display = ''; return; }
+      if (type === 'downloaded') { cell.style.display = cell.dataset.dl === '1' ? '' : 'none'; return; }
+      if (type === 'notdownloaded') { cell.style.display = cell.dataset.dl === '0' ? '' : 'none'; return; }
+      cell.style.display = cell.dataset.type === type ? '' : 'none';
+    });
+  }
+
+  function showDeleteModal() {
+    if (selectedSet.size === 0) return;
+    document.getElementById('deleteModal').classList.add('show');
+  }
+  function hideDeleteModal() {
+    document.getElementById('deleteModal').classList.remove('show');
+  }
+  function confirmDelete() {
+    hideDeleteModal();
+    selectedSet.forEach(idx => {
+      const cell = document.querySelector(`.photo-cell[data-idx="${idx}"]`);
+      if (cell) {
+        cell.style.transition = 'opacity .3s, transform .3s';
+        cell.style.opacity = '0';
+        cell.style.transform = 'scale(.8)';
+        setTimeout(() => cell.remove(), 300);
+      }
+    });
+    selectedSet.clear();
+    updateSelBar();
+  }
+
+  function refreshCloud() { /* prototype stub */ }
+
+  // --- Time filter ---
+  let pickerYear = 2026;
+  let selectedYear = null;
+  let selectedMonth = null;
+  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  function toggleTimePanel() {
+    const panel = document.getElementById('timePanel');
+    const btn = document.getElementById('timeBtn');
+    const showing = panel.classList.toggle('show');
+    btn.classList.toggle('open', showing);
+  }
+
+  function switchTimeTab(idx, el) {
+    document.querySelectorAll('.time-tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    document.querySelectorAll('.time-tab-content').forEach((c,i) => c.classList.toggle('active', i === idx));
+  }
+
+  function buildYearGrid() {
+    let html = '';
+    for (let y = 2018; y <= 2026; y++) {
+      html += `<div class="year-cell${selectedYear===y?' active':''}" onclick="selectYear(${y},this)">${y}</div>`;
+    }
+    document.getElementById('yearGrid').innerHTML = html;
+  }
+
+  function selectYear(y, el) {
+    selectedYear = (selectedYear === y) ? null : y;
+    document.querySelectorAll('.year-cell').forEach(c => c.classList.remove('active'));
+    if (selectedYear !== null && el) el.classList.add('active');
+  }
+
+  function buildMonthGrid() {
+    const now = new Date();
+    let html = '';
+    monthNames.forEach((m, i) => {
+      const disabled = pickerYear === 2026 && i > 6;
+      const active = selectedYear === pickerYear && selectedMonth === i;
+      html += `<div class="month-cell${active?' active':''}${disabled?' disabled':''}" onclick="selectMonth(${i},this)">${m}</div>`;
+    });
+    document.getElementById('monthGrid').innerHTML = html;
+    document.getElementById('mpYear').textContent = pickerYear;
+  }
+
+  function navYear(d) {
+    pickerYear = Math.max(2018, Math.min(2026, pickerYear + d));
+    buildMonthGrid();
+  }
+
+  function selectMonth(m, el) {
+    if (selectedYear === pickerYear && selectedMonth === m) {
+      selectedMonth = null;
+      selectedYear = null;
+    } else {
+      selectedYear = pickerYear;
+      selectedMonth = m;
+    }
+    buildMonthGrid();
+  }
+
+  function setQuickRange(days) {
+    const to = new Date();
+    const from = new Date();
+    from.setDate(from.getDate() - days);
+    document.getElementById('dateFrom').value = from.toISOString().split('T')[0];
+    document.getElementById('dateTo').value = to.toISOString().split('T')[0];
+  }
+
+  function clearTimeFilter() {
+    selectedYear = null;
+    selectedMonth = null;
+    buildYearGrid();
+    buildMonthGrid();
+    document.getElementById('dateFrom').value = '2026-01-01';
+    document.getElementById('dateTo').value = '2026-07-30';
+    document.getElementById('timeBtnLabel').textContent = 'All Time';
+    document.getElementById('timePanel').classList.remove('show');
+    document.getElementById('timeBtn').classList.remove('open');
+  }
+
+  function applyTimeFilter() {
+    const activeTab = document.querySelector('.time-tab.active').textContent;
+    let label = 'All Time';
+    if (activeTab === 'Year' && selectedYear !== null) {
+      label = String(selectedYear);
+    } else if (activeTab === 'Month' && selectedYear !== null && selectedMonth !== null) {
+      label = monthNames[selectedMonth] + ' ' + selectedYear;
+    } else if (activeTab === 'Date Range') {
+      const from = document.getElementById('dateFrom').value;
+      const to = document.getElementById('dateTo').value;
+      if (from && to) label = from + ' ~ ' + to;
+    }
+    document.getElementById('timeBtnLabel').textContent = label;
+    document.getElementById('timePanel').classList.remove('show');
+    document.getElementById('timeBtn').classList.remove('open');
+  }
+
+  document.addEventListener('click', e => {
+    const tf = document.querySelector('.time-filter');
+    if (tf && !tf.contains(e.target)) {
+      document.getElementById('timePanel').classList.remove('show');
+      document.getElementById('timeBtn').classList.remove('open');
+    }
+  });
+
+  buildYearGrid();
+  buildMonthGrid();
+
+  buildGrid();
+</script>

@@ -1,0 +1,490 @@
+<title>iCloud Sync - Albums</title>
+<style>
+  :root {
+    --bg:#F5F5F7;--surface:#FFFFFF;--surface-hover:rgba(0,0,0,.03);
+    --card-border:rgba(0,0,0,.06);--text-primary:#1D1D1F;--text-secondary:#86868B;
+    --text-tertiary:#AEAEB2;--blue:#007AFF;--blue-soft:rgba(0,122,255,.08);
+    --green:#34C759;--green-soft:rgba(52,199,89,.1);--red:#FF3B30;--red-soft:rgba(255,59,48,.08);
+    --orange:#FF9500;--orange-soft:rgba(255,149,0,.1);--divider:rgba(0,0,0,.06);
+    --overlay:rgba(0,0,0,.03);--sidebar-bg:rgba(245,245,247,.85);--sidebar-w:230px;
+    --toolbar-bg:rgba(255,255,255,.75);--statusbar-bg:rgba(245,245,247,.9);
+    --backdrop:blur(40px) saturate(180%);--shadow-sm:0 1px 3px rgba(0,0,0,.04);
+    --shadow-md:0 4px 16px rgba(0,0,0,.06);--nav-active:rgba(0,122,255,.1);
+    --badge-bg:rgba(0,122,255,.1);--badge-text:#007AFF;--scrollbar:rgba(0,0,0,.15);
+    --avatar-ring:rgba(0,122,255,.3);--input-bg:rgba(120,120,128,.06);
+    --check-bg:var(--blue);
+  }
+  @media(prefers-color-scheme:dark){:root{
+    --bg:#000;--surface:#1C1C1E;--surface-hover:rgba(255,255,255,.04);
+    --card-border:rgba(255,255,255,.06);--text-primary:#F5F5F7;--text-secondary:#98989D;
+    --text-tertiary:#636366;--blue:#0A84FF;--blue-soft:rgba(10,132,255,.12);
+    --green:#30D158;--green-soft:rgba(48,209,88,.12);--red:#FF453A;--red-soft:rgba(255,69,58,.12);
+    --orange:#FF9F0A;--orange-soft:rgba(255,159,10,.12);--divider:rgba(255,255,255,.06);
+    --overlay:rgba(255,255,255,.02);--sidebar-bg:rgba(28,28,30,.85);
+    --toolbar-bg:rgba(28,28,30,.75);--statusbar-bg:rgba(28,28,30,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.2);--shadow-md:0 4px 16px rgba(0,0,0,.3);
+    --nav-active:rgba(10,132,255,.15);--badge-bg:rgba(10,132,255,.18);--badge-text:#409CFF;
+    --scrollbar:rgba(255,255,255,.15);--avatar-ring:rgba(10,132,255,.4);
+    --input-bg:rgba(120,120,128,.16);--check-bg:var(--blue);
+  }}
+  :root[data-theme="dark"]{
+    --bg:#000;--surface:#1C1C1E;--surface-hover:rgba(255,255,255,.04);
+    --card-border:rgba(255,255,255,.06);--text-primary:#F5F5F7;--text-secondary:#98989D;
+    --text-tertiary:#636366;--blue:#0A84FF;--blue-soft:rgba(10,132,255,.12);
+    --green:#30D158;--green-soft:rgba(48,209,88,.12);--red:#FF453A;--red-soft:rgba(255,69,58,.12);
+    --orange:#FF9F0A;--orange-soft:rgba(255,159,10,.12);--divider:rgba(255,255,255,.06);
+    --overlay:rgba(255,255,255,.02);--sidebar-bg:rgba(28,28,30,.85);
+    --toolbar-bg:rgba(28,28,30,.75);--statusbar-bg:rgba(28,28,30,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.2);--shadow-md:0 4px 16px rgba(0,0,0,.3);
+    --nav-active:rgba(10,132,255,.15);--badge-bg:rgba(10,132,255,.18);--badge-text:#409CFF;
+    --scrollbar:rgba(255,255,255,.15);--avatar-ring:rgba(10,132,255,.4);
+    --input-bg:rgba(120,120,128,.16);--check-bg:var(--blue);
+  }
+  :root[data-theme="light"]{
+    --bg:#F5F5F7;--surface:#FFFFFF;--surface-hover:rgba(0,0,0,.03);
+    --card-border:rgba(0,0,0,.06);--text-primary:#1D1D1F;--text-secondary:#86868B;
+    --text-tertiary:#AEAEB2;--blue:#007AFF;--blue-soft:rgba(0,122,255,.08);
+    --green:#34C759;--green-soft:rgba(52,199,89,.1);--red:#FF3B30;--red-soft:rgba(255,59,48,.08);
+    --orange:#FF9500;--orange-soft:rgba(255,149,0,.1);--divider:rgba(0,0,0,.06);
+    --overlay:rgba(0,0,0,.03);--sidebar-bg:rgba(245,245,247,.85);
+    --toolbar-bg:rgba(255,255,255,.75);--statusbar-bg:rgba(245,245,247,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.04);--shadow-md:0 4px 16px rgba(0,0,0,.06);
+    --nav-active:rgba(0,122,255,.1);--badge-bg:rgba(0,122,255,.1);--badge-text:#007AFF;
+    --scrollbar:rgba(0,0,0,.15);--avatar-ring:rgba(0,122,255,.3);
+    --input-bg:rgba(120,120,128,.06);--check-bg:var(--blue);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg);color:var(--text-primary);height:100vh;display:flex;overflow:hidden;}
+  ::-webkit-scrollbar{width:6px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:3px;}
+
+  .sidebar{width:var(--sidebar-w);min-width:var(--sidebar-w);height:100vh;background:var(--sidebar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);border-right:1px solid var(--card-border);display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;}
+  .sidebar-top{padding:20px 16px 12px;border-bottom:1px solid var(--divider);}
+  .account-switcher{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;transition:background .15s;}
+  .account-switcher:hover{background:var(--surface-hover);}
+  .account-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#007AFF,#5856D6);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex-shrink:0;box-shadow:0 0 0 2px var(--avatar-ring);}
+  .account-info{flex:1;min-width:0;}
+  .account-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .account-email{font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .sidebar-nav{flex:1;padding:12px 10px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;color:var(--text-secondary);transition:background .12s,color .12s;}
+  .nav-item:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .nav-item.active{background:var(--nav-active);color:var(--blue);font-weight:600;}
+  .nav-item svg{flex-shrink:0;width:18px;height:18px;}.nav-item.active svg{color:var(--blue);}
+  .nav-section{font-size:11px;font-weight:600;color:var(--text-tertiary);padding:16px 12px 6px;letter-spacing:.04em;text-transform:uppercase;}
+  .sidebar-footer{padding:12px 16px;border-top:1px solid var(--divider);display:flex;align-items:center;gap:8px;}
+  .storage-bar{flex:1;height:4px;background:var(--overlay);border-radius:2px;overflow:hidden;}
+  .storage-fill{height:100%;background:var(--blue);border-radius:2px;width:62%;}
+  .storage-text{font-size:11px;color:var(--text-tertiary);white-space:nowrap;}
+
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;}
+  .toolbar{height:52px;display:flex;align-items:center;gap:10px;padding:0 24px;border-bottom:1px solid var(--card-border);background:var(--toolbar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);flex-shrink:0;position:relative;z-index:20;}
+  .toolbar-title{font-size:18px;font-weight:700;letter-spacing:-.02em;margin-right:auto;}
+  .tb-btn{height:32px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;border:none;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;transition:all .12s;}
+  .tb-btn-ghost{background:transparent;color:var(--text-secondary);}.tb-btn-ghost:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .tb-btn-primary{background:var(--blue);color:#fff;}.tb-btn-primary:hover{filter:brightness(1.1);}
+  .tb-btn svg{width:15px;height:15px;}
+  .tb-separator{width:1px;height:20px;background:var(--divider);}
+
+  .search-box{position:relative;width:200px;}
+  .search-box input{width:100%;height:32px;background:var(--input-bg);border:none;border-radius:8px;padding:0 10px 0 32px;font-size:13px;color:var(--text-primary);font-family:inherit;}
+  .search-box input:focus{outline:2px solid var(--blue);outline-offset:0;}
+  .search-box input::placeholder{color:var(--text-tertiary);}
+  .search-box svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--text-tertiary);}
+
+  .content{flex:1;overflow-y:auto;padding:24px;}
+
+  /* album grid view */
+  .section-header{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+  .section-title{font-size:16px;font-weight:700;letter-spacing:-.01em;}
+  .section-source{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-size:11px;font-weight:600;background:var(--blue-soft);color:var(--blue);}
+  .section-source svg{width:12px;height:12px;}
+  .section-count{font-size:13px;color:var(--text-tertiary);margin-left:auto;}
+  .album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;margin-bottom:32px;}
+  .album-card{cursor:pointer;transition:transform .15s;}
+  .album-card:hover{transform:translateY(-2px);}
+  .album-cover{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--overlay);box-shadow:var(--shadow-sm);}
+  .album-cover-stack{position:relative;width:100%;height:100%;}
+  .album-cover-stack .layer{position:absolute;inset:0;border-radius:12px;overflow:hidden;}
+  .album-cover-stack .layer-bg{position:absolute;width:100%;height:100%;object-fit:cover;}
+  .album-cover-stack .layer-2{top:4px;left:4px;right:4px;bottom:-4px;opacity:.6;z-index:0;}
+  .album-cover-stack .layer-1{top:2px;left:2px;right:2px;bottom:-2px;opacity:.8;z-index:1;}
+  .album-cover-stack .layer-0{inset:0;z-index:2;}
+  .album-overlay{position:absolute;inset:0;z-index:3;display:flex;align-items:flex-end;padding:10px;background:linear-gradient(to top,rgba(0,0,0,.45) 0%,transparent 50%);opacity:0;transition:opacity .2s;}
+  .album-card:hover .album-overlay{opacity:1;}
+  .album-overlay-btn{height:28px;padding:0 12px;border-radius:7px;font-size:11px;font-weight:600;border:none;cursor:pointer;font-family:inherit;background:rgba(255,255,255,.9);color:#1D1D1F;display:inline-flex;align-items:center;gap:4px;transition:background .12s;}
+  .album-overlay-btn:hover{background:#fff;}
+  .album-overlay-btn svg{width:12px;height:12px;}
+  .album-check{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.8);background:rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s;cursor:pointer;z-index:4;}
+  .album-card:hover .album-check{opacity:1;}
+  .album-check.checked{opacity:1;background:var(--check-bg);border-color:var(--check-bg);}
+  .album-check svg{width:13px;height:13px;color:#fff;display:none;}
+  .album-check.checked svg{display:block;}
+  .album-info{padding:8px 2px 0;}
+  .album-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .album-meta{font-size:11px;color:var(--text-tertiary);margin-top:1px;display:flex;gap:8px;}
+
+  /* album detail view */
+  .album-detail{display:none;}
+  .album-detail.show{display:block;}
+  .album-list.hidden{display:none;}
+  .detail-header{display:flex;align-items:center;gap:14px;margin-bottom:20px;}
+  .back-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--card-border);background:var(--surface);cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);transition:all .12s;flex-shrink:0;}
+  .back-btn:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .back-btn svg{width:16px;height:16px;}
+  .detail-info{flex:1;min-width:0;}
+  .detail-title{font-size:20px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;}
+  .detail-source{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-size:11px;font-weight:600;background:var(--blue-soft);color:var(--blue);}
+  .detail-source svg{width:12px;height:12px;}
+  .detail-meta{font-size:12px;color:var(--text-tertiary);margin-top:2px;display:flex;gap:12px;}
+  .detail-actions{display:flex;gap:6px;}
+  .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:3px;}
+  .photo-cell{position:relative;aspect-ratio:1;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--overlay);}
+  .photo-cell:hover .p-inner{transform:scale(1.04);}
+  .p-inner{width:100%;height:100%;transition:transform .2s;}
+  .photo-check{position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.8);background:rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s;cursor:pointer;z-index:2;}
+  .photo-cell:hover .photo-check{opacity:1;}
+  .photo-check.checked{opacity:1;background:var(--check-bg);border-color:var(--check-bg);}
+  .photo-check svg{width:12px;height:12px;color:#fff;display:none;}
+  .photo-check.checked svg{display:block;}
+  .video-badge{position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;display:flex;align-items:center;gap:3px;z-index:2;}
+  .video-badge svg{width:8px;height:8px;}
+
+  /* selection bar */
+  .selection-bar{position:fixed;bottom:56px;left:var(--sidebar-w);right:0;height:52px;background:var(--surface);border-top:1px solid var(--card-border);display:none;align-items:center;gap:14px;padding:0 24px;z-index:30;box-shadow:0 -4px 20px rgba(0,0,0,.08);}
+  .selection-bar.show{display:flex;}
+  .sel-count{font-size:14px;font-weight:700;}
+  .sel-size{font-size:12px;color:var(--text-secondary);}
+  .sel-spacer{flex:1;}
+  .sel-btn{height:34px;padding:0 16px;border-radius:8px;font-size:13px;font-weight:500;border:none;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px;transition:all .12s;}
+  .sel-btn-ghost{background:var(--overlay);color:var(--text-secondary);}.sel-btn-ghost:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .sel-btn-primary{background:var(--blue);color:#fff;}.sel-btn-primary:hover{filter:brightness(1.1);}
+
+  .statusbar{height:36px;display:flex;align-items:center;gap:16px;padding:0 24px;border-top:1px solid var(--card-border);background:var(--statusbar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);font-size:12px;color:var(--text-tertiary);flex-shrink:0;}
+  .status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0;}
+  .status-sep{width:1px;height:14px;background:var(--divider);}
+  .status-spacer{flex:1;}
+
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+</style>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-top">
+    <div class="account-switcher">
+      <div class="account-avatar">MJ</div>
+      <div class="account-info">
+        <div class="account-name">Mai Jinchao</div>
+        <div class="account-email">mai***@icloud.com</div>
+      </div>
+    </div>
+  </div>
+  <div class="sidebar-nav">
+    <div class="nav-section">Library</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Photos</div>
+    <div class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Albums</div>
+    <div class="nav-section">Tools</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Downloads</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>iCloud</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</div>
+    <div class="nav-section">System</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="storage-bar"><div class="storage-fill"></div></div>
+    <span class="storage-text">31 GB / 50 GB</span>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="toolbar">
+    <span class="toolbar-title" id="toolbarTitle">Albums</span>
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" placeholder="Search albums..." id="searchInput" oninput="filterAlbums()">
+    </div>
+    <div class="tb-separator"></div>
+    <button class="tb-btn tb-btn-ghost" id="selectAllBtn" onclick="toggleSelectAll()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/></svg>
+      Select All
+    </button>
+    <button class="tb-btn tb-btn-primary" id="downloadBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Download
+    </button>
+  </div>
+
+  <div class="content">
+    <!-- Album list view -->
+    <div id="albumListView">
+      <!-- My Albums -->
+      <div class="section-header">
+        <span class="section-title">My Albums</span>
+        <span class="section-source"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>iCloud</span>
+        <span class="section-count">6 albums</span>
+      </div>
+      <div class="album-grid" id="myAlbums"></div>
+
+      <!-- Smart Albums -->
+      <div class="section-header">
+        <span class="section-title">Media Types</span>
+        <span class="section-source"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>iCloud Auto</span>
+        <span class="section-count">4 albums</span>
+      </div>
+      <div class="album-grid" id="smartAlbums"></div>
+    </div>
+
+    <!-- Album detail view -->
+    <div class="album-detail" id="albumDetail">
+      <div class="detail-header">
+        <button class="back-btn" onclick="goBack()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <div class="detail-info">
+          <div class="detail-title"><span id="detailTitle">Album</span><span class="detail-source"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>iCloud</span></div>
+          <div class="detail-meta">
+            <span id="detailCount">0 items</span>
+            <span id="detailSize">0 MB</span>
+            <span>Synced 2 min ago from iCloud</span>
+          </div>
+        </div>
+        <div class="detail-actions">
+          <button class="tb-btn tb-btn-ghost" onclick="toggleSelectAllPhotos()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/></svg>
+            Select All
+          </button>
+          <button class="tb-btn tb-btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download Album
+          </button>
+        </div>
+      </div>
+      <div class="photo-grid" id="detailGrid"></div>
+    </div>
+  </div>
+
+  <!-- Selection bar -->
+  <div class="selection-bar" id="selBar">
+    <span class="sel-count" id="selCount">0 selected</span>
+    <span class="sel-size" id="selSize">0 MB</span>
+    <span class="sel-spacer"></span>
+    <button class="sel-btn sel-btn-ghost" onclick="clearSelection()">Clear</button>
+    <button class="sel-btn sel-btn-primary">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Download Selected
+    </button>
+  </div>
+
+  <div class="statusbar">
+    <div class="status-dot"></div>
+    <span>Connected</span>
+    <div class="status-sep"></div>
+    <span>10 albums</span>
+    <span>&middot;</span>
+    <span>9,630 items</span>
+    <div class="status-spacer"></div>
+    <span>maijinchao@icloud.com</span>
+  </div>
+</div>
+
+<script>
+  const gradients = [
+    'linear-gradient(135deg,#a8edea,#fed6e3)','linear-gradient(135deg,#fbc2eb,#a6c1ee)',
+    'linear-gradient(135deg,#ffecd2,#fcb69f)','linear-gradient(135deg,#a1c4fd,#c2e9fb)',
+    'linear-gradient(135deg,#d4fc79,#96e6a1)','linear-gradient(135deg,#f093fb,#f5576c)',
+    'linear-gradient(135deg,#4facfe,#00f2fe)','linear-gradient(135deg,#43e97b,#38f9d7)',
+    'linear-gradient(135deg,#fa709a,#fee140)','linear-gradient(135deg,#667eea,#764ba2)',
+    'linear-gradient(135deg,#89f7fe,#66a6ff)','linear-gradient(135deg,#fddb92,#d1fdff)',
+    'linear-gradient(135deg,#c3cfe2,#f5f7fa)','linear-gradient(135deg,#e0c3fc,#8ec5fc)',
+  ];
+
+  const myAlbumData = [
+    {name:'Favorites', icon:'heart', count:342, size:'4.8 GB', gi:0},
+    {name:'Travel 2026', icon:null, count:586, size:'8.2 GB', gi:1},
+    {name:'Family', icon:null, count:1204, size:'16.3 GB', gi:2},
+    {name:'Pets', icon:null, count:428, size:'5.6 GB', gi:3},
+    {name:'Food & Drinks', icon:null, count:267, size:'3.1 GB', gi:4},
+    {name:'Work', icon:null, count:189, size:'2.4 GB', gi:5},
+  ];
+
+  const smartAlbumData = [
+    {name:'Videos', icon:'video', count:1204, size:'42.6 GB', gi:6},
+    {name:'Selfies', icon:'selfie', count:856, size:'9.8 GB', gi:7},
+    {name:'Screenshots', icon:'screenshot', count:2340, size:'3.2 GB', gi:8},
+    {name:'Live Photos', icon:'live', count:1214, size:'18.4 GB', gi:9},
+  ];
+
+  let albumSelected = new Set();
+  let photoSelected = new Set();
+  let inDetail = false;
+
+  function buildAlbumCard(album, idx, section) {
+    const g0 = gradients[album.gi % gradients.length];
+    const g1 = gradients[(album.gi + 3) % gradients.length];
+    const g2 = gradients[(album.gi + 7) % gradients.length];
+    return `
+      <div class="album-card" data-name="${album.name.toLowerCase()}" data-idx="${section}-${idx}">
+        <div class="album-cover">
+          <div class="album-cover-stack">
+            <div class="layer layer-2"><div class="layer-bg" style="background:${g2}"></div></div>
+            <div class="layer layer-1"><div class="layer-bg" style="background:${g1}"></div></div>
+            <div class="layer layer-0"><div class="layer-bg" style="background:${g0}"></div></div>
+          </div>
+          <div class="album-check" id="achk-${section}-${idx}" onclick="event.stopPropagation();toggleAlbumCheck('${section}-${idx}')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <div class="album-overlay" onclick="openAlbum('${album.name}',${album.count},'${album.size}',${album.gi})">
+            <button class="album-overlay-btn" onclick="event.stopPropagation();openAlbum('${album.name}',${album.count},'${album.size}',${album.gi})">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+              Open
+            </button>
+          </div>
+        </div>
+        <div class="album-info">
+          <div class="album-name">${album.name}</div>
+          <div class="album-meta">
+            <span>${album.count} items</span>
+            <span>${album.size}</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function buildAlbums() {
+    document.getElementById('myAlbums').innerHTML = myAlbumData.map((a,i) => buildAlbumCard(a,i,'my')).join('');
+    document.getElementById('smartAlbums').innerHTML = smartAlbumData.map((a,i) => buildAlbumCard(a,i,'smart')).join('');
+  }
+
+  function toggleAlbumCheck(id) {
+    const chk = document.getElementById('achk-' + id);
+    if (albumSelected.has(id)) {
+      albumSelected.delete(id);
+      chk.classList.remove('checked');
+    } else {
+      albumSelected.add(id);
+      chk.classList.add('checked');
+    }
+    updateSelBar();
+  }
+
+  function openAlbum(name, count, size, gi) {
+    inDetail = true;
+    document.getElementById('albumListView').classList.add('hidden');
+    document.getElementById('albumDetail').classList.add('show');
+    document.getElementById('detailTitle').textContent = name;
+    document.getElementById('detailCount').textContent = count + ' items';
+    document.getElementById('detailSize').textContent = size;
+    document.getElementById('toolbarTitle').textContent = 'Albums';
+    document.getElementById('searchInput').placeholder = 'Search in ' + name + '...';
+
+    let html = '';
+    const dispCount = Math.min(count, 36);
+    for (let i = 0; i < dispCount; i++) {
+      const ci = (gi + i) % gradients.length;
+      const isVideo = i % 7 === 0;
+      html += `<div class="photo-cell" data-pidx="${i}" onclick="togglePhotoCheck(${i})">`;
+      html += `<div class="p-inner" style="width:100%;height:100%;background:${gradients[ci]}"></div>`;
+      html += `<div class="photo-check" id="pchk${i}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+      if (isVideo) {
+        const dur = `${Math.floor(Math.random()*4)}:${String(Math.floor(Math.random()*60)).padStart(2,'0')}`;
+        html += `<div class="video-badge"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>${dur}</div>`;
+      }
+      html += `</div>`;
+    }
+    document.getElementById('detailGrid').innerHTML = html;
+    photoSelected.clear();
+    updateSelBar();
+  }
+
+  function goBack() {
+    inDetail = false;
+    document.getElementById('albumListView').classList.remove('hidden');
+    document.getElementById('albumDetail').classList.remove('show');
+    document.getElementById('toolbarTitle').textContent = 'Albums';
+    document.getElementById('searchInput').placeholder = 'Search albums...';
+    photoSelected.clear();
+    updateSelBar();
+  }
+
+  function togglePhotoCheck(idx) {
+    const chk = document.getElementById('pchk' + idx);
+    if (photoSelected.has(idx)) {
+      photoSelected.delete(idx);
+      chk.classList.remove('checked');
+    } else {
+      photoSelected.add(idx);
+      chk.classList.add('checked');
+    }
+    updateSelBar();
+  }
+
+  function toggleSelectAll() {
+    if (!inDetail) {
+      const all = document.querySelectorAll('.album-check');
+      if (albumSelected.size === all.length) {
+        clearSelection();
+      } else {
+        all.forEach(chk => {
+          const id = chk.id.replace('achk-','');
+          albumSelected.add(id);
+          chk.classList.add('checked');
+        });
+        updateSelBar();
+      }
+    }
+  }
+
+  function toggleSelectAllPhotos() {
+    const all = document.querySelectorAll('.photo-cell');
+    if (photoSelected.size === all.length) {
+      all.forEach(c => {
+        const idx = parseInt(c.dataset.pidx);
+        photoSelected.delete(idx);
+        document.getElementById('pchk'+idx).classList.remove('checked');
+      });
+    } else {
+      all.forEach(c => {
+        const idx = parseInt(c.dataset.pidx);
+        photoSelected.add(idx);
+        document.getElementById('pchk'+idx).classList.add('checked');
+      });
+    }
+    updateSelBar();
+  }
+
+  function clearSelection() {
+    albumSelected.forEach(id => {
+      const chk = document.getElementById('achk-'+id);
+      if (chk) chk.classList.remove('checked');
+    });
+    albumSelected.clear();
+    photoSelected.forEach(idx => {
+      const chk = document.getElementById('pchk'+idx);
+      if (chk) chk.classList.remove('checked');
+    });
+    photoSelected.clear();
+    updateSelBar();
+  }
+
+  function updateSelBar() {
+    const bar = document.getElementById('selBar');
+    const count = inDetail ? photoSelected.size : albumSelected.size;
+    if (count > 0) {
+      bar.classList.add('show');
+      document.getElementById('selCount').textContent = count + (inDetail ? ' photos' : ' albums') + ' selected';
+      const size = inDetail ? (count * 3.8).toFixed(1) : (count * 6.2).toFixed(1);
+      document.getElementById('selSize').textContent = '~' + size + ' MB';
+    } else {
+      bar.classList.remove('show');
+    }
+  }
+
+  function filterAlbums() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    if (!inDetail) {
+      document.querySelectorAll('.album-card').forEach(card => {
+        card.style.display = card.dataset.name.includes(q) ? '' : 'none';
+      });
+    }
+  }
+
+  buildAlbums();
+</script>

@@ -1,0 +1,526 @@
+<title>iCloud Sync - History</title>
+<style>
+  :root {
+    --bg:#F5F5F7;--surface:#FFFFFF;--surface-hover:rgba(0,0,0,.03);
+    --card-border:rgba(0,0,0,.06);--text-primary:#1D1D1F;--text-secondary:#86868B;
+    --text-tertiary:#AEAEB2;--blue:#007AFF;--blue-soft:rgba(0,122,255,.08);
+    --green:#34C759;--green-soft:rgba(52,199,89,.1);--red:#FF3B30;--red-soft:rgba(255,59,48,.08);
+    --orange:#FF9500;--orange-soft:rgba(255,149,0,.1);--divider:rgba(0,0,0,.06);
+    --overlay:rgba(0,0,0,.03);--sidebar-bg:rgba(245,245,247,.85);--sidebar-w:230px;
+    --toolbar-bg:rgba(255,255,255,.75);--statusbar-bg:rgba(245,245,247,.9);
+    --backdrop:blur(40px) saturate(180%);--shadow-sm:0 1px 3px rgba(0,0,0,.04);
+    --shadow-md:0 4px 16px rgba(0,0,0,.06);--nav-active:rgba(0,122,255,.1);
+    --badge-bg:rgba(0,122,255,.1);--badge-text:#007AFF;--scrollbar:rgba(0,0,0,.15);
+    --avatar-ring:rgba(0,122,255,.3);--input-bg:rgba(120,120,128,.06);
+    --purple:#AF52DE;--purple-soft:rgba(175,82,222,.1);
+  }
+  @media(prefers-color-scheme:dark){:root{
+    --bg:#000;--surface:#1C1C1E;--surface-hover:rgba(255,255,255,.04);
+    --card-border:rgba(255,255,255,.06);--text-primary:#F5F5F7;--text-secondary:#98989D;
+    --text-tertiary:#636366;--blue:#0A84FF;--blue-soft:rgba(10,132,255,.12);
+    --green:#30D158;--green-soft:rgba(48,209,88,.12);--red:#FF453A;--red-soft:rgba(255,69,58,.12);
+    --orange:#FF9F0A;--orange-soft:rgba(255,159,10,.12);--divider:rgba(255,255,255,.06);
+    --overlay:rgba(255,255,255,.02);--sidebar-bg:rgba(28,28,30,.85);
+    --toolbar-bg:rgba(28,28,30,.75);--statusbar-bg:rgba(28,28,30,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.2);--shadow-md:0 4px 16px rgba(0,0,0,.3);
+    --nav-active:rgba(10,132,255,.15);--badge-bg:rgba(10,132,255,.18);--badge-text:#409CFF;
+    --scrollbar:rgba(255,255,255,.15);--avatar-ring:rgba(10,132,255,.4);
+    --input-bg:rgba(120,120,128,.16);--purple:#BF5AF2;--purple-soft:rgba(191,90,242,.12);
+  }}
+  :root[data-theme="dark"]{
+    --bg:#000;--surface:#1C1C1E;--surface-hover:rgba(255,255,255,.04);
+    --card-border:rgba(255,255,255,.06);--text-primary:#F5F5F7;--text-secondary:#98989D;
+    --text-tertiary:#636366;--blue:#0A84FF;--blue-soft:rgba(10,132,255,.12);
+    --green:#30D158;--green-soft:rgba(48,209,88,.12);--red:#FF453A;--red-soft:rgba(255,69,58,.12);
+    --orange:#FF9F0A;--orange-soft:rgba(255,159,10,.12);--divider:rgba(255,255,255,.06);
+    --overlay:rgba(255,255,255,.02);--sidebar-bg:rgba(28,28,30,.85);
+    --toolbar-bg:rgba(28,28,30,.75);--statusbar-bg:rgba(28,28,30,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.2);--shadow-md:0 4px 16px rgba(0,0,0,.3);
+    --nav-active:rgba(10,132,255,.15);--badge-bg:rgba(10,132,255,.18);--badge-text:#409CFF;
+    --scrollbar:rgba(255,255,255,.15);--avatar-ring:rgba(10,132,255,.4);
+    --input-bg:rgba(120,120,128,.16);--purple:#BF5AF2;--purple-soft:rgba(191,90,242,.12);
+  }
+  :root[data-theme="light"]{
+    --bg:#F5F5F7;--surface:#FFFFFF;--surface-hover:rgba(0,0,0,.03);
+    --card-border:rgba(0,0,0,.06);--text-primary:#1D1D1F;--text-secondary:#86868B;
+    --text-tertiary:#AEAEB2;--blue:#007AFF;--blue-soft:rgba(0,122,255,.08);
+    --green:#34C759;--green-soft:rgba(52,199,89,.1);--red:#FF3B30;--red-soft:rgba(255,59,48,.08);
+    --orange:#FF9500;--orange-soft:rgba(255,149,0,.1);--divider:rgba(0,0,0,.06);
+    --overlay:rgba(0,0,0,.03);--sidebar-bg:rgba(245,245,247,.85);
+    --toolbar-bg:rgba(255,255,255,.75);--statusbar-bg:rgba(245,245,247,.9);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.04);--shadow-md:0 4px 16px rgba(0,0,0,.06);
+    --nav-active:rgba(0,122,255,.1);--badge-bg:rgba(0,122,255,.1);--badge-text:#007AFF;
+    --scrollbar:rgba(0,0,0,.15);--avatar-ring:rgba(0,122,255,.3);
+    --input-bg:rgba(120,120,128,.06);--purple:#AF52DE;--purple-soft:rgba(175,82,222,.1);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg);color:var(--text-primary);height:100vh;display:flex;overflow:hidden;}
+  ::-webkit-scrollbar{width:6px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:3px;}
+
+  .sidebar{width:var(--sidebar-w);min-width:var(--sidebar-w);height:100vh;background:var(--sidebar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);border-right:1px solid var(--card-border);display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;}
+  .sidebar-top{padding:20px 16px 12px;border-bottom:1px solid var(--divider);}
+  .account-switcher{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;transition:background .15s;}
+  .account-switcher:hover{background:var(--surface-hover);}
+  .account-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#007AFF,#5856D6);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex-shrink:0;box-shadow:0 0 0 2px var(--avatar-ring);}
+  .account-info{flex:1;min-width:0;}
+  .account-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .account-email{font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .sidebar-nav{flex:1;padding:12px 10px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;color:var(--text-secondary);transition:background .12s,color .12s;}
+  .nav-item:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .nav-item.active{background:var(--nav-active);color:var(--blue);font-weight:600;}
+  .nav-item svg{flex-shrink:0;width:18px;height:18px;}.nav-item.active svg{color:var(--blue);}
+  .nav-badge{margin-left:auto;font-size:11px;font-weight:600;background:var(--badge-bg);color:var(--badge-text);padding:1px 7px;border-radius:10px;}
+  .nav-section{font-size:11px;font-weight:600;color:var(--text-tertiary);padding:16px 12px 6px;letter-spacing:.04em;text-transform:uppercase;}
+  .sidebar-footer{padding:12px 16px;border-top:1px solid var(--divider);display:flex;align-items:center;gap:8px;}
+  .storage-bar{flex:1;height:4px;background:var(--overlay);border-radius:2px;overflow:hidden;}
+  .storage-fill{height:100%;background:var(--blue);border-radius:2px;width:62%;}
+  .storage-text{font-size:11px;color:var(--text-tertiary);white-space:nowrap;}
+
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;}
+  .toolbar{height:52px;display:flex;align-items:center;gap:10px;padding:0 24px;border-bottom:1px solid var(--card-border);background:var(--toolbar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);flex-shrink:0;position:relative;z-index:20;}
+  .toolbar-title{font-size:18px;font-weight:700;letter-spacing:-.02em;margin-right:8px;}
+
+  .search-box{position:relative;width:220px;}
+  .search-box input{width:100%;height:32px;background:var(--input-bg);border:none;border-radius:8px;padding:0 10px 0 32px;font-size:13px;color:var(--text-primary);font-family:inherit;}
+  .search-box input:focus{outline:2px solid var(--blue);outline-offset:0;}
+  .search-box input::placeholder{color:var(--text-tertiary);}
+  .search-box svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--text-tertiary);}
+
+  .filter-chips{display:flex;gap:4px;margin-left:auto;}
+  .chip{height:28px;padding:0 12px;border-radius:14px;font-size:12px;font-weight:500;border:1px solid var(--card-border);background:var(--surface);cursor:pointer;color:var(--text-secondary);font-family:inherit;transition:all .12s;display:inline-flex;align-items:center;gap:4px;}
+  .chip:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .chip.active{background:var(--blue-soft);color:var(--blue);border-color:transparent;font-weight:600;}
+  .chip .count{font-size:10px;font-weight:700;opacity:.7;}
+
+  .tb-btn{height:32px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;border:none;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;transition:all .12s;}
+  .tb-btn-ghost{background:transparent;color:var(--text-secondary);}.tb-btn-ghost:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .tb-btn svg{width:15px;height:15px;}
+  .tb-separator{width:1px;height:20px;background:var(--divider);}
+
+  .content{flex:1;overflow-y:auto;padding:0;}
+
+  /* summary strip */
+  .summary-strip{display:flex;gap:20px;padding:16px 24px;border-bottom:1px solid var(--divider);background:var(--surface);font-size:12px;color:var(--text-secondary);}
+  .summary-item{display:flex;align-items:center;gap:5px;}
+  .summary-dot{width:8px;height:8px;border-radius:50%;}
+  .summary-val{font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums;}
+
+  /* timeline */
+  .timeline{padding:0 24px;}
+  .timeline-day{padding-top:20px;}
+  .timeline-date{font-size:13px;font-weight:700;color:var(--text-primary);padding:0 0 10px;position:sticky;top:0;background:var(--bg);z-index:5;display:flex;align-items:center;gap:8px;}
+  .timeline-date-sub{font-size:12px;font-weight:400;color:var(--text-tertiary);}
+
+  .history-card{background:var(--surface);border:1px solid var(--card-border);border-radius:12px;margin-bottom:8px;overflow:hidden;transition:box-shadow .15s;}
+  .history-card:hover{box-shadow:var(--shadow-md);}
+  .history-row{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer;}
+  .h-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .h-icon svg{width:16px;height:16px;}
+  .h-info{flex:1;min-width:0;}
+  .h-title{font-size:13px;font-weight:600;margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .h-meta{font-size:11px;color:var(--text-tertiary);display:flex;gap:10px;flex-wrap:wrap;}
+  .h-time{font-size:12px;color:var(--text-tertiary);white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .h-badge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:600;white-space:nowrap;}
+  .h-badge.success{background:var(--green-soft);color:var(--green);}
+  .h-badge.failed{background:var(--red-soft);color:var(--red);}
+  .h-badge.partial{background:var(--orange-soft);color:var(--orange);}
+  .h-badge.cancelled{background:var(--overlay);color:var(--text-tertiary);}
+
+  /* detail expand */
+  .h-detail{display:none;padding:0 16px 14px;border-top:1px solid var(--divider);margin-top:-1px;}
+  .h-detail.open{display:block;}
+  .h-detail-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding-top:12px;}
+  .h-detail-item{display:flex;flex-direction:column;gap:2px;}
+  .h-detail-label{font-size:10px;font-weight:600;color:var(--text-tertiary);letter-spacing:.04em;text-transform:uppercase;}
+  .h-detail-value{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;}
+  .h-detail-bar{margin-top:10px;}
+  .h-detail-bar-track{width:100%;height:4px;background:var(--overlay);border-radius:2px;overflow:hidden;}
+  .h-detail-bar-fill{height:100%;border-radius:2px;}
+  .h-detail-actions{display:flex;gap:6px;margin-top:12px;}
+  .h-detail-btn{height:28px;padding:0 12px;border-radius:7px;font-size:11px;font-weight:500;border:1px solid var(--card-border);background:var(--surface);cursor:pointer;color:var(--text-secondary);font-family:inherit;transition:all .12s;display:inline-flex;align-items:center;gap:4px;}
+  .h-detail-btn:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .h-detail-btn svg{width:12px;height:12px;}
+
+  /* pagination */
+  .pagination{display:flex;align-items:center;justify-content:center;gap:4px;padding:20px 24px 32px;}
+  .page-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--card-border);background:var(--surface);cursor:pointer;font-size:13px;font-weight:500;color:var(--text-secondary);font-family:inherit;display:flex;align-items:center;justify-content:center;transition:all .12s;}
+  .page-btn:hover{background:var(--surface-hover);color:var(--text-primary);}
+  .page-btn.active{background:var(--blue);color:#fff;border-color:var(--blue);}
+  .page-btn.disabled{opacity:.3;pointer-events:none;}
+  .page-btn svg{width:14px;height:14px;}
+  .page-info{font-size:12px;color:var(--text-tertiary);margin:0 8px;display:flex;align-items:center;gap:6px;}
+  .page-size-select{appearance:none;-webkit-appearance:none;background:var(--input-bg);border:none;border-radius:6px;padding:4px 24px 4px 8px;font-size:12px;font-weight:500;color:var(--text-primary);font-family:inherit;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2386868B' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 6px center;}
+  .page-size-select:focus{outline:2px solid var(--blue);outline-offset:1px;}
+  .page-jump{display:flex;align-items:center;gap:6px;margin-left:12px;font-size:12px;color:var(--text-tertiary);}
+  .page-jump-input{width:44px;height:28px;background:var(--input-bg);border:none;border-radius:6px;padding:0 6px;font-size:12px;font-weight:500;color:var(--text-primary);font-family:inherit;text-align:center;font-variant-numeric:tabular-nums;}
+  .page-jump-input:focus{outline:2px solid var(--blue);outline-offset:1px;}
+  .page-jump-btn{height:28px;padding:0 10px;border-radius:6px;font-size:11px;font-weight:600;border:none;cursor:pointer;font-family:inherit;background:var(--blue-soft);color:var(--blue);transition:all .12s;}
+  .page-jump-btn:hover{background:var(--blue);color:#fff;}
+
+  .statusbar{height:36px;display:flex;align-items:center;gap:16px;padding:0 24px;border-top:1px solid var(--card-border);background:var(--statusbar-bg);backdrop-filter:var(--backdrop);-webkit-backdrop-filter:var(--backdrop);font-size:12px;color:var(--text-tertiary);flex-shrink:0;}
+  .status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0;}
+  .status-sep{width:1px;height:14px;background:var(--divider);}
+  .status-spacer{flex:1;}
+
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+</style>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-top">
+    <div class="account-switcher">
+      <div class="account-avatar">MJ</div>
+      <div class="account-info">
+        <div class="account-name">Mai Jinchao</div>
+        <div class="account-email">mai***@icloud.com</div>
+      </div>
+    </div>
+  </div>
+  <div class="sidebar-nav">
+    <div class="nav-section">Library</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Photos</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Albums</div>
+    <div class="nav-section">Tools</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Downloads</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>iCloud</div>
+    <div class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</div>
+    <div class="nav-section">System</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="storage-bar"><div class="storage-fill"></div></div>
+    <span class="storage-text">31 GB / 50 GB</span>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="toolbar">
+    <span class="toolbar-title">History</span>
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" placeholder="Search files..." id="searchInput" oninput="filterHistory()">
+    </div>
+    <div class="filter-chips">
+      <button class="chip active" onclick="setFilter('all',this)">All <span class="count">48</span></button>
+      <button class="chip" onclick="setFilter('success',this)">Success <span class="count">42</span></button>
+      <button class="chip" onclick="setFilter('failed',this)">Failed <span class="count">4</span></button>
+      <button class="chip" onclick="setFilter('partial',this)">Partial <span class="count">2</span></button>
+    </div>
+    <div class="tb-separator"></div>
+    <button class="tb-btn tb-btn-ghost" title="Export">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    </button>
+  </div>
+
+  <!-- Summary Strip -->
+  <div class="summary-strip">
+    <div class="summary-item">
+      <div class="summary-dot" style="background:var(--blue)"></div>
+      <span>Total tasks:</span>
+      <span class="summary-val">48</span>
+    </div>
+    <div class="summary-item">
+      <div class="summary-dot" style="background:var(--green)"></div>
+      <span>Files downloaded:</span>
+      <span class="summary-val">12,847</span>
+    </div>
+    <div class="summary-item">
+      <div class="summary-dot" style="background:var(--purple)"></div>
+      <span>Total size:</span>
+      <span class="summary-val">186.3 GB</span>
+    </div>
+    <div class="summary-item">
+      <div class="summary-dot" style="background:var(--orange)"></div>
+      <span>Time spent:</span>
+      <span class="summary-val">14h 32m</span>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="timeline">
+
+      <!-- Today -->
+      <div class="timeline-day" data-day="today">
+        <div class="timeline-date">Today <span class="timeline-date-sub">July 30, 2026</span></div>
+
+        <div class="history-card" data-status="success" data-name="Photos 2026/01 - 2026/06">
+          <div class="history-row" onclick="toggleDetail(this)">
+            <div class="h-icon" style="background:var(--green-soft);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div class="h-info">
+              <div class="h-title">Photos 2026/01 - 2026/06</div>
+              <div class="h-meta">
+                <span>2,156 files</span>
+                <span>28.4 GB</span>
+                <span>maijinchao@icloud.com</span>
+              </div>
+            </div>
+            <span class="h-badge success">Completed</span>
+            <span class="h-time">14:32</span>
+          </div>
+          <div class="h-detail">
+            <div class="h-detail-grid">
+              <div class="h-detail-item"><div class="h-detail-label">Photos</div><div class="h-detail-value">1,892</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Videos</div><div class="h-detail-value">264</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Duration</div><div class="h-detail-value">2h 18m</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Avg Speed</div><div class="h-detail-value">3.4 MB/s</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Path</div><div class="h-detail-value" style="font-size:11px;font-family:'SF Mono',Menlo,monospace">/Volumes/Backup/iCloud-Photos/maijinchao/2026/</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Success Rate</div><div class="h-detail-value" style="color:var(--green)">100%</div></div>
+            </div>
+            <div class="h-detail-bar">
+              <div class="h-detail-bar-track"><div class="h-detail-bar-fill" style="width:100%;background:var(--green)"></div></div>
+            </div>
+            <div class="h-detail-actions">
+              <button class="h-detail-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Open Folder</button>
+              <button class="h-detail-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Re-download</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="history-card" data-status="partial" data-name="Photos 2025/07 - 2025/12">
+          <div class="history-row" onclick="toggleDetail(this)">
+            <div class="h-icon" style="background:var(--orange-soft);color:var(--orange)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+            <div class="h-info">
+              <div class="h-title">Photos 2025/07 - 2025/12</div>
+              <div class="h-meta">
+                <span>1,284 files</span>
+                <span>18.6 GB</span>
+                <span>maijinchao@icloud.com</span>
+              </div>
+            </div>
+            <span class="h-badge partial">5 failed</span>
+            <span class="h-time">11:45</span>
+          </div>
+          <div class="h-detail">
+            <div class="h-detail-grid">
+              <div class="h-detail-item"><div class="h-detail-label">Photos</div><div class="h-detail-value">1,108</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Videos</div><div class="h-detail-value">176</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Duration</div><div class="h-detail-value">1h 42m</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Avg Speed</div><div class="h-detail-value">3.0 MB/s</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Failed</div><div class="h-detail-value" style="color:var(--red)">5 files (timeout)</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Success Rate</div><div class="h-detail-value" style="color:var(--orange)">99.6%</div></div>
+            </div>
+            <div class="h-detail-bar">
+              <div class="h-detail-bar-track">
+                <div class="h-detail-bar-fill" style="width:99.6%;background:linear-gradient(90deg,var(--green) 98%,var(--red) 98%)"></div>
+              </div>
+            </div>
+            <div class="h-detail-actions">
+              <button class="h-detail-btn" style="color:var(--red)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Retry 5 Failed</button>
+              <button class="h-detail-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Open Folder</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Yesterday -->
+      <div class="timeline-day" data-day="yesterday">
+        <div class="timeline-date">Yesterday <span class="timeline-date-sub">July 29, 2026</span></div>
+
+        <div class="history-card" data-status="success" data-name="Photos 2025/01 - 2025/06">
+          <div class="history-row" onclick="toggleDetail(this)">
+            <div class="h-icon" style="background:var(--green-soft);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div class="h-info">
+              <div class="h-title">Photos 2025/01 - 2025/06</div>
+              <div class="h-meta">
+                <span>1,845 files</span>
+                <span>24.2 GB</span>
+                <span>maijinchao@icloud.com</span>
+              </div>
+            </div>
+            <span class="h-badge success">Completed</span>
+            <span class="h-time">18:20</span>
+          </div>
+          <div class="h-detail">
+            <div class="h-detail-grid">
+              <div class="h-detail-item"><div class="h-detail-label">Photos</div><div class="h-detail-value">1,623</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Videos</div><div class="h-detail-value">222</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Duration</div><div class="h-detail-value">1h 56m</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Avg Speed</div><div class="h-detail-value">3.5 MB/s</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Path</div><div class="h-detail-value" style="font-size:11px;font-family:'SF Mono',Menlo,monospace">/Volumes/Backup/iCloud-Photos/maijinchao/2025/</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Success Rate</div><div class="h-detail-value" style="color:var(--green)">100%</div></div>
+            </div>
+            <div class="h-detail-bar">
+              <div class="h-detail-bar-track"><div class="h-detail-bar-fill" style="width:100%;background:var(--green)"></div></div>
+            </div>
+            <div class="h-detail-actions">
+              <button class="h-detail-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Open Folder</button>
+              <button class="h-detail-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Re-download</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="history-card" data-status="failed" data-name="Videos 2024 Full Year">
+          <div class="history-row" onclick="toggleDetail(this)">
+            <div class="h-icon" style="background:var(--red-soft);color:var(--red)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></div>
+            <div class="h-info">
+              <div class="h-title">Videos 2024 Full Year</div>
+              <div class="h-meta">
+                <span>486 files</span>
+                <span>62.1 GB</span>
+                <span>liyang***@icloud.com</span>
+              </div>
+            </div>
+            <span class="h-badge failed">Network Error</span>
+            <span class="h-time">15:08</span>
+          </div>
+          <div class="h-detail">
+            <div class="h-detail-grid">
+              <div class="h-detail-item"><div class="h-detail-label">Downloaded</div><div class="h-detail-value">312 / 486</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Downloaded Size</div><div class="h-detail-value">39.8 GB</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Duration</div><div class="h-detail-value">3h 12m</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Error</div><div class="h-detail-value" style="color:var(--red)">ECONNRESET</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Retry Count</div><div class="h-detail-value">3 / 3</div></div>
+              <div class="h-detail-item"><div class="h-detail-label">Success Rate</div><div class="h-detail-value" style="color:var(--red)">64.2%</div></div>
+            </div>
+            <div class="h-detail-bar">
+              <div class="h-detail-bar-track"><div class="h-detail-bar-fill" style="width:64%;background:linear-gradient(90deg,var(--green) 90%,var(--red) 90%)"></div></div>
+            </div>
+            <div class="h-detail-actions">
+              <button class="h-detail-btn" style="color:var(--blue);font-weight:600"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Resume Download</button>
+              <button class="h-detail-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Open Folder</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="history-card" data-status="cancelled" data-name="Photos 2024/07 - 2024/12">
+          <div class="history-row" onclick="toggleDetail(this)">
+            <div class="h-icon" style="background:var(--overlay);color:var(--text-tertiary)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg></div>
+            <div class="h-info">
+              <div class="h-title">Photos 2024/07 - 2024/12</div>
+              <div class="h-meta">
+                <span>934 files</span>
+                <span>12.8 GB</span>
+                <span>liyang***@icloud.com</span>
+              </div>
+            </div>
+            <span class="h-badge cancelled">Cancelled</span>
+            <span class="h-time">10:22</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- July 27 -->
+      <div class="timeline-day" data-day="jul27">
+        <div class="timeline-date">July 27, 2026 <span class="timeline-date-sub">Monday</span></div>
+
+        <div class="history-card" data-status="success" data-name="Photos 2024/01 - 2024/06">
+          <div class="history-row" onclick="toggleDetail(this)">
+            <div class="h-icon" style="background:var(--green-soft);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div class="h-info">
+              <div class="h-title">Photos 2024/01 - 2024/06</div>
+              <div class="h-meta">
+                <span>2,340 files</span>
+                <span>31.5 GB</span>
+                <span>maijinchao@icloud.com</span>
+              </div>
+            </div>
+            <span class="h-badge success">Completed</span>
+            <span class="h-time">21:15</span>
+          </div>
+        </div>
+
+        <div class="history-card" data-status="success" data-name="Photos 2023 Full Year">
+          <div class="history-row" onclick="toggleDetail(this)">
+            <div class="h-icon" style="background:var(--green-soft);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div class="h-info">
+              <div class="h-title">Photos 2023 Full Year</div>
+              <div class="h-meta">
+                <span>4,802 files</span>
+                <span>58.7 GB</span>
+                <span>maijinchao@icloud.com</span>
+              </div>
+            </div>
+            <span class="h-badge success">Completed</span>
+            <span class="h-time">16:40</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pagination -->
+      <div class="pagination">
+        <div class="page-info">
+          <span>Per page</span>
+          <select class="page-size-select" onchange="changePageSize(this.value)">
+            <option value="10" selected>10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+          </select>
+        </div>
+        <button class="page-btn disabled"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <button class="page-btn active" onclick="goPage(1,this)">1</button>
+        <button class="page-btn" onclick="goPage(2,this)">2</button>
+        <button class="page-btn" onclick="goPage(3,this)">3</button>
+        <button class="page-btn" onclick="goPage(4,this)">4</button>
+        <button class="page-btn" onclick="goPage(5,this)">5</button>
+        <button class="page-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></button>
+        <div class="page-jump">
+          <span>Go to</span>
+          <input class="page-jump-input" type="number" min="1" max="5" value="" placeholder="Page" id="jumpInput" onkeydown="if(event.key==='Enter')jumpToPage()">
+          <button class="page-jump-btn" onclick="jumpToPage()">Go</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="statusbar">
+    <div class="status-dot"></div>
+    <span>Connected</span>
+    <div class="status-sep"></div>
+    <span>Showing 7 of 48 records</span>
+    <div class="status-spacer"></div>
+    <span>Total downloaded: 186.3 GB</span>
+  </div>
+</div>
+
+<script>
+  function toggleDetail(row) {
+    const card = row.closest('.history-card');
+    const detail = card.querySelector('.h-detail');
+    if (detail) detail.classList.toggle('open');
+  }
+
+  function setFilter(status, el) {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    document.querySelectorAll('.history-card').forEach(card => {
+      if (status === 'all') {
+        card.style.display = '';
+      } else {
+        const s = card.dataset.status;
+        const match = (status === 'failed' && (s === 'failed' || s === 'cancelled')) || s === status;
+        card.style.display = match ? '' : 'none';
+      }
+    });
+  }
+
+  function filterHistory() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    document.querySelectorAll('.history-card').forEach(card => {
+      const name = (card.dataset.name || '').toLowerCase();
+      card.style.display = name.includes(q) ? '' : 'none';
+    });
+  }
+
+  function goPage(n, el) {
+    document.querySelectorAll('.pagination .page-btn').forEach(b => b.classList.remove('active'));
+    if (el) el.classList.add('active');
+  }
+
+  function jumpToPage() {
+    const input = document.getElementById('jumpInput');
+    const val = parseInt(input.value);
+    if (val >= 1 && val <= 5) {
+      const btns = document.querySelectorAll('.pagination .page-btn');
+      btns.forEach(b => b.classList.remove('active'));
+      btns.forEach(b => { if (b.textContent.trim() === String(val)) b.classList.add('active'); });
+      input.value = '';
+    } else {
+      input.style.outline = '2px solid var(--red)';
+      setTimeout(() => { input.style.outline = ''; }, 800);
+    }
+  }
+
+  function changePageSize(val) { /* prototype stub */ }
+</script>
