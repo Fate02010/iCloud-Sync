@@ -1,0 +1,119 @@
+import { describe, test, expect, beforeEach, afterEach } from 'vitest'
+import { Readable } from 'node:stream'
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { FileWriter } from '@electron/modules/download/file-writer'
+import type { Logger } from '@electron/utils/logger'
+
+function silentLogger(): Logger {
+  return {
+    info: () => {},
+    warn: () => {},
+    error: () => {},
+    debug: () => {},
+  }
+}
+
+function sha256(content: Buffer | string): string {
+  return createHash('sha256').update(content).digest('hex')
+}
+
+describe('FileWriter', () => {
+  let tmpDir: string
+  let writer: FileWriter
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'icloud-fw-'))
+    writer = new FileWriter({ logger: silentLogger() })
+  })
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true })
+  })
+
+  test('writes stream content to target file', async () => {
+    const content = Buffer.from('hello-icloud-photo')
+    const target = join(tmpDir, 'photo.jpg')
+
+    const result = await writer.write(Readable.from(content), target)
+
+    expect(result.skipped).toBe(false)
+    expect(result.bytesWritten).toBe(content.length)
+    expect(result.hash).toBe(sha256(content))
+    expect(existsSync(target)).toBe(true)
+    expect(readFileSync(target)).toEqual(content)
+  })
+
+  test('skips write when file exists with identical hash', async () => {
+    const content = Buffer.from('same-content')
+    const target = join(tmpDir, 'photo.jpg')
+    writeFileSync(target, content)
+    const originalMtime = statMtimeMs(target)
+
+    const result = await writer.write(Readable.from(content), target)
+
+    expect(result.skipped).toBe(true)
+    expect(result.bytesWritten).toBe(0)
+    expect(result.path).toBe(target)
+    expect(readFileSync(target)).toEqual(content)
+    // 文件未被覆写：mtime 不变
+    expect(statMtimeMs(target)).toBe(originalMtime)
+  })
+
+  test('uses sequential suffix when file exists with different hash', async () => {
+    const existing = Buffer.from('old-content')
+    const downloaded = Buffer.from('new-content')
+    const target = join(tmpDir, 'IMG_0001.HEIC')
+    writeFileSync(target, existing)
+
+    const result = await writer.write(Readable.from(downloaded), target)
+
+    expect(result.skipped).toBe(false)
+    expect(result.path).toBe(join(tmpDir, 'IMG_0001_1.HEIC'))
+    expect(existsSync(result.path)).toBe(true)
+    expect(readFileSync(result.path)).toEqual(downloaded)
+    // 原文件保持不变
+    expect(readFileSync(target)).toEqual(existing)
+  })
+
+  test('increments suffix until available path found', async () => {
+    const target = join(tmpDir, 'photo.jpg')
+    writeFileSync(target, Buffer.from('a'))
+    writeFileSync(join(tmpDir, 'photo_1.jpg'), Buffer.from('b'))
+    writeFileSync(join(tmpDir, 'photo_2.jpg'), Buffer.from('c'))
+
+    const result = await writer.write(Readable.from(Buffer.from('d')), target)
+
+    expect(result.path).toBe(join(tmpDir, 'photo_3.jpg'))
+    expect(existsSync(result.path)).toBe(true)
+  })
+
+  test('throws on disk error when parent path is a file', async () => {
+    // 创建一个文件作为"父目录"路径——在其下创建子文件会失败
+    const blocker = join(tmpDir, 'blocker')
+    writeFileSync(blocker, 'i-am-a-file')
+    const target = join(blocker, 'photo.jpg')
+
+    await expect(
+      writer.write(Readable.from(Buffer.from('x')), target),
+    ).rejects.toThrow()
+  })
+
+  test('handles stream error and rejects', async () => {
+    const target = join(tmpDir, 'photo.jpg')
+    const failingStream = Readable.from(
+      (async function* () {
+        yield Buffer.from('partial')
+        throw new Error('stream-broken')
+      })(),
+    )
+
+    await expect(writer.write(failingStream, target)).rejects.toThrow('stream-broken')
+  })
+})
+
+function statMtimeMs(path: string): number {
+  return statSync(path).mtimeMs
+}
