@@ -13,8 +13,13 @@
   "auth": {
     "title": "Sign in to iCloud",
     "appleId": "Apple ID",
+    "appleIdPlaceholder": "name{'@'}example.com",
+    "appleIdRequired": "Please enter Apple ID",
     "password": "Password",
+    "passwordPlaceholder": "Enter password",
+    "passwordRequired": "Please enter password",
     "login": "Sign In",
+    "authenticating": "Signing in...",
     "twoFactor": "Two-Factor Authentication",
     "twoFactorDesc": "Enter the verification code sent to your trusted device",
     "verify": "Verify",
@@ -23,7 +28,20 @@
     "rememberMe": "Remember Me",
     "loginFailed": "Sign in failed",
     "invalidCode": "Invalid verification code",
+    "remainingAttempts": "{count} attempts remaining",
+    "back": "Back",
     "locked": "Account locked, please try again in {minutes} minutes"
+  },
+  "account": {
+    "title": "Accounts",
+    "add": "Add Account",
+    "remove": "Remove",
+    "active": "Active",
+    "online": "Online",
+    "offline": "Offline",
+    "tokenExpired": "Token Expired",
+    "removeConfirmTitle": "Remove Account?",
+    "removeConfirmDesc": "This will sign out the account. Downloaded photos will be kept."
   },
   "photos": {
     "title": "Photos",

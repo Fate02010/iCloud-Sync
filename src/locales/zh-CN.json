@@ -13,8 +13,13 @@
   "auth": {
     "title": "登录 iCloud",
     "appleId": "Apple ID",
+    "appleIdPlaceholder": "name{'@'}example.com",
+    "appleIdRequired": "请输入 Apple ID",
     "password": "密码",
+    "passwordPlaceholder": "请输入密码",
+    "passwordRequired": "请输入密码",
     "login": "登录",
+    "authenticating": "登录中...",
     "twoFactor": "双重认证",
     "twoFactorDesc": "请输入发送到您信任设备上的验证码",
     "verify": "验证",
@@ -23,7 +28,20 @@
     "rememberMe": "记住登录",
     "loginFailed": "登录失败",
     "invalidCode": "验证码错误",
+    "remainingAttempts": "剩余 {count} 次尝试",
+    "back": "返回",
     "locked": "账号已锁定，请 {minutes} 分钟后重试"
+  },
+  "account": {
+    "title": "账号",
+    "add": "添加账号",
+    "remove": "移除",
+    "active": "活跃",
+    "online": "在线",
+    "offline": "离线",
+    "tokenExpired": "令牌过期",
+    "removeConfirmTitle": "确认移除账号？",
+    "removeConfirmDesc": "移除后将退出该账号登录，本地已下载的照片将保留。"
   },
   "photos": {
     "title": "照片",
