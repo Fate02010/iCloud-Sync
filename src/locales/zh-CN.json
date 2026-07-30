@@ -143,7 +143,21 @@
     "redownload": "重新下载",
     "retryFailed": "重试失败项",
     "perPage": "每页",
-    "goTo": "跳转"
+    "goTo": "跳转",
+    "summaryTasks": "总任务数",
+    "summaryFiles": "已下载文件",
+    "summarySize": "总大小",
+    "detailPhotos": "照片",
+    "detailVideos": "视频",
+    "detailDuration": "耗时",
+    "detailAvgSpeed": "平均速度",
+    "detailPath": "路径",
+    "detailSuccessRate": "成功率",
+    "detailFailed": "失败项",
+    "detailError": "错误",
+    "detailRetryCount": "重试次数",
+    "empty": "暂无历史记录",
+    "loading": "加载中..."
   },
   "icloud": {
     "title": "iCloud",

@@ -143,7 +143,21 @@
     "redownload": "Re-download",
     "retryFailed": "Retry Failed",
     "perPage": "Per page",
-    "goTo": "Go to"
+    "goTo": "Go to",
+    "summaryTasks": "Total tasks",
+    "summaryFiles": "Files downloaded",
+    "summarySize": "Total size",
+    "detailPhotos": "Photos",
+    "detailVideos": "Videos",
+    "detailDuration": "Duration",
+    "detailAvgSpeed": "Avg Speed",
+    "detailPath": "Path",
+    "detailSuccessRate": "Success Rate",
+    "detailFailed": "Failed",
+    "detailError": "Error",
+    "detailRetryCount": "Retry Count",
+    "empty": "No history yet",
+    "loading": "Loading..."
   },
   "icloud": {
     "title": "iCloud",
