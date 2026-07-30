@@ -46,13 +46,46 @@
   "photos": {
     "title": "Photos",
     "selectAll": "Select All",
+    "deselectAll": "Deselect All",
+    "invert": "Invert",
     "download": "Download",
     "allTime": "All Time",
     "year": "Year",
     "month": "Month",
     "dateRange": "Date Range",
     "apply": "Apply",
-    "clear": "Clear"
+    "reset": "Reset",
+    "clear": "Clear",
+    "clearSelection": "Clear Selection",
+    "typePhotos": "Photos",
+    "videos": "Videos",
+    "album": "Album",
+    "allAlbums": "All Albums",
+    "last7Days": "Last 7 days",
+    "last30Days": "Last 30 days",
+    "last3Months": "Last 3 months",
+    "last6Months": "Last 6 months",
+    "lastYear": "Last year",
+    "all": "All",
+    "empty": "No photos",
+    "loading": "Loading..."
+  },
+  "photoCard": {
+    "downloaded": "Downloaded"
+  },
+  "photoDetail": {
+    "title": "Photo Detail",
+    "filename": "Filename",
+    "takenAt": "Taken At",
+    "fileSize": "File Size",
+    "resolution": "Resolution",
+    "album": "Album",
+    "localPath": "Local Path",
+    "fileType": "File Type",
+    "downloaded": "Download Status",
+    "notDownloaded": "Not Downloaded",
+    "noAlbum": "No Album",
+    "download": "Download"
   },
   "albums": {
     "title": "Albums",
@@ -60,7 +93,9 @@
     "mediaTypes": "Media Types",
     "open": "Open",
     "downloadAlbum": "Download Album",
-    "source": "iCloud"
+    "source": "iCloud",
+    "count": "{count} items",
+    "empty": "No albums"
   },
   "downloads": {
     "title": "Downloads",

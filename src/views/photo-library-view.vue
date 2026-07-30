@@ -1,11 +1,215 @@
 <script setup lang="ts">
+/**
+ * PhotoLibraryView：照片库主视图。
+ *
+ * 设计要点（对齐 docs/详细功能设计文档.md §3.2 / §4.1）：
+ * - 通过 photoStore 加载照片、应用筛选；通过 usePhotoSelection 维护选择状态。
+ * - FilterToolbar emit apply 后将 FilterState 转换为 PhotoFilter 调用 store.setFilter。
+ *   （store 不支持 dateFrom/dateTo，因此 range 模式回退为年/月近似或忽略——后续 T 增强。）
+ * - VirtualScroller 触发 load-more 时调用 store.loadMore。
+ */
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { usePhotoStore, type PhotoFilter } from '@/stores/photo-store'
+import { useAccountStore } from '@/stores/account-store'
+import { usePhotoSelection } from '@/composables/use-photo-selection'
+import type { Album, PhotoMetadata } from '@shared/ipc-types'
+import FilterToolbar, { type FilterState } from '@/components/photo/filter-toolbar.vue'
+import VirtualScroller from '@/components/photo/virtual-scroller.vue'
+import PhotoGrid from '@/components/photo/photo-grid.vue'
+import PhotoDetail from '@/components/photo/photo-detail.vue'
+
+const { t } = useI18n()
+
+const photoStore = usePhotoStore()
+const accountStore = useAccountStore()
+const selection = usePhotoSelection(() => photoStore.photos)
+
+const albums = ref<Album[]>([])
+const detailOpen = ref(false)
+const detailPhoto = ref<PhotoMetadata | null>(null)
+
+const downloadDisabled = computed(() => selection.selectedCount.value === 0)
+const useVirtualMode = computed(() => photoStore.photos.length > 200)
+
+async function loadAlbums(): Promise<void> {
+  try {
+    albums.value = await window.electronAPI.photo.albums()
+  } catch {
+    albums.value = []
+  }
+}
+
+async function ensureLoaded(): Promise<void> {
+  const accountId = accountStore.currentAccount?.id
+  if (!accountId) return
+  if (photoStore.currentAccountId === accountId && photoStore.photos.length > 0) return
+  await photoStore.loadPhotos(accountId)
+}
+
+onMounted(async () => {
+  await loadAlbums()
+  await ensureLoaded()
+})
+
+watch(
+  () => accountStore.currentAccount?.id,
+  () => {
+    void ensureLoaded()
+  },
+)
+
+function applyFilter(state: FilterState): void {
+  const filter: PhotoFilter = {}
+  if (state.type) filter.type = state.type
+  if (state.albumId) filter.albumId = state.albumId
+  if (state.year !== undefined) filter.year = state.year
+  if (state.month !== undefined) filter.month = state.month
+  // dateFrom/dateTo: photoStore 暂未支持，保留以备后续增强
+  if (!accountStore.currentAccount?.id) return
+  void photoStore.setFilter(filter)
+}
+
+function selectAll(): void {
+  selection.selectAll(photoStore.photos.map((p) => p.id))
+}
+
+function openDetail(photoId: string): void {
+  const photo = photoStore.photos.find((p) => p.id === photoId) ?? null
+  detailPhoto.value = photo
+  detailOpen.value = true
+}
+
+function closeDetail(): void {
+  detailOpen.value = false
+}
+
+function downloadFromDetail(photoId: string): void {
+  detailOpen.value = false
+  // 触发单文件下载：复用工具栏下载流程，将选择置为该 photo
+  selection.selectAll([photoId])
+  void handleDownload()
+}
+
+async function handleDownload(): Promise<void> {
+  if (downloadDisabled.value) return
+  // T10 阶段不接入下载引擎；仅清空选择以体现状态流转
+  selection.clear()
+}
 </script>
 
 <template>
   <div class="photo-library-view">
-    <!-- TODO: implement photo-library-view -->
+    <FilterToolbar
+      :albums="albums"
+      :selected-count="selection.selectedCount.value"
+      :download-disabled="downloadDisabled"
+      @apply="applyFilter"
+      @select-all="selectAll"
+      @clear-selection="selection.clear()"
+      @download="handleDownload"
+    />
+
+    <div v-if="selection.selectedCount.value > 0" class="selection-bar">
+      <span class="sel-count">{{ t('common.selected', { count: selection.selectedCount.value }) }}</span>
+      <span class="sel-size">{{ t('common.estimatedSize', { size: selection.getEstimatedSize() }) }}</span>
+      <button class="sel-btn sel-btn-ghost" @click="selection.clear()">
+        {{ t('photos.clearSelection') }}
+      </button>
+    </div>
+
+    <div v-if="photoStore.loading && photoStore.photos.length === 0" class="empty-state">
+      {{ t('photos.loading') }}
+    </div>
+
+    <div v-else-if="photoStore.photos.length === 0" class="empty-state">
+      {{ t('photos.empty') }}
+    </div>
+
+    <template v-else>
+      <VirtualScroller
+        v-if="useVirtualMode"
+        :photos="photoStore.photos"
+        :selected-ids="selection.selectedIds.value"
+        @toggle-select="selection.toggleSelect($event)"
+        @open="openDetail"
+        @load-more="photoStore.loadMore"
+      />
+      <PhotoGrid
+        v-else
+        :photos="photoStore.photos"
+        :selected-ids="selection.selectedIds.value"
+        @toggle-select="selection.toggleSelect($event)"
+        @open="openDetail"
+      />
+    </template>
+
+    <PhotoDetail
+      :open="detailOpen"
+      :photo="detailPhoto"
+      @close="closeDetail"
+      @download="downloadFromDetail"
+    />
   </div>
 </template>
 
 <style scoped>
+.photo-library-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 24px;
+  background: var(--color-blue-soft);
+  border-bottom: 1px solid rgba(0, 122, 255, 0.1);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-blue);
+  flex-shrink: 0;
+}
+
+.sel-count {
+  font-weight: 700;
+}
+
+.sel-size {
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+.sel-btn {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sel-btn-ghost {
+  background: transparent;
+  color: var(--color-blue);
+}
+
+.sel-btn-ghost:hover {
+  background: rgba(0, 122, 255, 0.1);
+}
+
+.empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-tertiary);
+  font-size: 14px;
+}
 </style>

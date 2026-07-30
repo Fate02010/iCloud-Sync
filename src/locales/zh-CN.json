@@ -46,13 +46,46 @@
   "photos": {
     "title": "照片",
     "selectAll": "全选",
+    "deselectAll": "取消全选",
+    "invert": "反选",
     "download": "下载",
     "allTime": "全部时间",
     "year": "年",
     "month": "月",
     "dateRange": "日期范围",
     "apply": "应用",
-    "clear": "清除"
+    "reset": "重置",
+    "clear": "清除",
+    "clearSelection": "清除选择",
+    "typePhotos": "照片",
+    "videos": "视频",
+    "album": "相册",
+    "allAlbums": "全部相册",
+    "last7Days": "最近 7 天",
+    "last30Days": "最近 30 天",
+    "last3Months": "最近 3 个月",
+    "last6Months": "最近 6 个月",
+    "lastYear": "去年",
+    "all": "全部",
+    "empty": "暂无照片",
+    "loading": "加载中..."
+  },
+  "photoCard": {
+    "downloaded": "已下载"
+  },
+  "photoDetail": {
+    "title": "照片详情",
+    "filename": "文件名",
+    "takenAt": "拍摄时间",
+    "fileSize": "文件大小",
+    "resolution": "分辨率",
+    "album": "所属相册",
+    "localPath": "本地路径",
+    "fileType": "文件类型",
+    "downloaded": "下载状态",
+    "notDownloaded": "未下载",
+    "noAlbum": "无相册",
+    "download": "下载"
   },
   "albums": {
     "title": "相册",
@@ -60,7 +93,9 @@
     "mediaTypes": "媒体类型",
     "open": "打开",
     "downloadAlbum": "下载相册",
-    "source": "iCloud"
+    "source": "iCloud",
+    "count": "{count} 项",
+    "empty": "暂无相册"
   },
   "downloads": {
     "title": "下载",
