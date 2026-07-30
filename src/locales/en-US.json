@@ -121,6 +121,23 @@
     "exportSettings": "Export Settings",
     "export": "Export"
   },
+  "shell": {
+    "sidebar": {
+      "library": "Library",
+      "tools": "Tools",
+      "system": "System",
+      "storagePlaceholder": "Storage"
+    },
+    "status": {
+      "connected": "Connected",
+      "offline": "Offline",
+      "syncing": "Syncing"
+    },
+    "empty": {
+      "title": "Nothing here yet",
+      "desc": "There are no items to display right now"
+    }
+  },
   "common": {
     "connected": "Connected",
     "selected": "{count} selected",

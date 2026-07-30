@@ -121,6 +121,23 @@
     "exportSettings": "导出设置",
     "export": "导出"
   },
+  "shell": {
+    "sidebar": {
+      "library": "资料库",
+      "tools": "工具",
+      "system": "系统",
+      "storagePlaceholder": "存储空间"
+    },
+    "status": {
+      "connected": "已连接",
+      "offline": "未连接",
+      "syncing": "同步中"
+    },
+    "empty": {
+      "title": "暂无内容",
+      "desc": "这里目前没有可显示的项目"
+    }
+  },
   "common": {
     "connected": "已连接",
     "selected": "已选择 {count} 项",

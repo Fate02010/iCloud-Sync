@@ -1,0 +1,167 @@
+<script setup lang="ts">
+import { RouterLink } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
+
+interface NavItem {
+  name: string
+  labelKey: string
+}
+
+interface NavSection {
+  titleKey: string
+  items: NavItem[]
+}
+
+const sections: NavSection[] = [
+  {
+    titleKey: 'shell.sidebar.library',
+    items: [
+      { name: 'photos', labelKey: 'nav.photos' },
+      { name: 'albums', labelKey: 'nav.albums' },
+    ],
+  },
+  {
+    titleKey: 'shell.sidebar.tools',
+    items: [
+      { name: 'downloads', labelKey: 'nav.downloads' },
+      { name: 'icloud', labelKey: 'nav.icloud' },
+      { name: 'history', labelKey: 'nav.history' },
+    ],
+  },
+  {
+    titleKey: 'shell.sidebar.system',
+    items: [
+      { name: 'settings', labelKey: 'nav.settings' },
+      { name: 'login', labelKey: 'auth.login' },
+    ],
+  },
+]
+</script>
+
+<template>
+  <aside class="app-sidebar">
+    <div class="sidebar-top">
+      <span class="app-name">{{ t('app.name') }}</span>
+    </div>
+
+    <nav class="sidebar-nav">
+      <template v-for="section in sections" :key="section.titleKey">
+        <div class="nav-section">{{ t(section.titleKey) }}</div>
+        <RouterLink
+          v-for="item in section.items"
+          :key="item.name"
+          :to="{ name: item.name }"
+          class="nav-item"
+          active-class="active"
+        >
+          {{ t(item.labelKey) }}
+        </RouterLink>
+      </template>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="storage-bar"><div class="storage-fill"></div></div>
+      <span class="storage-text">{{ t('shell.sidebar.storagePlaceholder') }}</span>
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+.app-sidebar {
+  width: var(--sidebar-width);
+  min-width: var(--sidebar-width);
+  height: 100%;
+  background: var(--color-sidebar-bg);
+  backdrop-filter: var(--backdrop-filter);
+  -webkit-backdrop-filter: var(--backdrop-filter);
+  border-right: 1px solid var(--color-card-border);
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  z-index: 10;
+}
+
+.sidebar-top {
+  padding: 20px 16px 12px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.app-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.sidebar-nav {
+  flex: 1;
+  padding: 12px 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-section {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-tertiary);
+  padding: 16px 12px 6px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  transition: background 0.12s, color 0.12s;
+}
+
+.nav-item:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.nav-item.active {
+  background: var(--color-nav-active);
+  color: var(--color-blue);
+  font-weight: 600;
+}
+
+.sidebar-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-divider);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.storage-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--color-overlay);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.storage-fill {
+  height: 100%;
+  background: var(--color-blue);
+  border-radius: 2px;
+  width: 62%;
+  transition: width 0.3s;
+}
+
+.storage-text {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+</style>

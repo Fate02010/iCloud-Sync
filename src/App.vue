@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
+import AppShell from '@/components/ui/app-shell.vue'
 </script>
 
 <template>
-  <RouterView />
+  <AppShell />
 </template>
 
 <style scoped>

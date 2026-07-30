@@ -1,11 +1,13 @@
 :root {
-  /* Colors - Light */
+  /* Colors - Light (default, mirrors :root[data-theme="light"]) */
   --color-bg: #F5F5F7;
   --color-surface: #FFFFFF;
   --color-surface-hover: rgba(0, 0, 0, 0.03);
+  --color-surface-active: rgba(0, 122, 255, 0.08);
   --color-card-border: rgba(0, 0, 0, 0.06);
   --color-divider: rgba(0, 0, 0, 0.06);
   --color-overlay: rgba(0, 0, 0, 0.03);
+  --color-scrollbar: rgba(0, 0, 0, 0.15);
 
   --color-text-primary: #1D1D1F;
   --color-text-secondary: #86868B;
@@ -19,6 +21,20 @@
   --color-red-soft: rgba(255, 59, 48, 0.08);
   --color-orange: #FF9500;
   --color-orange-soft: rgba(255, 149, 0, 0.1);
+
+  /* Frosted surfaces (sidebar / toolbar / status bar) */
+  --color-sidebar-bg: rgba(245, 245, 247, 0.85);
+  --color-toolbar-bg: rgba(255, 255, 255, 0.75);
+  --color-statusbar-bg: rgba(245, 245, 247, 0.9);
+
+  /* Navigation / badges */
+  --color-nav-active: rgba(0, 122, 255, 0.1);
+  --color-badge-bg: rgba(0, 122, 255, 0.1);
+  --color-badge-text: #007AFF;
+  --color-avatar-ring: rgba(0, 122, 255, 0.3);
+
+  /* Empty state */
+  --color-empty-icon: rgba(0, 0, 0, 0.08);
 
   /* Layout */
   --sidebar-width: 230px;
@@ -43,9 +59,11 @@
     --color-bg: #000000;
     --color-surface: #1C1C1E;
     --color-surface-hover: rgba(255, 255, 255, 0.04);
+    --color-surface-active: rgba(10, 132, 255, 0.12);
     --color-card-border: rgba(255, 255, 255, 0.06);
     --color-divider: rgba(255, 255, 255, 0.06);
     --color-overlay: rgba(255, 255, 255, 0.02);
+    --color-scrollbar: rgba(255, 255, 255, 0.15);
 
     --color-text-primary: #F5F5F7;
     --color-text-secondary: #98989D;
@@ -60,6 +78,17 @@
     --color-orange: #FF9F0A;
     --color-orange-soft: rgba(255, 159, 10, 0.12);
 
+    --color-sidebar-bg: rgba(28, 28, 30, 0.85);
+    --color-toolbar-bg: rgba(28, 28, 30, 0.75);
+    --color-statusbar-bg: rgba(28, 28, 30, 0.9);
+
+    --color-nav-active: rgba(10, 132, 255, 0.15);
+    --color-badge-bg: rgba(10, 132, 255, 0.18);
+    --color-badge-text: #409CFF;
+    --color-avatar-ring: rgba(10, 132, 255, 0.4);
+
+    --color-empty-icon: rgba(255, 255, 255, 0.06);
+
     --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2);
     --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
   }
@@ -69,9 +98,11 @@
   --color-bg: #000000;
   --color-surface: #1C1C1E;
   --color-surface-hover: rgba(255, 255, 255, 0.04);
+  --color-surface-active: rgba(10, 132, 255, 0.12);
   --color-card-border: rgba(255, 255, 255, 0.06);
   --color-divider: rgba(255, 255, 255, 0.06);
   --color-overlay: rgba(255, 255, 255, 0.02);
+  --color-scrollbar: rgba(255, 255, 255, 0.15);
 
   --color-text-primary: #F5F5F7;
   --color-text-secondary: #98989D;
@@ -86,6 +117,17 @@
   --color-orange: #FF9F0A;
   --color-orange-soft: rgba(255, 159, 10, 0.12);
 
+  --color-sidebar-bg: rgba(28, 28, 30, 0.85);
+  --color-toolbar-bg: rgba(28, 28, 30, 0.75);
+  --color-statusbar-bg: rgba(28, 28, 30, 0.9);
+
+  --color-nav-active: rgba(10, 132, 255, 0.15);
+  --color-badge-bg: rgba(10, 132, 255, 0.18);
+  --color-badge-text: #409CFF;
+  --color-avatar-ring: rgba(10, 132, 255, 0.4);
+
+  --color-empty-icon: rgba(255, 255, 255, 0.06);
+
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
@@ -94,9 +136,11 @@
   --color-bg: #F5F5F7;
   --color-surface: #FFFFFF;
   --color-surface-hover: rgba(0, 0, 0, 0.03);
+  --color-surface-active: rgba(0, 122, 255, 0.08);
   --color-card-border: rgba(0, 0, 0, 0.06);
   --color-divider: rgba(0, 0, 0, 0.06);
   --color-overlay: rgba(0, 0, 0, 0.03);
+  --color-scrollbar: rgba(0, 0, 0, 0.15);
 
   --color-text-primary: #1D1D1F;
   --color-text-secondary: #86868B;
@@ -110,6 +154,17 @@
   --color-red-soft: rgba(255, 59, 48, 0.08);
   --color-orange: #FF9500;
   --color-orange-soft: rgba(255, 149, 0, 0.1);
+
+  --color-sidebar-bg: rgba(245, 245, 247, 0.85);
+  --color-toolbar-bg: rgba(255, 255, 255, 0.75);
+  --color-statusbar-bg: rgba(245, 245, 247, 0.9);
+
+  --color-nav-active: rgba(0, 122, 255, 0.1);
+  --color-badge-bg: rgba(0, 122, 255, 0.1);
+  --color-badge-text: #007AFF;
+  --color-avatar-ring: rgba(0, 122, 255, 0.3);
+
+  --color-empty-icon: rgba(0, 0, 0, 0.08);
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
