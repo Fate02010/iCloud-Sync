@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream'
+import { createRequire } from 'node:module'
 import type {
   AuthResult,
   PhotoMetadata,
@@ -8,59 +10,274 @@ import type {
 import type { ICloudProvider } from './icloud-provider'
 
 /**
+ * macOS 原生桥接实现：通过 Swift + napi-rs addon 调用 Photos Framework / CloudKit。
+ *
+ * 设计要点：
+ * - addon 以 NativeAddon 接口注入；生产环境由 loadNativeAddon() 加载真实 .node 文件，
+ *   测试环境注入 mock addon。ProviderFactory 在 addon 加载失败时降级到 WebProvider。
+ * - 所有原生返回值由本类映射为 shared/ 中的类型，Swift 对象不泄露到业务层。
+ * - Photos Framework 相关方法（照片列表、相册、缩略图、原图、删除）调用前检查授权状态，
+ *   未授权抛 system:permission_denied（对应 §14 错误码体系）。
+ * - 认证、session、存储查询属于 CloudKit / 系统层级，不检查 Photos 权限。
+ */
+
+/** Photos Framework 授权状态，对应 PHAuthorizationState。 */
+export type NativePermissionStatus =
+  | 'granted'
+  | 'denied'
+  | 'not_determined'
+  | 'restricted'
+
+/** Swift addon 返回的照片记录（PHAsset 映射），不含本地下载状态字段。 */
+export interface NativePhotoRecord {
+  id: string
+  remoteId: string
+  filename: string
+  fileType: 'photo' | 'video'
+  mimeType: string
+  fileSize: number
+  width: number
+  height: number
+  takenAt: string
+  albumId?: string
+}
+
+/** Swift addon 返回的相册记录（PHAssetCollection 映射）。 */
+export interface NativeAlbumRecord {
+  id: string
+  remoteId: string
+  name: string
+  photoCount: number
+  source: 'user' | 'smart'
+}
+
+/** Swift addon 返回的存储信息（CloudKit container usage 映射），不含 free 字段。 */
+export interface NativeStorageInfo {
+  total: number
+  used: number
+  photos: number
+  videos: number
+  other: number
+}
+
+/** Swift addon 返回的认证结果。 */
+export interface NativeAuthResult {
+  status: 'authenticated' | 'waiting_2fa' | 'not_authenticated' | 'locked'
+  accountId?: string
+  appleId?: string
+  displayName?: string
+  remainingAttempts?: number
+  unlockAt?: number
+  errorCode?: string
+  errorMessage?: string
+}
+
+/** Swift addon 返回的删除结果。 */
+export interface NativeDeleteResult {
+  deleted: number
+  failed: number
+}
+
+/** Swift addon 返回的 session 状态。 */
+export interface NativeSessionStatus {
+  valid: boolean
+  expiresSoon: boolean
+}
+
+/**
+ * macOS 原生 addon 契约：Swift + napi-rs 桥接层。
+ * 业务层只能通过 NativeProvider 间接调用，不直接接触此接口。
+ */
+export interface NativeAddon {
+  getPhotosPermissionStatus(): NativePermissionStatus
+  authenticate(appleId: string, password: string): NativeAuthResult
+  verify2FA(code: string): NativeAuthResult
+  getPhotos(accountId: string, options: PhotoListOptions): NativePhotoRecord[]
+  getAlbums(accountId: string): NativeAlbumRecord[]
+  getThumbnail(photoId: string): Buffer
+  downloadOriginal(photoId: string): Buffer
+  deletePhotos(photoIds: string[]): NativeDeleteResult
+  getStorageInfo(accountId: string): NativeStorageInfo
+  getSessionStatus(): NativeSessionStatus
+  refreshSession(): NativeAuthResult
+}
+
+/** NativeProvider 抛出的结构化错误，携带错误码供业务层判断。 */
+export class NativeProviderError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message)
+    this.name = 'NativeProviderError'
+  }
+}
+
+const PERMISSION_ERROR_CODE = 'system:permission_denied'
+
+/**
  * macOS 实现：通过 Swift napi-rs addon 桥接 Photos Framework / CloudKit。
- * 当前 native addon 尚未实现，构造时若未注入 addon 将抛错，工厂会降级到 WebProvider。
- * 真实方法实现待 native addon 完成后补充。
+ *
+ * 构造接受 unknown 类型以兼容 ProviderFactory 默认加载路径与测试注入；
+ * addon 为空（null/undefined）时抛错，工厂降级到 WebProvider。
  */
 export class NativeProvider implements ICloudProvider {
-  constructor(addon?: unknown) {
-    if (addon === undefined) {
+  private readonly addon: NativeAddon
+
+  constructor(addon: unknown) {
+    if (!addon) {
       throw new Error('NativeProvider: native addon not available')
     }
+    this.addon = addon as NativeAddon
   }
 
-  async authenticate(_appleId: string, _password: string): Promise<AuthResult> {
-    throw new Error('NativeProvider.authenticate: not implemented')
+  async authenticate(appleId: string, password: string): Promise<AuthResult> {
+    return mapAuthResult(this.addon.authenticate(appleId, password))
   }
 
-  async verify2FA(_code: string): Promise<AuthResult> {
-    throw new Error('NativeProvider.verify2FA: not implemented')
+  async verify2FA(code: string): Promise<AuthResult> {
+    return mapAuthResult(this.addon.verify2FA(code))
   }
 
   async getPhotoList(
-    _accountId: string,
-    _options: PhotoListOptions,
+    accountId: string,
+    options: PhotoListOptions,
   ): Promise<PhotoMetadata[]> {
-    throw new Error('NativeProvider.getPhotoList: not implemented')
+    this.requirePhotosPermission()
+    const records = this.addon.getPhotos(accountId, options)
+    return records.map(mapPhotoRecord)
   }
 
-  async getAlbumList(_accountId: string): Promise<Album[]> {
-    throw new Error('NativeProvider.getAlbumList: not implemented')
+  async getAlbumList(accountId: string): Promise<Album[]> {
+    this.requirePhotosPermission()
+    const records = this.addon.getAlbums(accountId)
+    return records.map(mapAlbumRecord)
   }
 
-  async getThumbnail(_photoId: string): Promise<Buffer> {
-    throw new Error('NativeProvider.getThumbnail: not implemented')
+  async getThumbnail(photoId: string): Promise<Buffer> {
+    this.requirePhotosPermission()
+    return this.addon.getThumbnail(photoId)
   }
 
-  async downloadOriginal(_photoId: string): Promise<NodeJS.ReadableStream> {
-    throw new Error('NativeProvider.downloadOriginal: not implemented')
+  async downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream> {
+    this.requirePhotosPermission()
+    const data = this.addon.downloadOriginal(photoId)
+    return Readable.from(data)
   }
 
   async deletePhotos(
-    _photoIds: string[],
+    photoIds: string[],
   ): Promise<{ deleted: number; failed: number }> {
-    throw new Error('NativeProvider.deletePhotos: not implemented')
+    this.requirePhotosPermission()
+    return this.addon.deletePhotos(photoIds)
   }
 
-  async getStorageInfo(_accountId: string): Promise<StorageInfo> {
-    throw new Error('NativeProvider.getStorageInfo: not implemented')
+  async getStorageInfo(accountId: string): Promise<StorageInfo> {
+    const info = this.addon.getStorageInfo(accountId)
+    return mapStorageInfo(info)
   }
 
   async getSessionStatus(): Promise<{ valid: boolean; expiresSoon: boolean }> {
-    throw new Error('NativeProvider.getSessionStatus: not implemented')
+    return this.addon.getSessionStatus()
   }
 
   async refreshSession(): Promise<AuthResult> {
-    throw new Error('NativeProvider.refreshSession: not implemented')
+    return mapAuthResult(this.addon.refreshSession())
+  }
+
+  /** Photos Framework 方法调用前检查授权；未授权抛 system:permission_denied。 */
+  private requirePhotosPermission(): void {
+    const status = this.addon.getPhotosPermissionStatus()
+    if (status !== 'granted') {
+      throw new NativeProviderError(
+        PERMISSION_ERROR_CODE,
+        `Photos permission not granted (status: ${status})`,
+      )
+    }
+  }
+}
+
+/** 将 addon 照片记录映射为 shared PhotoMetadata，补齐本地状态默认值。 */
+function mapPhotoRecord(record: NativePhotoRecord): PhotoMetadata {
+  return {
+    id: record.id,
+    remoteId: record.remoteId,
+    filename: record.filename,
+    fileType: record.fileType,
+    mimeType: record.mimeType,
+    fileSize: record.fileSize,
+    width: record.width,
+    height: record.height,
+    takenAt: record.takenAt,
+    albumId: record.albumId,
+    downloaded: false,
+    localPath: undefined,
+  }
+}
+
+/** 将 addon 相册记录映射为 shared Album。 */
+function mapAlbumRecord(record: NativeAlbumRecord): Album {
+  return {
+    id: record.id,
+    remoteId: record.remoteId,
+    name: record.name,
+    photoCount: record.photoCount,
+    source: record.source,
+  }
+}
+
+/** 将 addon 存储信息映射为 shared StorageInfo，计算 free 字段并钳制为非负。 */
+function mapStorageInfo(info: NativeStorageInfo): StorageInfo {
+  return {
+    total: info.total,
+    used: info.used,
+    photos: info.photos,
+    videos: info.videos,
+    other: info.other,
+    free: Math.max(0, info.total - info.used),
+  }
+}
+
+/** 将 addon 认证结果映射为 shared AuthResult。 */
+function mapAuthResult(result: NativeAuthResult): AuthResult {
+  if (result.status === 'authenticated') {
+    return {
+      status: 'authenticated',
+      userInfo: {
+        accountId: result.accountId ?? '',
+        appleId: result.appleId ?? '',
+        displayName: result.displayName ?? '',
+      },
+    }
+  }
+  if (result.status === 'waiting_2fa') {
+    return { status: 'waiting_2fa' }
+  }
+  if (result.status === 'locked') {
+    return {
+      status: 'locked',
+      unlockAt: result.unlockAt,
+    }
+  }
+  return {
+    status: 'not_authenticated',
+    error: {
+      code: result.errorCode ?? 'auth:server_unavailable',
+      message: result.errorMessage ?? 'unknown native auth error',
+    },
+  }
+}
+
+/**
+ * 加载真实 native addon（.node 文件）。
+ *
+ * 当前环境未编译 native/ 模块，此函数抛错；
+ * ProviderFactory 捕获后降级到 WebProvider。
+ * 生产环境构建时会打包对应平台的 .node 文件。
+ */
+export function loadNativeAddon(): NativeAddon {
+  try {
+    const moduleRequire = createRequire(import.meta.url)
+    const mod: unknown = moduleRequire('../../native/index.darwin-universal.node')
+    return mod as NativeAddon
+  } catch {
+    throw new Error('NativeProvider: native addon not available')
   }
 }

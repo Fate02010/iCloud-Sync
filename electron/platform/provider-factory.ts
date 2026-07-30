@@ -1,5 +1,5 @@
 import type { ICloudProvider } from './icloud-provider'
-import { NativeProvider } from './native-provider'
+import { NativeProvider, loadNativeAddon } from './native-provider'
 import { WebProvider } from './web-provider'
 
 /** 创建 Provider 实例的工厂函数。 */
@@ -54,7 +54,8 @@ export class ProviderFactory {
 }
 
 function defaultCreateNative(): ICloudProvider {
-  return new NativeProvider()
+  const addon = loadNativeAddon()
+  return new NativeProvider(addon)
 }
 
 function defaultCreateWeb(): ICloudProvider {

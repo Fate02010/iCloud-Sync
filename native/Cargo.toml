@@ -1,0 +1,20 @@
+[package]
+name = "icloud-sync-native"
+version = "0.1.0"
+edition = "2021"
+description = "macOS native addon bridging Photos Framework / CloudKit to Node.js via napi-rs"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = "2"
+napi-derive = "2"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+opt-level = 3
