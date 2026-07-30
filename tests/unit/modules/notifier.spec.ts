@@ -122,7 +122,7 @@ describe('Notifier', () => {
       },
     ]
 
-    for (const { payload, route } of routes) {
+    for (const { payload } of routes) {
       notifier.send(payload)
     }
 

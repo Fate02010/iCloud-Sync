@@ -16,6 +16,8 @@ export type FakeAuthMode = '2fa' | 'immediate' | 'auth_fail'
 export type FakeTwoFAMode = 'success' | 'invalid_code' | 'locked'
 
 export interface FakeProviderOptions {
+  /** 模拟 token 过期：authenticate 直接返回 token_expired 错误。 */
+  tokenExpired?: boolean
   photos?: PhotoMetadata[]
   albums?: Album[]
   storageInfo?: StorageInfo
@@ -46,6 +48,7 @@ export class FakeProvider implements ICloudProvider {
   private readonly thumbnailBuffer: Buffer
   private readonly maxTwoFAAttempts: number
   private readonly lockoutDurationMs: number
+  private readonly tokenExpired: boolean
 
   private authenticated = false
   private twoFAAttempts = 0
@@ -70,10 +73,17 @@ export class FakeProvider implements ICloudProvider {
     this.thumbnailBuffer = options.thumbnailBuffer ?? Buffer.from('fake-thumbnail')
     this.maxTwoFAAttempts = options.maxTwoFAAttempts ?? DEFAULT_2FA_ATTEMPTS
     this.lockoutDurationMs = options.lockoutDurationMs ?? DEFAULT_LOCKOUT_MS
+    this.tokenExpired = options.tokenExpired ?? false
   }
 
   async authenticate(appleId: string, _password: string): Promise<AuthResult> {
     this.currentAppleId = appleId
+    if (this.tokenExpired) {
+      return {
+        status: 'not_authenticated',
+        error: { code: 'auth:token_expired', message: 'session expired' },
+      }
+    }
     if (this.authMode === 'auth_fail') {
       return {
         status: 'not_authenticated',

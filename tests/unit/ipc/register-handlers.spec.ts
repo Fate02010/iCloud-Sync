@@ -118,6 +118,8 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
       concurrency: 3,
       syncFrequency: 'manual' as const,
       lastSyncAt: null,
+      theme: 'system' as const,
+      language: 'zh-CN' as const,
       createdAt: '',
       updatedAt: '',
     })),

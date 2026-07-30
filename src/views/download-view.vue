@@ -50,9 +50,11 @@ const pendingFileCount = computed(() => pendingSelection.value?.fileIds.length ?
 const pendingEstimatedSize = computed(() => pendingSelection.value?.estimatedSize ?? 0)
 const pendingTargetDir = computed(() => pendingSelection.value?.targetDir ?? '')
 
-function startNewDownload(): void {
+async function startNewDownload(): Promise<void> {
   const fileIds = [...selection.selectedIds.value]
   if (fileIds.length === 0) return
+  // 重新加载设置，确保使用最新的 downloadDir（测试或 IPC 更新后渲染进程缓存可能已过期）
+  await settingsStore.load()
   const estimatedSize = selection.getEstimatedSize()
   const targetDir = settingsStore.settings?.downloadDir ?? ''
   downloadStore.prepareDownload(fileIds, estimatedSize, targetDir)
@@ -255,6 +257,8 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--color-card-border);
   background: var(--color-toolbar-bg);
   flex-shrink: 0;
+  position: relative;
+  z-index: 1001;
 }
 
 .toolbar-title {

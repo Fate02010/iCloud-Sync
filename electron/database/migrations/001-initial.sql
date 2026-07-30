@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS account_settings (
   concurrency    INTEGER NOT NULL DEFAULT 3 CHECK (concurrency BETWEEN 1 AND 5),
   sync_frequency TEXT NOT NULL DEFAULT 'manual' CHECK (sync_frequency IN ('manual','daily','weekly')),
   last_sync_at   TEXT,
+  theme          TEXT NOT NULL DEFAULT 'system' CHECK (theme IN ('light','dark','system')),
+  language       TEXT NOT NULL DEFAULT 'zh-CN' CHECK (language IN ('zh-CN','en-US')),
   created_at     TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );

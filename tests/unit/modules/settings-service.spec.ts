@@ -20,6 +20,8 @@ function makeSettingsRow(
     concurrency: 3,
     syncFrequency: 'manual',
     lastSyncAt: null,
+    theme: 'system',
+    language: 'zh-CN',
     createdAt: '',
     updatedAt: '',
     ...overrides,

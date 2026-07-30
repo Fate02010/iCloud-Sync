@@ -8,10 +8,16 @@
  * - contextIsolation: true
  * - nodeIntegration: false
  * - 禁用 remote 模块
+ *
+ * 测试注入入口：当环境变量 ICLOUD_SYNC_FAKE_PROVIDER=1 时启用 fake 模式，
+ * 使用 FakeProvider 和内存业务模块替代真实依赖。生产构建不会读取此环境变量。
  */
 
 import { app, BrowserWindow, nativeImage, Notification, safeStorage, Tray } from 'electron'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { accessSync, constants, mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { openDatabase } from '@electron/database/connection'
 import { runMigrations } from '@electron/database/migrations/run-migrations'
 import { AccountRepository } from '@electron/database/repositories/account-repo'
@@ -19,6 +25,8 @@ import { SettingsRepository } from '@electron/database/repositories/settings-rep
 import { DownloadHistoryRepository } from '@electron/database/repositories/download-history-repo'
 import { AlbumRepository } from '@electron/database/repositories/album-repo'
 import { ProviderFactory } from '@electron/platform/provider-factory'
+import { FakeProvider, type FakeAuthMode, type FakeTwoFAMode } from '@electron/platform/fake-provider'
+import type { ICloudProvider } from '@electron/platform/icloud-provider'
 import { AuthModule } from '@electron/modules/auth/auth-module'
 import { AccountManager } from '@electron/modules/account/account-manager'
 import { SystemService } from '@electron/modules/system/system-service'
@@ -34,15 +42,40 @@ import {
 import { SafeStorageKeychain } from '@electron/utils/keychain'
 import { registerHandlers } from '@electron/ipc/register-handlers'
 import type {
+  AuthApi,
   HandlerDeps,
   PhotoApi,
   DownloadApi,
   SyncApi,
   DeleteApi,
 } from '@electron/ipc/register-handlers'
-import type { Logger } from '@electron/modules/auth/auth-types'
+import type { Keychain, Logger } from '@electron/modules/auth/auth-types'
 import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
-import type { DownloadResult, SyncResult } from '@shared/ipc-types'
+import type {
+  Album,
+  AuthResult,
+  DeleteResult,
+  DownloadResult,
+  PaginatedResult,
+  PhotoDetail,
+  PhotoListOptions,
+  PhotoMetadata,
+  StorageInfo,
+  SyncResult,
+} from '@shared/ipc-types'
+
+/** ESM 下 __dirname 不再自动注入；用 import.meta.url 推导。 */
+const __dirname = dirname(fileURLToPath(import.meta.url))
+
+/** 是否启用 fake provider 模式；仅当环境变量为 '1' 时启用。 */
+const isFakeMode = process.env.ICLOUD_SYNC_FAKE_PROVIDER === '1'
+
+// Fake 模式（E2E 测试）下 GPU 沙箱在受控环境无法初始化，会导致 GPU 进程反复崩溃并使
+// 整个应用 FATAL 退出。提前关闭硬件加速以避免启动 GPU 进程；必须在 app ready 前调用。
+if (isFakeMode) {
+  app.disableHardwareAcceleration()
+  app.commandLine.appendSwitch('no-sandbox')
+}
 
 let mainWindow: BrowserWindow | null = null
 
@@ -193,12 +226,386 @@ function navigateRenderer(window: BrowserWindow, route: string): void {
   }
 }
 
+// ============================================================================
+// Fake 模式实现（仅当 ICLOUD_SYNC_FAKE_PROVIDER=1 时启用）
+// ============================================================================
+
+/** Fake 模式默认照片列表；与 tests/fixtures/fake-provider-data.ts 保持一致。 */
+const FAKE_PHOTOS: PhotoMetadata[] = [
+  {
+    id: 'ph-001',
+    remoteId: 'r-001',
+    filename: 'sunset.jpg',
+    fileType: 'photo',
+    mimeType: 'image/jpeg',
+    fileSize: 2_400_000,
+    width: 4032,
+    height: 3024,
+    takenAt: '2025-06-15T18:30:00Z',
+    downloaded: false,
+  },
+  {
+    id: 'ph-002',
+    remoteId: 'r-002',
+    filename: 'portrait.jpg',
+    fileType: 'photo',
+    mimeType: 'image/jpeg',
+    fileSize: 1_800_000,
+    width: 3024,
+    height: 4032,
+    takenAt: '2025-06-16T10:00:00Z',
+    downloaded: true,
+  },
+  {
+    id: 'ph-003',
+    remoteId: 'r-003',
+    filename: 'clip.mov',
+    fileType: 'video',
+    mimeType: 'video/quicktime',
+    fileSize: 12_500_000,
+    width: 1920,
+    height: 1080,
+    takenAt: '2025-06-17T12:00:00Z',
+    downloaded: false,
+  },
+  {
+    id: 'ph-004',
+    remoteId: 'r-004',
+    filename: 'garden.jpg',
+    fileType: 'photo',
+    mimeType: 'image/jpeg',
+    fileSize: 980_000,
+    width: 2048,
+    height: 1536,
+    takenAt: '2025-06-18T08:15:00Z',
+    downloaded: true,
+  },
+]
+
+const FAKE_ALBUMS: Album[] = [
+  { id: 'alb-001', remoteId: 'ralb-001', name: 'Recents', photoCount: FAKE_PHOTOS.length, source: 'smart' },
+  { id: 'alb-002', remoteId: 'ralb-002', name: 'Favorites', photoCount: 2, source: 'user' },
+]
+
+const FAKE_STORAGE: StorageInfo = {
+  total: 200 * 1024 * 1024 * 1024,
+  used: 87 * 1024 * 1024 * 1024,
+  photos: 42 * 1024 * 1024 * 1024,
+  videos: 35 * 1024 * 1024 * 1024,
+  other: 10 * 1024 * 1024 * 1024,
+  free: 113 * 1024 * 1024 * 1024,
+}
+
+/** 从环境变量读取 FakeProvider 行为开关并创建共享实例。 */
+function createFakeProviderFromEnv(): FakeProvider {
+  const authMode = (process.env.ICLOUD_SYNC_FAKE_AUTH_MODE ?? 'immediate') as FakeAuthMode
+  const twoFAMode = (process.env.ICLOUD_SYNC_FAKE_2FA_MODE ?? 'success') as FakeTwoFAMode
+  const injectNetworkError = process.env.ICLOUD_SYNC_FAKE_NETWORK_ERROR === '1'
+  const injectDownloadError = process.env.ICLOUD_SYNC_FAKE_DOWNLOAD_ERROR === '1'
+  const deleteFailureRaw = process.env.ICLOUD_SYNC_FAKE_DELETE_FAILURE_IDS
+  const deleteFailureIds = new Set<string>(
+    deleteFailureRaw ? deleteFailureRaw.split(',').map(s => s.trim()).filter(Boolean) : [],
+  )
+  const tokenExpired = process.env.ICLOUD_SYNC_FAKE_TOKEN_EXPIRED === '1'
+  return new FakeProvider({
+    photos: FAKE_PHOTOS,
+    albums: FAKE_ALBUMS,
+    storageInfo: FAKE_STORAGE,
+    authMode,
+    twoFAMode,
+    injectNetworkError,
+    injectDownloadError,
+    deleteFailureIds,
+    tokenExpired,
+  })
+}
+
+/**
+ * Fake 认证适配器：绕过 AuthModule 的 currentAppleId 检查，直接调用 FakeProvider。
+ *
+ * 背景：AuthModule.verify2FA 要求 currentAppleId 已被 login 设置，但
+ * AccountManager.addAccount 内部创建临时 AuthModule 实例，与 deps.auth 不是同一个。
+ * Fake 模式下使用此适配器，让 verify2FA 直接走 FakeProvider（后者在 authenticate 时
+ * 已记录 currentAppleId），从而让 2FA 流程能完整跑通。
+ */
+function createFakeAuth(fakeProvider: FakeProvider, keychain: Keychain, logger: Logger): AuthApi {
+  let currentAppleId: string | null = null
+  return {
+    async login(appleId: string, password: string): Promise<AuthResult> {
+      // Token 过期场景：模拟已过期会话，登录直接返回 token_expired 错误。
+      if (process.env.ICLOUD_SYNC_FAKE_TOKEN_EXPIRED === '1') {
+        logger.info('fake auth: token expired scenario', { appleId })
+        return {
+          status: 'not_authenticated',
+          error: { code: 'auth:token_expired', message: 'session expired' },
+        }
+      }
+      currentAppleId = appleId
+      logger.info('fake auth login', { appleId })
+      const result = await fakeProvider.authenticate(appleId, password)
+      if (result.status === 'authenticated' && result.userInfo) {
+        keychain.saveToken(appleId, 'fake-session-token')
+      }
+      return result
+    },
+    async verify2FA(code: string): Promise<AuthResult> {
+      // 直接走 FakeProvider.verify2FA，不检查 currentAppleId（FakeProvider 内部已记录）
+      const result = await fakeProvider.verify2FA(code)
+      if (result.status === 'authenticated' && result.userInfo) {
+        const appleId = result.userInfo.appleId || currentAppleId
+        if (appleId) {
+          keychain.saveToken(appleId, 'fake-session-token')
+        }
+      }
+      return result
+    },
+    async logout(): Promise<void> {
+      if (currentAppleId) {
+        keychain.deleteToken(currentAppleId)
+        currentAppleId = null
+      }
+    },
+  }
+}
+
+/** Fake PhotoService：从 FakeProvider 读取照片/相册，支持分页。 */
+function createFakePhotoService(fakeProvider: FakeProvider): PhotoApi {
+  return {
+    async list(accountId: string, options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>> {
+      const all = await fakeProvider.getPhotoList(accountId, options)
+      const start = (options.page - 1) * options.pageSize
+      const end = start + options.pageSize
+      const items = all.slice(start, end)
+      return {
+        items,
+        total: all.length,
+        page: options.page,
+        pageSize: options.pageSize,
+        totalPages: Math.max(1, Math.ceil(all.length / options.pageSize)),
+      }
+    },
+    async albums(accountId: string): Promise<Album[]> {
+      return await fakeProvider.getAlbumList(accountId)
+    },
+    async thumbnail(photoId: string): Promise<Buffer> {
+      return await fakeProvider.getThumbnail(photoId)
+    },
+    async detail(accountId: string, photoId: string): Promise<PhotoDetail> {
+      const all = await fakeProvider.getPhotoList(accountId, { page: 1, pageSize: 1000 })
+      const photo = all.find(p => p.id === photoId)
+      if (!photo) throw new Error(`photo ${photoId} not found`)
+      return { ...photo, checksum: 'fake-checksum', thumbnailUrl: '' }
+    },
+  }
+}
+
+interface FakeTaskState {
+  accountId: string
+  fileIds: string[]
+  targetDir: string
+  paused: boolean
+  cancelled: boolean
+}
+
+/** Fake DownloadEngine：模拟下载进度、暂停、恢复、失败重试，通过事件推送状态。 */
+function createFakeDownloadEngine(
+  fakeProvider: FakeProvider,
+  sendEvent: (channel: string, ...args: unknown[]) => void,
+): DownloadApi {
+  const tasks = new Map<string, FakeTaskState>()
+
+  // 启动恢复场景：模拟应用重启后存在未完成任务的进度推送。
+  // downloadStore 收到未知 taskId 时会标记为 paused 并加入 recoveredTaskIds。
+  // 重复推送以确保 download-view 挂载并注册事件监听后仍能收到（登录+导航耗时可能超过单次延迟）。
+  if (process.env.ICLOUD_SYNC_FAKE_RECOVERED_TASK === '1') {
+    let recoveredCount = 0
+    const recoveredInterval = setInterval(() => {
+      recoveredCount++
+      sendEvent(IPC_CHANNELS.DOWNLOAD_PROGRESS, {
+        taskId: 'recovered-task-001',
+        totalFiles: 5,
+        completedFiles: 2,
+        failedFiles: 0,
+        totalBytes: 5_000_000,
+        downloadedBytes: 2_000_000,
+        speed: 500_000,
+        eta: 6,
+        currentFile: 'file-3.jpg',
+      })
+      // 推送 8 次（约 4 秒）后停止，足够覆盖登录+导航耗时
+      if (recoveredCount >= 8) {
+        clearInterval(recoveredInterval)
+      }
+    }, 500)
+  }
+
+  async function runFakeDownload(taskId: string): Promise<void> {
+    const state = tasks.get(taskId)
+    if (!state) return
+    const { fileIds } = state
+    const totalFiles = fileIds.length
+    const totalBytes = 1_000_000 * totalFiles
+    let completedFiles = 0
+    let failedFiles = 0
+    let downloadedBytes = 0
+
+    for (const fileId of fileIds) {
+      const current = tasks.get(taskId)
+      if (!current || current.cancelled) return
+      // 等待暂停解除
+      while (current.paused && !current.cancelled) {
+        await new Promise(resolve => setTimeout(resolve, 30))
+      }
+      if (current.cancelled) return
+
+      await new Promise(resolve => setTimeout(resolve, 60))
+      try {
+        const stream = await fakeProvider.downloadOriginal(fileId)
+        stream.on('data', () => {})
+        stream.on('end', () => {})
+        stream.on('error', () => {})
+        stream.resume()
+        completedFiles++
+        downloadedBytes += 1_000_000
+      } catch {
+        failedFiles++
+        sendEvent(IPC_CHANNELS.DOWNLOAD_ERROR, {
+          taskId,
+          fileId,
+          filename: fileId,
+          error: 'fake: download error',
+          retryCount: 0,
+        })
+      }
+
+      sendEvent(IPC_CHANNELS.DOWNLOAD_PROGRESS, {
+        taskId,
+        totalFiles,
+        completedFiles,
+        failedFiles,
+        totalBytes,
+        downloadedBytes,
+        speed: 1_000_000,
+        eta: Math.max(0, (totalFiles - completedFiles - failedFiles) * 0.1),
+        currentFile: fileId,
+      })
+    }
+
+    const finalState = tasks.get(taskId)
+    if (!finalState || finalState.cancelled) return
+    sendEvent(IPC_CHANNELS.DOWNLOAD_COMPLETE, {
+      taskId,
+      totalFiles,
+      completedFiles,
+      failedFiles,
+      totalBytes,
+      duration: 1.0,
+    })
+  }
+
+  return {
+    async start(accountId: string, fileIds: string[], targetDir: string): Promise<string> {
+      const taskId = randomUUID()
+      tasks.set(taskId, { accountId, fileIds, targetDir, paused: false, cancelled: false })
+      void runFakeDownload(taskId)
+      return taskId
+    },
+    async pause(_accountId: string, taskId: string): Promise<void> {
+      const state = tasks.get(taskId)
+      if (state) state.paused = true
+    },
+    async resume(_accountId: string, taskId: string): Promise<void> {
+      const state = tasks.get(taskId)
+      if (state) state.paused = false
+    },
+    async cancel(_accountId: string, taskId: string): Promise<void> {
+      const state = tasks.get(taskId)
+      if (state) state.cancelled = true
+      tasks.delete(taskId)
+    },
+    async retryFailed(_accountId: string, taskId: string): Promise<void> {
+      // 简化：标记任务可继续，重新触发下载循环
+      const state = tasks.get(taskId)
+      if (!state) return
+      void runFakeDownload(taskId)
+    },
+  }
+}
+
+/** Fake SyncManager：推送同步预览、进度和完成事件。 */
+function createFakeSyncManager(
+  sendEvent: (channel: string, ...args: unknown[]) => void,
+): SyncApi {
+  return {
+    async start(_accountId: string): Promise<void> {
+      sendEvent(IPC_CHANNELS.SYNC_PREVIEW, {
+        newPhotos: 2,
+        newVideos: 1,
+        totalSize: 5_000_000,
+      })
+    },
+    async confirm(_accountId: string): Promise<string> {
+      const taskId = randomUUID()
+      sendEvent(IPC_CHANNELS.SYNC_PROGRESS, {
+        phase: 'downloading',
+        progress: 50,
+        detail: 'syncing',
+      })
+      sendEvent(IPC_CHANNELS.SYNC_COMPLETE, {
+        newFiles: 3,
+        totalSize: 5_000_000,
+        duration: 1.0,
+        errors: 0,
+      })
+      return taskId
+    },
+  }
+}
+
+/** Fake DeleteManager：委派 FakeProvider.deletePhotos 并推送进度/结果事件。 */
+function createFakeDeleteManager(
+  fakeProvider: FakeProvider,
+  sendEvent: (channel: string, ...args: unknown[]) => void,
+): DeleteApi {
+  return {
+    async execute(_accountId: string, fileIds: string[]): Promise<DeleteResult> {
+      sendEvent(IPC_CHANNELS.DELETE_PROGRESS, {
+        total: fileIds.length,
+        completed: 0,
+        currentFile: fileIds[0] ?? '',
+      })
+      const result = await fakeProvider.deletePhotos(fileIds)
+      const errors = fileIds
+        .filter(id => fakeProvider && result.failed > 0 && id === fileIds[fileIds.length - 1])
+        .map(id => ({ fileId: id, error: 'fake: delete failed' }))
+      const deleteResult: DeleteResult = {
+        total: fileIds.length,
+        deleted: result.deleted,
+        failed: result.failed,
+        errors,
+      }
+      sendEvent(IPC_CHANNELS.DELETE_RESULT, deleteResult)
+      return deleteResult
+    },
+  }
+}
+
+/** Fake Keychain：内存实现，避免依赖 safeStorage（测试环境可能不可用）。 */
+class FakeKeychain implements Keychain {
+  private readonly store = new Map<string, string>()
+  saveToken(appleId: string, token: string): void { this.store.set(appleId, token) }
+  loadToken(appleId: string): string | null { return this.store.get(appleId) ?? null }
+  deleteToken(appleId: string): void { this.store.delete(appleId) }
+}
+
 /** 组合所有依赖并注册 IPC handlers；在 app ready 后调用一次。 */
 function bootstrap(window: BrowserWindow): void {
   const logger = createLogger()
 
-  // 数据库
-  const dbPath = join(app.getPath('userData'), 'icloud-sync.db')
+  // 数据库：fake 模式下使用测试隔离目录，避免污染用户数据。
+  const dbPath = isFakeMode && process.env.ICLOUD_SYNC_FAKE_DB_DIR
+    ? join(process.env.ICLOUD_SYNC_FAKE_DB_DIR, 'icloud-sync.db')
+    : join(app.getPath('userData'), 'icloud-sync.db')
   const db = openDatabase(dbPath)
   runMigrations(db)
 
@@ -208,22 +615,20 @@ function bootstrap(window: BrowserWindow): void {
   const downloadHistoryRepo = new DownloadHistoryRepository(db)
   const albumRepo = new AlbumRepository(db)
 
-  // Provider + Keychain + 业务模块
-  const providerFactory = new ProviderFactory()
-  const provider = providerFactory.create(process.platform)
-  const keychain = new SafeStorageKeychain(safeStorage)
-  const auth = new AuthModule({ provider, keychain, logger })
-  const accountManager = new AccountManager({
-    accountRepo,
-    settingsRepo,
-    downloadHistoryRepo,
-    keychain,
-    logger,
-    createProvider: () => providerFactory.create(process.platform),
-  })
-
   // 系统服务
-  const systemService = new SystemService()
+  // fake 模式下放宽目录校验：测试设置的 downloadDir 可能尚不存在（如 /tmp/xxx），
+  // 尝试自动创建；若父目录不可写（如根目录），mkdirSync 抛 EACCES，仍映射为下载失败。
+  const systemService = isFakeMode
+    ? new SystemService({
+        canWrite: (path: string) => {
+          try {
+            accessSync(path, constants.W_OK)
+          } catch {
+            mkdirSync(path, { recursive: true })
+          }
+        },
+      })
+    : new SystemService()
   systemService.setWindow(window)
 
   // 系统通知：基于事件流触发；导航直接走 webContents.send 而非业务 channel。
@@ -231,6 +636,41 @@ function bootstrap(window: BrowserWindow): void {
     createNotification: (opts) => new Notification(opts) as NotificationInstance,
     navigate: (route) => navigateRenderer(window, route),
   })
+
+  // Provider + Keychain + AccountManager
+  // 先创建 accountManager，因为 sendEvent 闭包需要引用它。
+  let provider: ICloudProvider
+  let keychain: Keychain
+  let accountManager: AccountManager
+  // fakeProvider 在 fake 模式下持有引用，供业务模块复用同一实例（保持 2FA 状态）。
+  const fakeProvider = isFakeMode ? createFakeProviderFromEnv() : null
+
+  if (isFakeMode && fakeProvider) {
+    provider = fakeProvider
+    keychain = new FakeKeychain()
+    accountManager = new AccountManager({
+      accountRepo,
+      settingsRepo,
+      downloadHistoryRepo,
+      keychain,
+      logger,
+      // 共享同一 fakeProvider 实例，使 addAccount 内部创建的临时 AuthModule
+      // 与 deps.auth 共享 currentAppleId 状态，2FA 流程可跨 IPC 调用延续。
+      createProvider: () => fakeProvider,
+    })
+  } else {
+    const providerFactory = new ProviderFactory()
+    provider = providerFactory.create(process.platform)
+    keychain = new SafeStorageKeychain(safeStorage)
+    accountManager = new AccountManager({
+      accountRepo,
+      settingsRepo,
+      downloadHistoryRepo,
+      keychain,
+      logger,
+      createProvider: () => providerFactory.create(process.platform),
+    })
+  }
 
   // 事件推送：校验 channel 后通过 webContents.send 发送，并派发到系统通知。
   const sendEvent = (channel: string, ...args: unknown[]): void => {
@@ -245,6 +685,27 @@ function bootstrap(window: BrowserWindow): void {
       const active = accountManager.getCurrentAccount()
       return active?.appleId ?? null
     })
+  }
+
+  // 业务模块
+  let auth: AuthApi
+  let photoService: PhotoApi
+  let downloadEngine: DownloadApi
+  let syncManager: SyncApi
+  let deleteManager: DeleteApi
+
+  if (isFakeMode && fakeProvider) {
+    auth = createFakeAuth(fakeProvider, keychain, logger)
+    photoService = createFakePhotoService(fakeProvider)
+    downloadEngine = createFakeDownloadEngine(fakeProvider, sendEvent)
+    syncManager = createFakeSyncManager(sendEvent)
+    deleteManager = createFakeDeleteManager(fakeProvider, sendEvent)
+  } else {
+    auth = new AuthModule({ provider, keychain, logger })
+    photoService = createPhotoServiceStub()
+    downloadEngine = createDownloadEngineStub()
+    syncManager = createSyncManagerStub()
+    deleteManager = createDeleteManagerStub()
   }
 
   // 托盘：close 隐藏窗口驻留托盘，点击恢复聚焦，退出明确停止应用。
@@ -274,10 +735,10 @@ function bootstrap(window: BrowserWindow): void {
   const deps: HandlerDeps = {
     auth,
     accountManager,
-    photoService: createPhotoServiceStub(),
-    downloadEngine: createDownloadEngineStub(),
-    syncManager: createSyncManagerStub(),
-    deleteManager: createDeleteManagerStub(),
+    photoService,
+    downloadEngine,
+    syncManager,
+    deleteManager,
     systemService,
     settingsRepo,
     downloadHistoryRepo,

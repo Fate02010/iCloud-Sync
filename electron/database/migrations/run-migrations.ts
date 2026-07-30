@@ -1,7 +1,6 @@
 import type Database from 'better-sqlite3'
-import { readFileSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+// 用 Vite ?raw 导入将 SQL 内联进打包产物，避免运行时 readFileSync 在 dist-electron/ 下找不到 .sql 文件。
+import migration001Sql from './001-initial.sql?raw'
 
 export interface Migration {
   version: number
@@ -11,25 +10,13 @@ export interface Migration {
 
 const SCHEMA_VERSION_KEY = 'schema_version'
 
-function migrationsDir(): string {
-  return dirname(fileURLToPath(import.meta.url))
-}
+// 内建迁移清单；新增迁移时在此追加，并在 migrations/ 下放置对应 .sql 文件。
+const BUILTIN_MIGRATIONS: Migration[] = [
+  { version: 1, description: 'initial', up: migration001Sql },
+]
 
 export function loadMigrations(): Migration[] {
-  const files = readdirSync(migrationsDir())
-    .filter(f => /^\d+-.+\.sql$/.test(f))
-    .sort()
-  return files.map(file => {
-    const match = file.match(/^(\d+)-(.+)\.sql$/)
-    if (!match) {
-      throw new Error(`Invalid migration filename: ${file}`)
-    }
-    return {
-      version: parseInt(match[1], 10),
-      description: match[2].replace(/-/g, ' '),
-      up: readFileSync(join(migrationsDir(), file), 'utf-8'),
-    }
-  })
+  return BUILTIN_MIGRATIONS.map(m => ({ ...m }))
 }
 
 export function getSchemaVersion(db: Database.Database): number {

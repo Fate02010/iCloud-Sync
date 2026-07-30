@@ -77,7 +77,8 @@ export const useDownloadStore = defineStore('download', () => {
   async function confirmStart(): Promise<void> {
     const sel = pendingSelection.value
     if (!sel) return
-    const taskId = await window.electronAPI.download.start(sel.fileIds, sel.targetDir)
+    // 展开为普通数组，避免 Vue 响应式 Proxy 无法被 Electron IPC 结构化克隆
+    const taskId = await window.electronAPI.download.start([...sel.fileIds], sel.targetDir)
     tasks.value = {
       ...tasks.value,
       [taskId]: {

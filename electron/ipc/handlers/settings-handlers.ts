@@ -40,6 +40,8 @@ export function registerSettingsHandlers(deps: HandlerDeps, register: RegisterFn
       concurrency: obj.concurrency ?? existing?.concurrency,
       syncFrequency: existing?.syncFrequency,
       lastSyncAt: existing?.lastSyncAt,
+      theme: obj.theme ?? existing?.theme,
+      language: obj.language ?? existing?.language,
     })
   })
 }
@@ -56,7 +58,7 @@ function mapSettingsRow(row: SettingsRow | undefined): AccountSettings {
     rememberLogin: true,
     tlsValidation: true,
     diskSpaceWarning: 10,
-    language: 'zh-CN',
-    theme: 'system',
+    language: row?.language ?? 'zh-CN',
+    theme: row?.theme ?? 'system',
   }
 }

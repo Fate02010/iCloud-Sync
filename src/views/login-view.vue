@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth-store'
+import { useAccountStore } from '@/stores/account-store'
 import { isAuthenticated } from '@/router'
 import LoginForm from '@/components/auth/login-form.vue'
 
@@ -12,10 +13,12 @@ const hasPinia = computed(() => !!getActivePinia())
 
 if (hasPinia.value) {
   const store = useAuthStore()
+  const accountStore = useAccountStore()
   watch(
     () => store.status,
-    (status) => {
+    async (status) => {
       if (status === 'authenticated') {
+        await accountStore.load()
         isAuthenticated.value = true
         router.replace({ name: 'photos' })
       }

@@ -22,7 +22,7 @@ defineEmits<{
   open: [photoId: string]
 }>()
 
-const { t, locale } = useI18n()
+const { locale } = useI18n()
 
 interface MonthGroup {
   year: number

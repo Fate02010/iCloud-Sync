@@ -32,6 +32,9 @@ pnpm-debug.log*
 # Test coverage
 coverage/
 
+# Playwright test results
+test-results/
+
 # Native addon build
 native/target/
 *.node
