@@ -41,8 +41,12 @@ iCloud Sync 是一个跨平台桌面应用（macOS / Windows），用于将 iClo
 | 桌面框架 | Electron |
 | 构建工具 | Vite |
 | 包管理器 | pnpm |
-| UI 组件库 | 待定 |
-| iCloud 通信 | 待定 |
+| UI 组件库 | 自研 Apple Design 组件 |
+| 国际化 | vue-i18n |
+| 本地数据库 | better-sqlite3 |
+| macOS 原生桥接 | Swift + napi-rs |
+| iCloud 通信 | macOS：Photos Framework / CloudKit；Windows：iCloud Web API |
+| 测试 | Vitest + Playwright |
 
 ### 项目结构
 
@@ -51,13 +55,23 @@ icloud-sync/
 ├── electron/           # Electron 主进程
 │   ├── main.ts
 │   └── preload.ts
+│   ├── modules/        # 账号、认证、照片、下载、同步、删除业务模块
+│   ├── platform/       # ICloudProvider 平台抽象及平台实现
+│   ├── database/       # SQLite 连接、迁移与仓库
+│   └── ipc/            # IPC 处理器注册
+├── native/             # macOS 原生模块（Swift + napi-rs）
 ├── src/                # Vue 渲染进程
 │   ├── assets/
 │   ├── components/
 │   ├── views/
 │   ├── stores/
+│   ├── composables/
+│   ├── locales/
+│   ├── router/
 │   ├── App.vue
 │   └── main.ts
+├── shared/             # 主进程与渲染进程共享类型和常量
+├── tests/              # Vitest 单元测试与 Playwright E2E 测试
 ├── public/
 ├── package.json
 ├── vite.config.ts
@@ -70,8 +84,12 @@ icloud-sync/
 - Vue：使用 `<script setup lang="ts">` 配合 Composition API，禁止 Options API。
 - 状态管理：Pinia store，每个领域一个 store（如 `useAuthStore`、`usePhotoStore`）。
 - Electron IPC：渲染进程与主进程的所有通信均通过 `preload.ts` 中定义的类型化 `contextBridge` API。禁止使用 `remote` 模块。
+- 平台抽象：业务模块只能依赖 `ICloudProvider`，不得直接耦合 macOS 原生实现或 Windows Web API。
+- 数据持久化：使用 SQLite 与 Repository 模式；所有账号相关查询必须以 `account_id` 为边界，禁止跨账号读取或写入数据。
+- 共享契约：IPC 通道、消息类型和跨进程模型定义在 `shared/`，主进程与渲染进程不得各自复制定义。
 - 样式：Vue SFC 中使用 scoped `<style>` 块。除 reset 或主题变量外，不写全局 CSS。
 - 文件命名：文件使用 kebab-case（`photo-list.vue`），模板中组件使用 PascalCase（`<PhotoList />`）。
+- 测试：业务逻辑使用 Vitest 单元测试；关键用户流程使用 Playwright E2E 测试。
 - 提交信息：遵循 Conventional Commits（`feat:`、`fix:`、`chore:`、`docs:`、`refactor:`、`test:`）。
 
 ### 安全规范

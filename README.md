@@ -11,7 +11,7 @@
 
 ## 项目状态
 
-**🚧 规划开发中** — 本项目目前处于初始阶段，欢迎关注和参与讨论。
+**🚧 规划开发中** — 本项目目前处于初始阶段；架构与功能设计已完成，应用功能尚未实现。
 
 ---
 
@@ -41,6 +41,9 @@ iCloud Sync 是一个基于 **Vue 3 + Electron** 的桌面应用，用于将 iCl
 - [ ] 按相册/日期筛选下载
 - [ ] 原始质量 & 压缩质量选择
 - [ ] 下载历史记录
+- [ ] 多账号管理与账号隔离
+- [ ] 断点续传、暂停/恢复与失败重试
+- [ ] iCloud 照片远程删除
 
 ---
 
@@ -51,8 +54,12 @@ iCloud Sync 是一个基于 **Vue 3 + Electron** 的桌面应用，用于将 iCl
 | 前端框架 | Vue 3 + TypeScript |
 | 桌面框架 | Electron |
 | 构建工具 | Vite |
-| UI 组件库 | 待定 |
-| iCloud 通信 | 待定 |
+| UI 组件库 | 规划采用自研 Apple Design 组件 |
+| 国际化 | 规划采用 vue-i18n |
+| 本地数据库 | 规划采用 better-sqlite3（SQLite） |
+| macOS 原生桥接 | 规划采用 Swift + napi-rs |
+| iCloud 通信 | 规划采用 macOS Photos Framework / CloudKit；Windows iCloud Web API |
+| 测试 | 规划采用 Vitest + Playwright |
 | 包管理 | pnpm |
 
 ---
@@ -68,8 +75,8 @@ iCloud Sync 是一个基于 **Vue 3 + Electron** 的桌面应用，用于将 iCl
 
 ```bash
 # 克隆仓库
-git clone https://github.com/your-username/icloud-sync.git
-cd icloud-sync
+git clone https://github.com/Fate02010/iCloud-Sync.git
+cd iCloud-Sync
 
 # 安装依赖
 pnpm install
@@ -88,21 +95,28 @@ pnpm build
 ```
 icloud-sync/
 ├── electron/           # Electron 主进程
-│   ├── main.ts
-│   └── preload.ts
+│   ├── modules/        # 业务模块
+│   ├── platform/       # iCloud 平台抽象与实现
+│   ├── database/       # SQLite 数据访问
+│   └── ipc/            # IPC 处理器
+├── native/             # macOS 原生模块（规划）
 ├── src/                # Vue 渲染进程
-│   ├── assets/
-│   ├── components/
-│   ├── views/
-│   ├── stores/
-│   ├── App.vue
-│   └── main.ts
+│   ├── components/     # 自研 UI 与业务组件
+│   ├── views/          # 页面视图
+│   ├── stores/         # Pinia 状态
+│   └── locales/        # 国际化资源
+├── shared/             # 跨进程共享类型与常量
+├── tests/              # 单元与端到端测试
 ├── public/
 ├── package.json
-├── vite.config.ts
-├── electron-builder.yml
-└── README.md
+└── docs/               # 产品、架构与功能设计
 ```
+
+## 设计文档
+
+- [产品需求文档](docs/产品需求文档.md)
+- [架构设计文档](docs/架构设计文档.md)
+- [详细功能设计文档](docs/详细功能设计文档.md)
 
 ---
 
