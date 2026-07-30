@@ -1,2 +1,183 @@
-// TODO: implement photo-index-repo
-export {}
+import type Database from 'better-sqlite3'
+import type { PaginatedResult } from '@shared/ipc-types'
+
+export interface ListOptions {
+  page: number
+  pageSize: number
+}
+
+export interface PhotoIndexRow {
+  id: string
+  accountId: string
+  remoteId: string
+  filename: string
+  fileType: 'photo' | 'video'
+  mimeType: string
+  fileSize: number
+  width: number | null
+  height: number | null
+  takenAt: string | null
+  albumId: string | null
+  localPath: string | null
+  checksum: string | null
+  downloaded: boolean
+  remoteDeleted: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PhotoIndexInput {
+  id: string
+  remoteId: string
+  filename: string
+  fileType: 'photo' | 'video'
+  mimeType: string
+  fileSize?: number
+  width?: number | null
+  height?: number | null
+  takenAt?: string | null
+  albumId?: string | null
+  localPath?: string | null
+  checksum?: string | null
+  downloaded?: boolean
+  remoteDeleted?: boolean
+}
+
+interface PhotoDBRow {
+  id: string
+  account_id: string
+  remote_id: string
+  filename: string
+  file_type: 'photo' | 'video'
+  mime_type: string
+  file_size: number
+  width: number | null
+  height: number | null
+  taken_at: string | null
+  album_id: string | null
+  local_path: string | null
+  checksum: string | null
+  downloaded: number
+  remote_deleted: number
+  created_at: string
+  updated_at: string
+}
+
+function mapPhoto(row: PhotoDBRow): PhotoIndexRow {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    remoteId: row.remote_id,
+    filename: row.filename,
+    fileType: row.file_type,
+    mimeType: row.mime_type,
+    fileSize: row.file_size,
+    width: row.width,
+    height: row.height,
+    takenAt: row.taken_at,
+    albumId: row.album_id,
+    localPath: row.local_path,
+    checksum: row.checksum,
+    downloaded: row.downloaded === 1,
+    remoteDeleted: row.remote_deleted === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+export class PhotoIndexRepository {
+  constructor(private readonly db: Database.Database) {}
+
+  upsert(accountId: string, photo: PhotoIndexInput): void {
+    this.db
+      .prepare(
+        `INSERT INTO photo_index (
+          id, account_id, remote_id, filename, file_type, mime_type,
+          file_size, width, height, taken_at, album_id, local_path,
+          checksum, downloaded, remote_deleted
+        ) VALUES (
+          @id, @account_id, @remote_id, @filename, @file_type, @mime_type,
+          @file_size, @width, @height, @taken_at, @album_id, @local_path,
+          @checksum, @downloaded, @remote_deleted
+        )
+        ON CONFLICT(account_id, remote_id) DO UPDATE SET
+          filename = excluded.filename,
+          file_type = excluded.file_type,
+          mime_type = excluded.mime_type,
+          file_size = excluded.file_size,
+          width = excluded.width,
+          height = excluded.height,
+          taken_at = excluded.taken_at,
+          album_id = excluded.album_id,
+          local_path = excluded.local_path,
+          checksum = excluded.checksum,
+          downloaded = excluded.downloaded,
+          remote_deleted = excluded.remote_deleted,
+          updated_at = datetime('now')`,
+      )
+      .run({
+        id: photo.id,
+        account_id: accountId,
+        remote_id: photo.remoteId,
+        filename: photo.filename,
+        file_type: photo.fileType,
+        mime_type: photo.mimeType,
+        file_size: photo.fileSize ?? 0,
+        width: photo.width ?? null,
+        height: photo.height ?? null,
+        taken_at: photo.takenAt ?? null,
+        album_id: photo.albumId ?? null,
+        local_path: photo.localPath ?? null,
+        checksum: photo.checksum ?? null,
+        downloaded: photo.downloaded ? 1 : 0,
+        remote_deleted: photo.remoteDeleted ? 1 : 0,
+      })
+  }
+
+  list(accountId: string, options: ListOptions): PaginatedResult<PhotoIndexRow> {
+    const offset = (options.page - 1) * options.pageSize
+    const countRow = this.db
+      .prepare('SELECT COUNT(*) AS total FROM photo_index WHERE account_id = ?')
+      .get(accountId) as { total: number }
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM photo_index
+         WHERE account_id = ?
+         ORDER BY taken_at DESC, created_at DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(accountId, options.pageSize, offset) as PhotoDBRow[]
+    const totalPages = countRow.total === 0 ? 1 : Math.ceil(countRow.total / options.pageSize)
+    return {
+      items: rows.map(mapPhoto),
+      total: countRow.total,
+      page: options.page,
+      pageSize: options.pageSize,
+      totalPages,
+    }
+  }
+
+  findById(accountId: string, id: string): PhotoIndexRow | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM photo_index WHERE account_id = ? AND id = ?')
+      .get(accountId, id) as PhotoDBRow | undefined
+    return row ? mapPhoto(row) : undefined
+  }
+
+  findByRemoteId(accountId: string, remoteId: string): PhotoIndexRow | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM photo_index WHERE account_id = ? AND remote_id = ?')
+      .get(accountId, remoteId) as PhotoDBRow | undefined
+    return row ? mapPhoto(row) : undefined
+  }
+
+  markDownloaded(accountId: string, id: string, localPath: string): void {
+    this.db
+      .prepare(
+        `UPDATE photo_index
+         SET downloaded = 1, local_path = ?, updated_at = datetime('now')
+         WHERE account_id = ? AND id = ?`,
+      )
+      .run(localPath, accountId, id)
+  }
+}

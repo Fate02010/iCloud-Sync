@@ -1,0 +1,77 @@
+import type Database from 'better-sqlite3'
+
+export interface SettingsRow {
+  id: string
+  accountId: string
+  downloadDir: string
+  concurrency: number
+  syncFrequency: 'manual' | 'daily' | 'weekly'
+  lastSyncAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SettingsInput {
+  downloadDir: string
+  concurrency?: number
+  syncFrequency?: 'manual' | 'daily' | 'weekly'
+  lastSyncAt?: string | null
+}
+
+interface SettingsDBRow {
+  id: string
+  account_id: string
+  download_dir: string
+  concurrency: number
+  sync_frequency: string
+  last_sync_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+function mapSettings(row: SettingsDBRow): SettingsRow {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    downloadDir: row.download_dir,
+    concurrency: row.concurrency,
+    syncFrequency: row.sync_frequency as 'manual' | 'daily' | 'weekly',
+    lastSyncAt: row.last_sync_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+export class SettingsRepository {
+  constructor(private readonly db: Database.Database) {}
+
+  get(accountId: string): SettingsRow | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM account_settings WHERE account_id = ?')
+      .get(accountId) as SettingsDBRow | undefined
+    return row ? mapSettings(row) : undefined
+  }
+
+  upsert(accountId: string, settings: SettingsInput): void {
+    // Use accountId as the primary key id — 1:1 relationship guarantees uniqueness.
+    this.db
+      .prepare(
+        `INSERT INTO account_settings (id, account_id, download_dir, concurrency, sync_frequency, last_sync_at)
+         VALUES (@id, @account_id, @download_dir, @concurrency, @sync_frequency, @last_sync_at)
+         ON CONFLICT(account_id) DO UPDATE SET
+           download_dir = excluded.download_dir,
+           concurrency = excluded.concurrency,
+           sync_frequency = excluded.sync_frequency,
+           last_sync_at = excluded.last_sync_at,
+           updated_at = datetime('now')`,
+      )
+      .run({
+        id: accountId,
+        account_id: accountId,
+        download_dir: settings.downloadDir,
+        concurrency: settings.concurrency ?? 3,
+        sync_frequency: settings.syncFrequency ?? 'manual',
+        last_sync_at: settings.lastSyncAt ?? null,
+      })
+  }
+}
