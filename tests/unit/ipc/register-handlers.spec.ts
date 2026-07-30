@@ -1,0 +1,356 @@
+import { describe, test, expect, beforeEach, vi } from 'vitest'
+import type { IpcMainInvokeEvent } from 'electron'
+import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
+import type {
+  AccountInfo,
+  AuthResult,
+  AuthStatus,
+  DiskSpaceInfo,
+} from '@shared/ipc-types'
+import type { ICloudProvider } from '@electron/platform/icloud-provider'
+
+// --- Mock electron 在 vi.hoisted 中准备捕获容器，确保 mock 工厂可访问 ---
+const { ipcHandlers, mockDialog, mockApp } = vi.hoisted(() => ({
+  ipcHandlers: new Map<string, (...args: unknown[]) => unknown>(),
+  mockDialog: { showOpenDialog: vi.fn<(window: unknown, options: unknown) => Promise<{ canceled: boolean; filePaths: string[] }>>() },
+  mockApp: { getPath: vi.fn<(name: string) => string>(() => '/tmp') },
+}))
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: vi.fn((channel: string, fn: (...args: unknown[]) => unknown) => {
+      if (ipcHandlers.has(channel)) {
+        throw new Error(`ipcMain.handle: duplicate channel ${channel}`)
+      }
+      ipcHandlers.set(channel, fn)
+    }),
+    removeHandler: vi.fn((channel: string) => {
+      ipcHandlers.delete(channel)
+    }),
+  },
+  dialog: mockDialog,
+  app: mockApp,
+  BrowserWindow: vi.fn(),
+}))
+
+// --- mock 之后的导入 ---
+import { registerHandlers } from '@electron/ipc/register-handlers'
+import type { HandlerDeps } from '@electron/ipc/register-handlers'
+import { SystemService } from '@electron/modules/system/system-service'
+
+// --- 测试辅助 ---
+function makeAccount(overloads: Partial<AccountInfo> = {}): AccountInfo {
+  return {
+    id: 'acc-1',
+    appleId: 'user@icloud.com',
+    displayName: 'User',
+    status: 'online',
+    isActive: true,
+    ...overloads,
+  }
+}
+
+function makeAuthResult(status: AuthStatus, overloads: Partial<AuthResult> = {}): AuthResult {
+  return { status, ...overloads }
+}
+
+function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
+  const account = makeAccount()
+  const accountManager = {
+    getCurrentAccount: vi.fn(() => account),
+    listAccounts: vi.fn(() => [account]),
+    addAccount: vi.fn(async () => ({ status: 'created' as const, account })),
+    switchAccount: vi.fn(async () => ({ status: 'switched' as const, account })),
+    removeAccount: vi.fn(async () => ({ removed: true as const })),
+  }
+  const auth = {
+    login: vi.fn(async () =>
+      makeAuthResult('authenticated', {
+        userInfo: {
+          accountId: account.id,
+          appleId: account.appleId,
+          displayName: account.displayName,
+        },
+      }),
+    ),
+    verify2FA: vi.fn(async () => makeAuthResult('authenticated')),
+    logout: vi.fn(async () => undefined),
+  }
+  const photoService = {
+    list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 })),
+    albums: vi.fn(async () => []),
+    thumbnail: vi.fn(async () => Buffer.from('thumb')),
+    detail: vi.fn(async () => ({
+      id: 'photo-1',
+      remoteId: 'remote-1',
+      filename: 'photo.jpg',
+      fileType: 'photo' as const,
+      mimeType: 'image/jpeg',
+      fileSize: 0,
+      width: 0,
+      height: 0,
+      takenAt: '',
+      downloaded: false,
+      checksum: '',
+      thumbnailUrl: '',
+    })),
+  }
+  const downloadEngine = {
+    start: vi.fn(async () => 'task-1'),
+    pause: vi.fn(async () => undefined),
+    resume: vi.fn(async () => undefined),
+    cancel: vi.fn(async () => undefined),
+    retryFailed: vi.fn(async () => undefined),
+  }
+  const syncManager = {
+    start: vi.fn(async () => undefined),
+    confirm: vi.fn(async () => 'sync-task-1'),
+  }
+  const deleteManager = {
+    execute: vi.fn(async () => ({ total: 0, deleted: 0, failed: 0, errors: [] })),
+  }
+  const systemService = new SystemService()
+  const settingsRepo = {
+    get: vi.fn(() => ({
+      id: 'acc-1',
+      accountId: 'acc-1',
+      downloadDir: '/downloads',
+      concurrency: 3,
+      syncFrequency: 'manual' as const,
+      lastSyncAt: null,
+      createdAt: '',
+      updatedAt: '',
+    })),
+    upsert: vi.fn(),
+  }
+  const downloadHistoryRepo = {
+    listTasks: vi.fn(() => ({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 })),
+    getTask: vi.fn(() => undefined),
+    listItems: vi.fn(() => []),
+  }
+  const albumRepo = {
+    list: vi.fn(() => []),
+  }
+  const provider = {
+    getStorageInfo: vi.fn(async () => ({
+      total: 100,
+      used: 50,
+      photos: 30,
+      videos: 10,
+      other: 10,
+      free: 50,
+    })),
+  } as unknown as ICloudProvider
+  const sendEvent = vi.fn()
+
+  return {
+    auth,
+    accountManager,
+    photoService,
+    downloadEngine,
+    syncManager,
+    deleteManager,
+    systemService,
+    settingsRepo,
+    downloadHistoryRepo,
+    albumRepo,
+    provider,
+    sendEvent,
+    ...overloads,
+  }
+}
+
+async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
+  const handler = ipcHandlers.get(channel)
+  if (!handler) {
+    throw new Error(`no handler registered for ${channel}`)
+  }
+  return handler({} as IpcMainInvokeEvent, ...args)
+}
+
+beforeEach(() => {
+  ipcHandlers.clear()
+  vi.clearAllMocks()
+})
+
+// --- 通道注册测试 ---
+describe('registerHandlers channel registration', () => {
+  test('registers every contract invoke channel exactly once', () => {
+    registerHandlers(makeDeps())
+    const invokeChannels = (Object.values(IPC_CHANNELS) as string[]).filter(
+      ch => !(MAIN_TO_RENDERER_CHANNELS as readonly string[]).includes(ch),
+    )
+    expect(invokeChannels.length).toBeGreaterThan(0)
+    for (const ch of invokeChannels) {
+      expect(ipcHandlers.has(ch)).toBe(true)
+    }
+    expect(ipcHandlers.size).toBe(invokeChannels.length)
+  })
+
+  test('throws when called twice (channels already registered)', () => {
+    registerHandlers(makeDeps())
+    expect(() => registerHandlers(makeDeps())).toThrow(/duplicate/)
+  })
+})
+
+// --- download 校验测试 ---
+describe('registerHandlers download validation', () => {
+  test('download start rejects an empty file selection', async () => {
+    registerHandlers(makeDeps())
+    await expect(
+      invoke(IPC_CHANNELS.DOWNLOAD_START, [], '/tmp'),
+    ).rejects.toMatchObject({ code: 'download:invalid_request' })
+  })
+
+  test('download start rejects empty target directory', async () => {
+    registerHandlers(makeDeps())
+    await expect(
+      invoke(IPC_CHANNELS.DOWNLOAD_START, ['file-1'], ''),
+    ).rejects.toMatchObject({ code: 'download:invalid_request' })
+  })
+
+  test('download start rejects when not authenticated', async () => {
+    const deps = makeDeps()
+    deps.accountManager.getCurrentAccount = vi.fn(() => null)
+    registerHandlers(deps)
+    await expect(
+      invoke(IPC_CHANNELS.DOWNLOAD_START, ['file-1'], '/tmp'),
+    ).rejects.toMatchObject({ code: 'auth:not_authenticated' })
+  })
+
+  test('disk space query failure maps to download:dir_unavailable', async () => {
+    const systemService = new SystemService({
+      statFs: vi.fn(async () => {
+        throw new Error('ENOENT')
+      }),
+      canWrite: vi.fn(),
+      showDialog: vi.fn(),
+    })
+    registerHandlers(makeDeps({ systemService }))
+    await expect(
+      invoke(IPC_CHANNELS.DOWNLOAD_START, ['file-1'], '/missing'),
+    ).rejects.toMatchObject({ code: 'download:dir_unavailable' })
+  })
+
+  test('path write access failure maps to download:permission_denied', async () => {
+    const systemService = new SystemService({
+      canWrite: (_path: string) => {
+        const err = new Error('EACCES') as NodeJS.ErrnoException
+        err.code = 'EACCES'
+        throw err
+      },
+      statFs: vi.fn(async () => ({ bsize: 4096, bfree: 1000, blocks: 1000000 })),
+      showDialog: vi.fn(),
+    })
+    registerHandlers(makeDeps({ systemService }))
+    await expect(
+      invoke(IPC_CHANNELS.DOWNLOAD_START, ['file-1'], '/no-perm'),
+    ).rejects.toMatchObject({ code: 'download:permission_denied' })
+  })
+})
+
+// --- 分页参数校验测试 ---
+describe('registerHandlers pagination validation', () => {
+  test('photo list rejects non-positive page', async () => {
+    registerHandlers(makeDeps())
+    await expect(
+      invoke(IPC_CHANNELS.PHOTO_LIST, { page: 0, pageSize: 20 }),
+    ).rejects.toMatchObject({ code: 'photo:invalid_request' })
+  })
+
+  test('photo list rejects non-positive pageSize', async () => {
+    registerHandlers(makeDeps())
+    await expect(
+      invoke(IPC_CHANNELS.PHOTO_LIST, { page: 1, pageSize: 0 }),
+    ).rejects.toMatchObject({ code: 'photo:invalid_request' })
+  })
+
+  test('history list rejects non-positive pageSize', async () => {
+    registerHandlers(makeDeps())
+    await expect(
+      invoke(IPC_CHANNELS.HISTORY_LIST, { page: 1, pageSize: -5 }),
+    ).rejects.toMatchObject({ code: 'history:invalid_request' })
+  })
+})
+
+// --- 并发范围校验测试 ---
+describe('registerHandlers concurrency validation', () => {
+  test('settings update rejects concurrency below 1', async () => {
+    registerHandlers(makeDeps())
+    await expect(
+      invoke(IPC_CHANNELS.SETTINGS_UPDATE, { concurrency: 0 }),
+    ).rejects.toMatchObject({ code: 'settings:invalid_request' })
+  })
+
+  test('settings update rejects concurrency above 5', async () => {
+    registerHandlers(makeDeps())
+    await expect(
+      invoke(IPC_CHANNELS.SETTINGS_UPDATE, { concurrency: 6 }),
+    ).rejects.toMatchObject({ code: 'settings:invalid_request' })
+  })
+
+  test('settings update accepts concurrency in range 1-5', async () => {
+    const deps = makeDeps()
+    registerHandlers(deps)
+    await expect(
+      invoke(IPC_CHANNELS.SETTINGS_UPDATE, { concurrency: 3 }),
+    ).resolves.toBeUndefined()
+    expect(deps.settingsRepo.upsert).toHaveBeenCalled()
+  })
+})
+
+// --- 未认证时业务请求被拒绝 ---
+describe('registerHandlers unauthenticated rejection', () => {
+  test('photo list rejects when no current account', async () => {
+    const deps = makeDeps()
+    deps.accountManager.getCurrentAccount = vi.fn(() => null)
+    registerHandlers(deps)
+    await expect(
+      invoke(IPC_CHANNELS.PHOTO_LIST, { page: 1, pageSize: 20 }),
+    ).rejects.toMatchObject({ code: 'auth:not_authenticated' })
+  })
+
+  test('sync start rejects when no current account', async () => {
+    const deps = makeDeps()
+    deps.accountManager.getCurrentAccount = vi.fn(() => null)
+    registerHandlers(deps)
+    await expect(
+      invoke(IPC_CHANNELS.SYNC_START),
+    ).rejects.toMatchObject({ code: 'auth:not_authenticated' })
+  })
+})
+
+// --- 系统服务测试 ---
+describe('registerHandlers system handlers', () => {
+  test('system select-directory uses electron dialog', async () => {
+    mockDialog.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: ['/chosen/path'] })
+    registerHandlers(makeDeps())
+    const result = await invoke(IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY)
+    expect(mockDialog.showOpenDialog).toHaveBeenCalled()
+    expect(result).toBe('/chosen/path')
+  })
+
+  test('system select-directory returns null when canceled', async () => {
+    mockDialog.showOpenDialog.mockResolvedValue({ canceled: true, filePaths: [] })
+    registerHandlers(makeDeps())
+    const result = await invoke(IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY)
+    expect(result).toBeNull()
+  })
+
+  test('system get-disk-space returns disk info', async () => {
+    const systemService = new SystemService({
+      statFs: vi.fn(async () => ({ bsize: 4096, bfree: 1000, blocks: 1000000 })),
+      canWrite: vi.fn(),
+      showDialog: vi.fn(),
+    })
+    registerHandlers(makeDeps({ systemService }))
+    const result = (await invoke(IPC_CHANNELS.SYSTEM_GET_DISK_SPACE, '/tmp')) as DiskSpaceInfo
+    expect(result).toMatchObject({
+      total: expect.any(Number),
+      free: expect.any(Number),
+      used: expect.any(Number),
+    })
+    expect(result.total).toBe(4096 * 1000000)
+    expect(result.free).toBe(4096 * 1000)
+  })
+})
