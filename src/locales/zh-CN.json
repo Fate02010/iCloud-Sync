@@ -156,6 +156,7 @@
     "deleteConfirmTitle": "确认删除？",
     "deleteConfirmDesc": "您即将从 iCloud 永久删除 {count} 个项目（{size}）。此操作无法撤销。",
     "deleteWarning": "删除的照片和视频将从与此 Apple ID 同步的所有设备中移除。它们将移至「最近删除」，30 天后永久删除。",
+    "deleteLocalCopyNote": "本地已下载的副本不受影响。",
     "deletePermanently": "永久删除",
     "cancel": "取消",
     "downloadFirst": "先下载",

@@ -35,6 +35,8 @@ export const usePhotoStore = defineStore('photo', () => {
   const total = ref(0)
   const loading = ref(false)
   const error = ref<string | undefined>(undefined)
+  const deleting = ref(false)
+  const deleteError = ref<string | undefined>(undefined)
 
   function buildOptions(accountId: string, page: number, currentFilter: PhotoFilter | null): PhotoListOptions {
     return {
@@ -141,6 +143,33 @@ export const usePhotoStore = defineStore('photo', () => {
     }
   }
 
+  /**
+   * 从 iCloud 远端删除指定照片，完成后刷新当前列表。
+   *
+   * - 委派 window.electronAPI.delete.execute；主进程 DeleteManager 负责校验已下载、分批删除。
+   * - 成功后重新加载照片列表，使 remote_deleted=1 的项从视图消失。
+   * - 失败时记录 deleteError 并向上抛出，便于调用方（如确认弹窗）感知结果。
+   * - 返回 void：ElectronAPI.delete.execute 当前声明为 Promise<void>（preload 桥接），
+   *   详细的 DeleteResult 由 delete:result 事件推送，渲染进程通过事件监听获取。
+   */
+  async function deleteFromICloud(fileIds: string[]): Promise<void> {
+    if (fileIds.length === 0) return
+    deleting.value = true
+    deleteError.value = undefined
+    try {
+      await window.electronAPI.delete.execute(fileIds)
+      // 刷新当前列表：remote_deleted=1 的项应从视图消失
+      if (currentAccountId.value) {
+        await loadPhotos(currentAccountId.value)
+      }
+    } catch (e) {
+      deleteError.value = (e as Error).message
+      throw e
+    } finally {
+      deleting.value = false
+    }
+  }
+
   return {
     photos,
     selectedIds,
@@ -150,6 +179,8 @@ export const usePhotoStore = defineStore('photo', () => {
     total,
     loading,
     error,
+    deleting,
+    deleteError,
     loadPhotos,
     loadMore,
     toggleSelect,
@@ -158,5 +189,6 @@ export const usePhotoStore = defineStore('photo', () => {
     switchAccount,
     setFilter,
     clearFilter,
+    deleteFromICloud,
   }
 })

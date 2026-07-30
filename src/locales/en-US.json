@@ -156,6 +156,7 @@
     "deleteConfirmTitle": "Delete from iCloud?",
     "deleteConfirmDesc": "You are about to permanently delete {count} items ({size}) from your iCloud account. This action cannot be undone.",
     "deleteWarning": "Deleted photos and videos will be removed from all your devices synced with this Apple ID. They will be moved to Recently Deleted and permanently removed after 30 days.",
+    "deleteLocalCopyNote": "Local copies already downloaded will not be affected.",
     "deletePermanently": "Delete Permanently",
     "cancel": "Cancel",
     "downloadFirst": "Download First",
