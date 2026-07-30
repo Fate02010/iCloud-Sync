@@ -1,2 +1,179 @@
-// TODO: implement sync module
-export {}
+/**
+ * SyncManager：增量同步业务模块。
+ *
+ * 设计要点（对齐 docs/详细功能设计文档.md §6）：
+ * - start 取远端全量列表，与本地 downloaded=1 的 remote ID 集合做差集；
+ *   有新增时发 sync:preview 事件并保存待确认状态，无新增时直接发 sync:complete
+ *   （不打扰用户、不进入预览态）。
+ * - confirm 对每个新照片 upsert 索引（downloaded=false），再调用 downloadEngine.createTask
+ *   投递下载；返回 taskId 供上层跟踪。
+ * - runScheduled 是定时入口：若有活跃下载任务则登记 pendingSchedule 并延后；
+ *   否则执行 start + 自动 confirm；最终通过 scheduleNext 计算 nextSyncAt 并回写 lastSyncAt。
+ * - nextSyncAt 返回 ISO 字符串；manual 频率或从未调度时返回 undefined。
+ */
+
+import { IPC_CHANNELS } from '@shared/constants'
+import type { SyncPreview, SyncResult, PhotoMetadata } from '@shared/ipc-types'
+import type { SettingsRow } from '@electron/database/repositories/settings-repo'
+import { toPhotoIndexInput } from '@electron/modules/photo/photo-types'
+import type { SyncManagerDeps, SyncScanResult } from './sync-types'
+import {
+  SYNC_PREVIEW_LIMIT,
+  SYNC_FETCH_PAGE_SIZE,
+  SYNC_INTERVAL_MS,
+} from './sync-types'
+
+export class SyncManager {
+  private readonly deps: SyncManagerDeps
+  private readonly now: () => Date
+
+  /** 各账号待确认的扫描结果（start 后、confirm 前保存）。 */
+  private readonly pendingScans = new Map<string, SyncScanResult>()
+  /** 因活跃下载而延后的定时同步标记；下次 runScheduled 时若下载完成则自动执行。 */
+  private readonly pendingSchedule = new Map<string, boolean>()
+  /** 各账号下次同步时间（ISO 字符串）。 */
+  private readonly nextSyncMap = new Map<string, string>()
+
+  constructor(deps: SyncManagerDeps) {
+    this.deps = deps
+    this.now = deps.now ?? (() => new Date())
+  }
+
+  /**
+   * 扫描远端列表并与本地已下载照片比对。
+   * - 有新增：发 sync:preview 事件并保存待确认状态。
+   * - 无新增：发 sync:complete 事件（newFiles=0），不进入预览态。
+   */
+  async start(accountId: string): Promise<SyncScanResult> {
+    const remotePhotos = await this.deps.provider.getPhotoList(accountId, {
+      page: 1,
+      pageSize: SYNC_FETCH_PAGE_SIZE,
+      accountId,
+    })
+
+    const downloadedIds = this.deps.photoSource.listDownloadedRemoteIds(accountId)
+    const newPhotos = remotePhotos.filter(
+      (p) => !downloadedIds.has(p.remoteId),
+    )
+
+    const totalSize = newPhotos.reduce((sum, p) => sum + p.fileSize, 0)
+    const newPhotoCount = newPhotos.filter((p) => p.fileType === 'photo').length
+    const newVideoCount = newPhotos.filter((p) => p.fileType === 'video').length
+    const preview: SyncPreview = {
+      newPhotos: newPhotoCount,
+      newVideos: newVideoCount,
+      totalSize,
+    }
+
+    const result: SyncScanResult = {
+      preview,
+      samplePhotos: newPhotos.slice(0, SYNC_PREVIEW_LIMIT),
+      totalCount: newPhotos.length,
+      newPhotos,
+    }
+
+    if (newPhotos.length === 0) {
+      // 无新增：发完整结果事件但不打扰用户（UI 层据此显示"已是最新"提示，不弹通知）
+      const completeEvent: SyncResult = {
+        newFiles: 0,
+        totalSize: 0,
+        duration: 0,
+        errors: 0,
+      }
+      this.deps.sendEvent(IPC_CHANNELS.SYNC_COMPLETE, completeEvent)
+      this.pendingScans.delete(accountId)
+    } else {
+      this.pendingScans.set(accountId, result)
+      this.deps.sendEvent(IPC_CHANNELS.SYNC_PREVIEW, preview)
+    }
+
+    return result
+  }
+
+  /**
+   * 用户确认同步：upsert 索引并调用 DownloadEngine.createTask。
+   * 没有待确认的扫描结果时抛错。
+   */
+  async confirm(accountId: string): Promise<string> {
+    const scan = this.pendingScans.get(accountId)
+    if (!scan) {
+      throw new Error(`no pending sync to confirm for account ${accountId}`)
+    }
+
+    const settings = this.deps.settingsRepo.get(accountId)
+    const targetDir = settings?.downloadDir ?? ''
+
+    for (const photo of scan.newPhotos) {
+      this.deps.photoSource.upsert(accountId, toPhotoIndexInput(photo))
+    }
+
+    const fileIds = scan.newPhotos.map((p) => p.id)
+    const taskId = await this.deps.downloadEngine.createTask(
+      accountId,
+      fileIds,
+      targetDir,
+    )
+
+    this.pendingScans.delete(accountId)
+    return taskId
+  }
+
+  /**
+   * 定时同步入口：
+   * - 若存在活跃下载任务，登记 pendingSchedule 并延后（不启动新下载）。
+   * - 否则执行 start + 自动 confirm（若有新增）。
+   * - 最终按频率计算 nextSyncAt 并回写 lastSyncAt。
+   */
+  async runScheduled(accountId: string): Promise<void> {
+    const settings = this.deps.settingsRepo.get(accountId)
+    const frequency = settings?.syncFrequency ?? 'manual'
+
+    if (this.deps.downloadEngine.hasActiveTask(accountId)) {
+      this.pendingSchedule.set(accountId, true)
+      this.scheduleNext(accountId, frequency, settings)
+      return
+    }
+
+    const scan = await this.start(accountId)
+    this.pendingSchedule.delete(accountId)
+
+    if (scan.totalCount > 0) {
+      await this.confirm(accountId)
+    }
+
+    this.scheduleNext(accountId, frequency, settings)
+  }
+
+  /** 下次同步时间（ISO 字符串）；manual 频率或未调度时返回 undefined。 */
+  nextSyncAt(accountId: string): string | undefined {
+    return this.nextSyncMap.get(accountId)
+  }
+
+  /** 计算 nextSyncAt 并回写 lastSyncAt；manual 频率清空调度。 */
+  private scheduleNext(
+    accountId: string,
+    frequency: 'manual' | 'daily' | 'weekly',
+    settings: SettingsRow | undefined,
+  ): void {
+    if (frequency === 'manual') {
+      this.nextSyncMap.delete(accountId)
+      return
+    }
+
+    const now = this.now()
+    const next = new Date(now.getTime() + SYNC_INTERVAL_MS[frequency])
+    this.nextSyncMap.set(accountId, next.toISOString())
+
+    if (settings) {
+      this.deps.settingsRepo.upsert(accountId, {
+        downloadDir: settings.downloadDir,
+        concurrency: settings.concurrency,
+        syncFrequency: frequency,
+        lastSyncAt: now.toISOString(),
+      })
+    }
+  }
+}
+
+/** 重新导出 PhotoMetadata 便于上层使用。 */
+export type { PhotoMetadata }

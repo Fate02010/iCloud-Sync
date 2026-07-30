@@ -1,2 +1,67 @@
-// TODO: implement sync module types
-export {}
+/**
+ * SyncManager 模块的类型契约与依赖抽象。
+ *
+ * 设计要点（对齐 docs/详细功能设计文档.md §6）：
+ * - SyncPhotoSource 提供「已下载 remote ID 集合」与「索引 upsert」两个能力，
+ *   使 SyncManager 不直接依赖 PhotoIndexRepository 的全部方法；生产侧由适配器实现。
+ * - SyncDownloadEngine 抽象下载引擎在同步场景下需要的能力：
+ *   createTask（投递新下载任务）与 hasActiveTask（用于定时同步的延后判定）。
+ * - SyncScanResult 是 start 的返回值：preview（汇总计数与字节）+ samplePhotos（最多
+ *   SYNC_PREVIEW_LIMIT 项）+ totalCount（新增总数）+ newPhotos（完整新增列表，供 confirm 使用）。
+ * - nextSyncAt 返回 ISO 字符串；manual 频率或未调度时为 undefined。
+ */
+
+import type { ICloudProvider } from '@electron/platform/icloud-provider'
+import type {
+  PhotoIndexInput,
+} from '@electron/database/repositories/photo-index-repo'
+import type { SettingsRepository } from '@electron/database/repositories/settings-repo'
+import type { SyncPreview, PhotoMetadata } from '@shared/ipc-types'
+
+/** 预览样本数量上限；UI 只展示前 20 项，总数另计。 */
+export const SYNC_PREVIEW_LIMIT = 20
+
+/** 单次同步拉取远端列表的页大小；足够大以覆盖常规账号规模。 */
+export const SYNC_FETCH_PAGE_SIZE = 10_000
+
+/** 同步频率到毫秒的映射；manual 不参与定时调度。 */
+export const SYNC_INTERVAL_MS: Readonly<Record<'daily' | 'weekly', number>> = {
+  daily: 24 * 60 * 60 * 1000,
+  weekly: 7 * 24 * 60 * 60 * 1000,
+}
+
+/** start 扫描结果；UI 据此展示预览，confirm 据此 upsert 并投递下载。 */
+export interface SyncScanResult {
+  preview: SyncPreview
+  samplePhotos: PhotoMetadata[]
+  totalCount: number
+  newPhotos: PhotoMetadata[]
+}
+
+/** 照片索引来源（同步视角的最小切片）。 */
+export interface SyncPhotoSource {
+  /** 列出账号下所有已下载照片的 remoteId 集合。 */
+  listDownloadedRemoteIds(accountId: string): Set<string>
+  /** 写入/更新照片索引（确认同步时插入新发现的远端照片）。 */
+  upsert(accountId: string, photo: PhotoIndexInput): void
+}
+
+/** 下载引擎切片：同步只需 createTask 与 hasActiveTask。 */
+export interface SyncDownloadEngine {
+  /** 创建下载任务并返回 taskId。 */
+  createTask(accountId: string, fileIds: string[], targetDir: string): Promise<string>
+  /** 是否存在活跃（running/paused）下载任务，用于定时同步延后判定。 */
+  hasActiveTask(accountId: string): boolean
+}
+
+/** SyncManager 构造依赖；以接口形式约束，便于测试注入 mock。 */
+export interface SyncManagerDeps {
+  photoSource: SyncPhotoSource
+  settingsRepo: Pick<SettingsRepository, 'get' | 'upsert'>
+  downloadEngine: SyncDownloadEngine
+  provider: Pick<ICloudProvider, 'getPhotoList'>
+  /** 推送事件到渲染进程；channel 必须在 MAIN_TO_RENDERER_CHANNELS 内。 */
+  sendEvent: (channel: string, ...args: unknown[]) => void
+  /** 可注入的当前时间函数，默认 new Date()；测试用于锁定下次同步时间。 */
+  now?: () => Date
+}
