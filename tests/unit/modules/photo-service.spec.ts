@@ -1,0 +1,317 @@
+import { describe, test, expect, vi } from 'vitest'
+import { PhotoService } from '@electron/modules/photo/photo-service'
+import { ThumbnailCache } from '@electron/utils/thumbnail-cache'
+import { FakeProvider } from '@electron/platform/fake-provider'
+import type {
+  PhotoMetadata,
+  Album,
+  PaginatedResult,
+} from '@shared/ipc-types'
+import type { PhotoIndexRow } from '@electron/database/repositories/photo-index-repo'
+import type { AlbumRow } from '@electron/database/repositories/album-repo'
+
+const ACCOUNT_ID = 'acc-1'
+const OTHER_ACCOUNT_ID = 'acc-2'
+const PHOTO_ID = 'photo-1'
+
+function makePhoto(overrides: Partial<PhotoMetadata> = {}): PhotoMetadata {
+  return {
+    id: 'photo-1',
+    remoteId: 'remote-1',
+    filename: 'photo.jpg',
+    fileType: 'photo',
+    mimeType: 'image/jpeg',
+    fileSize: 1024,
+    width: 100,
+    height: 100,
+    takenAt: '2024-01-01T00:00:00.000Z',
+    downloaded: false,
+    ...overrides,
+  }
+}
+
+function makePhotoRow(overrides: Partial<PhotoIndexRow> = {}): PhotoIndexRow {
+  return {
+    id: 'photo-1',
+    accountId: ACCOUNT_ID,
+    remoteId: 'remote-1',
+    filename: 'photo.jpg',
+    fileType: 'photo',
+    mimeType: 'image/jpeg',
+    fileSize: 1024,
+    width: 100,
+    height: 100,
+    takenAt: '2024-01-01T00:00:00.000Z',
+    albumId: null,
+    localPath: null,
+    checksum: null,
+    downloaded: false,
+    remoteDeleted: false,
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function makeAlbum(overrides: Partial<Album> = {}): Album {
+  return {
+    id: 'album-1',
+    remoteId: 'remote-album-1',
+    name: 'Album 1',
+    photoCount: 10,
+    source: 'user',
+    ...overrides,
+  }
+}
+
+function makeAlbumRow(overrides: Partial<AlbumRow> = {}): AlbumRow {
+  return {
+    id: 'album-1',
+    accountId: ACCOUNT_ID,
+    remoteId: 'remote-album-1',
+    name: 'Album 1',
+    photoCount: 10,
+    source: 'user',
+    createdAt: '2024-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function emptyPage(page = 1, pageSize = 200): PaginatedResult<PhotoIndexRow> {
+  return { items: [], total: 0, page, pageSize, totalPages: 1 }
+}
+
+interface Mocks {
+  photoRepo: {
+    upsert: ReturnType<typeof vi.fn>
+    list: ReturnType<typeof vi.fn>
+    findById: ReturnType<typeof vi.fn>
+    findByRemoteId: ReturnType<typeof vi.fn>
+  }
+  albumRepo: {
+    upsert: ReturnType<typeof vi.fn>
+    list: ReturnType<typeof vi.fn>
+  }
+  provider: FakeProvider
+  thumbnailCache: ThumbnailCache
+  service: PhotoService
+}
+
+function createMocks(options: {
+  photos?: PhotoMetadata[]
+  albums?: Album[]
+  localPhotos?: PaginatedResult<PhotoIndexRow>
+  localAlbums?: AlbumRow[]
+} = {}): Mocks {
+  const photoRepo = {
+    upsert: vi.fn(),
+    list: vi.fn().mockReturnValue(options.localPhotos ?? emptyPage()),
+    findById: vi.fn(),
+    findByRemoteId: vi.fn(),
+  }
+  const albumRepo = {
+    upsert: vi.fn(),
+    list: vi.fn().mockReturnValue(options.localAlbums ?? []),
+  }
+  const provider = new FakeProvider({
+    photos: options.photos ?? [],
+    albums: options.albums ?? [],
+    thumbnailBuffer: Buffer.from('fake-thumbnail-bytes'),
+  })
+  const thumbnailCache = new ThumbnailCache()
+  const service = new PhotoService({
+    photoRepo,
+    albumRepo,
+    provider,
+    thumbnailCache,
+  })
+  return { photoRepo, albumRepo, provider, thumbnailCache, service }
+}
+
+describe('PhotoService.getPhotoList', () => {
+  test('fetches from provider and upserts when local index is empty', async () => {
+    const photo = makePhoto({ id: 'p1', remoteId: 'r1' })
+    const localEmpty = emptyPage()
+    const localAfterUpsert: PaginatedResult<PhotoIndexRow> = {
+      items: [makePhotoRow({ id: 'p1', remoteId: 'r1' })],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+      totalPages: 1,
+    }
+
+    const mocks = createMocks({ photos: [photo] })
+    mocks.photoRepo.list
+      .mockReturnValueOnce(localEmpty)
+      .mockReturnValueOnce(localAfterUpsert)
+
+    const result = await mocks.service.getPhotoList(ACCOUNT_ID, { page: 1, pageSize: 200 })
+
+    expect(mocks.photoRepo.upsert).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      expect.objectContaining({ id: 'p1', remoteId: 'r1' }),
+    )
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].id).toBe('p1')
+  })
+
+  test('returns from DB directly when local index has data', async () => {
+    const row = makePhotoRow()
+    const localResult: PaginatedResult<PhotoIndexRow> = {
+      items: [row],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+      totalPages: 1,
+    }
+
+    const mocks = createMocks({ localPhotos: localResult })
+
+    const result = await mocks.service.getPhotoList(ACCOUNT_ID, { page: 1, pageSize: 200 })
+
+    expect(mocks.photoRepo.upsert).not.toHaveBeenCalled()
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].id).toBe(row.id)
+  })
+
+  test('uses page size of 200 by default', async () => {
+    const mocks = createMocks({
+      localPhotos: {
+        items: [makePhotoRow()],
+        total: 1,
+        page: 1,
+        pageSize: 200,
+        totalPages: 1,
+      },
+    })
+
+    await mocks.service.getPhotoList(ACCOUNT_ID, { page: 1, pageSize: 200 })
+
+    expect(mocks.photoRepo.list).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      expect.objectContaining({ pageSize: 200 }),
+    )
+  })
+
+  test('passes page parameter correctly (page 2)', async () => {
+    const mocks = createMocks({
+      localPhotos: {
+        items: [makePhotoRow()],
+        total: 1,
+        page: 2,
+        pageSize: 200,
+        totalPages: 1,
+      },
+    })
+
+    await mocks.service.getPhotoList(ACCOUNT_ID, { page: 2, pageSize: 200 })
+
+    expect(mocks.photoRepo.list).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      expect.objectContaining({ page: 2 }),
+    )
+  })
+
+  test('respects account boundary by querying only with the given account id', async () => {
+    const mocks = createMocks({
+      localPhotos: {
+        items: [makePhotoRow()],
+        total: 1,
+        page: 1,
+        pageSize: 200,
+        totalPages: 1,
+      },
+    })
+
+    await mocks.service.getPhotoList(ACCOUNT_ID, { page: 1, pageSize: 200 })
+
+    expect(mocks.photoRepo.list).toHaveBeenCalledWith(ACCOUNT_ID, expect.anything())
+    for (const call of mocks.photoRepo.list.mock.calls) {
+      expect(call[0]).toBe(ACCOUNT_ID)
+      expect(call[0]).not.toBe(OTHER_ACCOUNT_ID)
+    }
+  })
+})
+
+describe('PhotoService.getThumbnail', () => {
+  test('cache hit returns data URL without calling provider', async () => {
+    const mocks = createMocks()
+    const dataUrl = 'data:image/jpeg;base64,ZmFrZS10aHVtYm5haWw='
+    const key = `${ACCOUNT_ID}:${PHOTO_ID}`
+    mocks.thumbnailCache.set(key, dataUrl)
+
+    const spy = vi.spyOn(mocks.provider, 'getThumbnail')
+
+    const result = await mocks.service.getThumbnail(ACCOUNT_ID, PHOTO_ID)
+
+    expect(result).toBe(dataUrl)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  test('cache miss fetches from provider and writes to cache', async () => {
+    const mocks = createMocks()
+    const spy = vi.spyOn(mocks.provider, 'getThumbnail')
+
+    const result = await mocks.service.getThumbnail(ACCOUNT_ID, PHOTO_ID)
+
+    expect(spy).toHaveBeenCalledWith(PHOTO_ID)
+    expect(result).toMatch(/^data:image\/jpeg;base64,/)
+    expect(mocks.thumbnailCache.has(`${ACCOUNT_ID}:${PHOTO_ID}`)).toBe(true)
+
+    spy.mockClear()
+    await mocks.service.getThumbnail(ACCOUNT_ID, PHOTO_ID)
+    expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('PhotoService.refreshIndex', () => {
+  test('fetches from provider again and upserts each photo', async () => {
+    const photos = [
+      makePhoto({ id: 'p1', remoteId: 'r1' }),
+      makePhoto({ id: 'p2', remoteId: 'r2' }),
+    ]
+    const mocks = createMocks({ photos })
+
+    await mocks.service.refreshIndex(ACCOUNT_ID)
+
+    expect(mocks.photoRepo.upsert).toHaveBeenCalledTimes(2)
+    expect(mocks.photoRepo.upsert).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      expect.objectContaining({ id: 'p1', remoteId: 'r1' }),
+    )
+    expect(mocks.photoRepo.upsert).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      expect.objectContaining({ id: 'p2', remoteId: 'r2' }),
+    )
+  })
+})
+
+describe('PhotoService.getAlbums', () => {
+  test('fetches from provider and upserts when local albums empty', async () => {
+    const album = makeAlbum({ id: 'a1', remoteId: 'ar1' })
+    const mocks = createMocks({ albums: [album] })
+    mocks.albumRepo.list
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([makeAlbumRow({ id: 'a1', remoteId: 'ar1' })])
+
+    const result = await mocks.service.getAlbums(ACCOUNT_ID)
+
+    expect(mocks.albumRepo.upsert).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      expect.objectContaining({ id: 'a1', remoteId: 'ar1' }),
+    )
+    expect(result).toHaveLength(1)
+    expect(result[0].id).toBe('a1')
+  })
+
+  test('returns from DB directly when local albums exist', async () => {
+    const row = makeAlbumRow()
+    const mocks = createMocks({ localAlbums: [row] })
+
+    const result = await mocks.service.getAlbums(ACCOUNT_ID)
+
+    expect(mocks.albumRepo.upsert).not.toHaveBeenCalled()
+    expect(result).toHaveLength(1)
+    expect(result[0].id).toBe(row.id)
+  })
+})

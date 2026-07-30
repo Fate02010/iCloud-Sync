@@ -1,2 +1,127 @@
-// TODO: implement photo module
-export {}
+/**
+ * PhotoService：照片浏览业务模块。
+ *
+ * 设计要点（对齐 docs/详细功能设计文档.md §3.2）：
+ * - 索引优先：getPhotoList 先查本地索引；本地为空时从 provider 拉取并 upsert，再返回。
+ * - 账号边界：所有 repo 调用第一个参数均为 accountId，禁止跨账号读写。
+ * - 缩略图缓存：key=`${accountId}:${photoId}`，命中返回 data URL；未命中拉取后写缓存。
+ * - 刷新索引：refreshIndex 主动从 provider 重新拉取并 upsert，用于用户手动刷新场景。
+ */
+
+import type {
+  Album,
+  PaginatedResult,
+  PhotoDetail,
+  PhotoListOptions,
+  PhotoMetadata,
+} from '@shared/ipc-types'
+import type { ListOptions } from '@electron/database/repositories/photo-index-repo'
+import {
+  PhotoServiceOptions,
+  toAlbum,
+  toAlbumInput,
+  toPhotoDetail,
+  toPhotoIndexInput,
+  toPhotoMetadata,
+} from './photo-types'
+
+const DEFAULT_PAGE_SIZE = 200
+
+export class PhotoService {
+  private readonly options: PhotoServiceOptions
+
+  constructor(options: PhotoServiceOptions) {
+    this.options = options
+  }
+
+  /**
+   * 获取照片列表（分页）。
+   * 本地索引为空时自动从 provider 拉取并 upsert，再返回最新结果。
+   */
+  async getPhotoList(
+    accountId: string,
+    options: PhotoListOptions,
+  ): Promise<PaginatedResult<PhotoMetadata>> {
+    const listOptions: ListOptions = {
+      page: options.page,
+      pageSize: options.pageSize || DEFAULT_PAGE_SIZE,
+    }
+
+    const local = this.options.photoRepo.list(accountId, listOptions)
+    if (local.total === 0) {
+      await this.refreshIndex(accountId)
+      const refreshed = this.options.photoRepo.list(accountId, listOptions)
+      return this.toPaginatedResult(refreshed)
+    }
+    return this.toPaginatedResult(local)
+  }
+
+  /**
+   * 获取相册列表。
+   * 本地为空时从 provider 拉取并 upsert，再返回。
+   */
+  async getAlbums(accountId: string): Promise<Album[]> {
+    const local = this.options.albumRepo.list(accountId)
+    if (local.length === 0) {
+      const albums = await this.options.provider.getAlbumList(accountId)
+      for (const album of albums) {
+        this.options.albumRepo.upsert(accountId, toAlbumInput(album))
+      }
+      return this.options.albumRepo.list(accountId).map(toAlbum)
+    }
+    return local.map(toAlbum)
+  }
+
+  /**
+   * 获取缩略图 data URL。
+   * 缓存 key=`${accountId}:${photoId}`，命中直接返回；未命中从 provider 拉取后写缓存。
+   */
+  async getThumbnail(accountId: string, photoId: string): Promise<string> {
+    const key = `${accountId}:${photoId}`
+    const cached = this.options.thumbnailCache.get(key)
+    if (cached !== undefined) return cached
+
+    const buffer = await this.options.provider.getThumbnail(photoId)
+    const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`
+    this.options.thumbnailCache.set(key, dataUrl)
+    return dataUrl
+  }
+
+  /**
+   * 获取照片详情；本地索引未命中抛错（业务上由调用方决定是否触发刷新）。
+   */
+  async getPhotoDetail(accountId: string, photoId: string): Promise<PhotoDetail> {
+    const row = this.options.photoRepo.findById(accountId, photoId)
+    if (!row) {
+      throw new Error(`photo not found: ${photoId}`)
+    }
+    return toPhotoDetail(row)
+  }
+
+  /**
+   * 刷新本地索引：从 provider 重新拉取元数据并 upsert。
+   * 不返回数据；调用方应随后再次 getPhotoList 获取最新分页。
+   */
+  async refreshIndex(accountId: string): Promise<void> {
+    const photos = await this.options.provider.getPhotoList(accountId, {
+      page: 1,
+      pageSize: DEFAULT_PAGE_SIZE,
+      accountId,
+    })
+    for (const photo of photos) {
+      this.options.photoRepo.upsert(accountId, toPhotoIndexInput(photo))
+    }
+  }
+
+  private toPaginatedResult(
+    row: PaginatedResult<import('@electron/database/repositories/photo-index-repo').PhotoIndexRow>,
+  ): PaginatedResult<PhotoMetadata> {
+    return {
+      items: row.items.map(toPhotoMetadata),
+      total: row.total,
+      page: row.page,
+      pageSize: row.pageSize,
+      totalPages: row.totalPages,
+    }
+  }
+}
