@@ -51,6 +51,7 @@ import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
 import { SyncManager } from '@electron/modules/sync/sync-manager'
 import { DeleteManager } from '@electron/modules/delete/delete-manager'
+import { deletePhotosIndividually } from '@electron/modules/delete/delete-provider-adapter'
 import { registerHandlers } from '@electron/ipc/register-handlers'
 import type {
   AuthApi,
@@ -784,14 +785,7 @@ function bootstrap(window: BrowserWindow): void {
     deleteManager = new DeleteManager({
       photoSource: photoIndexRepo,
       provider: {
-        deletePhotos: async (photoIds) => {
-          const result = await provider.deletePhotos(photoIds)
-          return photoIds.map((fileId, index) => ({
-            fileId,
-            success: index < result.deleted,
-            error: index < result.deleted ? undefined : 'delete:provider_failed',
-          }))
-        },
+        deletePhotos: (photoIds) => deletePhotosIndividually(provider, photoIds),
         getStorageInfo: (accountId) => provider.getStorageInfo(accountId),
       },
       sendEvent,
