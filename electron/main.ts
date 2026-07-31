@@ -34,6 +34,7 @@ import { AccountManager } from '@electron/modules/account/account-manager'
 import { SystemService } from '@electron/modules/system/system-service'
 import {
   TrayManager,
+  type TrayState,
   type TrayLike,
   type TrayWindowLike,
 } from '@electron/modules/system/tray-manager'
@@ -66,6 +67,7 @@ import type {
   AuthResult,
   DeleteResult,
   DownloadResult,
+  DownloadProgress,
   PaginatedResult,
   PhotoDetail,
   PhotoListOptions,
@@ -91,6 +93,7 @@ let mainWindow: BrowserWindow | null = null
 let fileLogger: FileLogger | null = null
 let isFlushingLogs = false
 let trayManager: TrayManager | null = null
+let trayState: TrayState = { task: null, account: null }
 
 function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow({
@@ -203,6 +206,47 @@ function isSyncResult(value: unknown): value is SyncResult {
     'newFiles' in value &&
     typeof (value as { newFiles: unknown }).newFiles === 'number'
   )
+}
+
+function isDownloadProgress(value: unknown): value is DownloadProgress {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'taskId' in value &&
+    'totalFiles' in value &&
+    'completedFiles' in value &&
+    'failedFiles' in value &&
+    'totalBytes' in value &&
+    'downloadedBytes' in value &&
+    'speed' in value &&
+    typeof (value as { taskId: unknown }).taskId === 'string'
+  )
+}
+
+function updateTrayForEvent(channel: string, args: unknown[]): void {
+  if (!trayManager) return
+  if (channel === IPC_CHANNELS.DOWNLOAD_PROGRESS && isDownloadProgress(args[0])) {
+    const progress = args[0]
+    trayState = {
+      ...trayState,
+      task: {
+        taskId: progress.taskId,
+        totalFiles: progress.totalFiles,
+        completedFiles: progress.completedFiles,
+        failedFiles: progress.failedFiles,
+        downloadedBytes: progress.downloadedBytes,
+        totalBytes: progress.totalBytes,
+        speed: progress.speed,
+        status: trayState.task?.taskId === progress.taskId ? trayState.task.status : 'running',
+      },
+    }
+  }
+  if (channel === IPC_CHANNELS.DOWNLOAD_COMPLETE && isDownloadResult(args[0])) {
+    if (trayState.task?.taskId === args[0].taskId) {
+      trayState = { ...trayState, task: null }
+    }
+  }
+  trayManager.update(trayState)
 }
 
 /** 通知渲染进程导航到指定路由；非业务事件，直接走 webContents.send。 */
@@ -674,6 +718,7 @@ function bootstrap(window: BrowserWindow): void {
       const active = accountManager.getCurrentAccount()
       return active?.appleId ?? null
     })
+    updateTrayForEvent(channel, args)
   }
 
   // 业务模块
@@ -756,23 +801,39 @@ function bootstrap(window: BrowserWindow): void {
   trayManager = new TrayManager({
     tray: tray as unknown as TrayLike,
     window: window as unknown as TrayWindowLike,
-    // 下载引擎仍是 stub；后续接入实际 DownloadEngine 时改为调用 engine.pause/resume。
-    pauseTask: () => {
-      if (!window.isDestroyed()) {
-        window.webContents.send(IPC_CHANNELS.DOWNLOAD_PAUSE)
-      }
+    pauseTask: (taskId) => {
+      const account = accountManager.getCurrentAccount()
+      if (!account) return
+      void downloadEngine.pause(account.id, taskId).then(() => {
+        if (trayState.task?.taskId === taskId) {
+          trayState = { ...trayState, task: { ...trayState.task, status: 'paused' } }
+          trayManager?.update(trayState)
+        }
+      }).catch(() => logger.warn('tray pause download failed', { taskId }))
     },
-    resumeTask: () => {
-      if (!window.isDestroyed()) {
-        window.webContents.send(IPC_CHANNELS.DOWNLOAD_RESUME)
-      }
+    resumeTask: (taskId) => {
+      const account = accountManager.getCurrentAccount()
+      if (!account) return
+      void downloadEngine.resume(account.id, taskId).then(() => {
+        if (trayState.task?.taskId === taskId) {
+          trayState = { ...trayState, task: { ...trayState.task, status: 'running' } }
+          trayManager?.update(trayState)
+        }
+      }).catch(() => logger.warn('tray resume download failed', { taskId }))
     },
     navigate: (route) => navigateRenderer(window, route),
     quitApp: () => app.quit(),
   })
   trayManager.attachCloseBehavior()
   trayManager.attachTrayClick()
-  trayManager.update({ task: null, account: null })
+  const activeAccount = accountManager.getCurrentAccount()
+  trayState = {
+    task: null,
+    account: activeAccount
+      ? { appleId: activeAccount.appleId, displayName: activeAccount.displayName }
+      : null,
+  }
+  trayManager.update(trayState)
 
   const deps: HandlerDeps = {
     auth,

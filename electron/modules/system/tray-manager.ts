@@ -67,9 +67,9 @@ export interface TrayManagerDeps {
   tray: TrayLike
   window: TrayWindowLike
   /** 暂停当前下载任务。 */
-  pauseTask: () => void
+  pauseTask: (taskId: string) => void
   /** 继续当前下载任务。 */
-  resumeTask: () => void
+  resumeTask: (taskId: string) => void
   /** 通知渲染进程导航到指定路由。 */
   navigate: (route: string) => void
   /** 退出应用；通常为 app.quit。 */
@@ -119,9 +119,9 @@ export class TrayManager {
       })
 
       if (task.status === 'running') {
-        items.push({ label: '暂停下载', click: () => this.deps.pauseTask() })
+        items.push({ label: '暂停下载', click: () => this.deps.pauseTask(task.taskId) })
       } else {
-        items.push({ label: '继续下载', click: () => this.deps.resumeTask() })
+        items.push({ label: '继续下载', click: () => this.deps.resumeTask(task.taskId) })
       }
 
       items.push({ type: 'separator' })

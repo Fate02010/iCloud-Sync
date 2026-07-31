@@ -63,15 +63,15 @@ function createWindowMock(): TrayWindowLike {
 describe('TrayManager', () => {
   let trayManager: TrayManager
   let window: TrayWindowLike
-  let pauseTask: Mock<() => void>
-  let resumeTask: Mock<() => void>
+  let pauseTask: Mock<(taskId: string) => void>
+  let resumeTask: Mock<(taskId: string) => void>
   let navigate: Mock<(route: string) => void>
 
   beforeEach(() => {
     vi.clearAllMocks()
     window = createWindowMock()
-    pauseTask = vi.fn<() => void>()
-    resumeTask = vi.fn<() => void>()
+    pauseTask = vi.fn<(taskId: string) => void>()
+    resumeTask = vi.fn<(taskId: string) => void>()
     navigate = vi.fn<(route: string) => void>()
     trayManager = new TrayManager({
       tray: mocks.tray as unknown as TrayLike,
@@ -116,6 +116,22 @@ describe('TrayManager', () => {
       return typeof label === 'string' && label.startsWith('下载进度')
     })
     expect(progressItem).toBeDefined()
+  })
+
+  test('pause and resume menu actions target the displayed task', () => {
+    const pauseItem = trayManager.menuFor(activeTask).find((item) => item.label === '暂停下载')
+    expect(pauseItem?.click).toBeTypeOf('function')
+    pauseItem?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(pauseTask).toHaveBeenCalledWith('task-1')
+
+    const paused: TrayState = {
+      ...activeTask,
+      task: { ...activeTask.task!, status: 'paused' },
+    }
+    const resumeItem = trayManager.menuFor(paused).find((item) => item.label === '继续下载')
+    expect(resumeItem?.click).toBeTypeOf('function')
+    resumeItem?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(resumeTask).toHaveBeenCalledWith('task-1')
   })
 
   test('active task menu shows current account', () => {
