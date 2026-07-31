@@ -216,7 +216,11 @@ export class DownloadEngine {
   async recover(accountId: string): Promise<void> {
     const tasks = this.options.store.listUnfinishedTasks(accountId)
     for (const task of tasks) {
-      await this.recoverTask(accountId, task)
+      try {
+        await this.recoverTask(accountId, task)
+      } catch {
+        this.options.logger.warn('download task recovery failed', { taskId: task.id })
+      }
     }
   }
 

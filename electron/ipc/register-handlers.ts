@@ -74,6 +74,7 @@ export interface DownloadApi {
     targetDir: string,
     directoryStructure?: AccountSettings['directoryStructure'],
   ): Promise<string>
+  recover(accountId: string): Promise<void>
   pause(accountId: string, taskId: string): Promise<void>
   resume(accountId: string, taskId: string): Promise<void>
   cancel(accountId: string, taskId: string): Promise<void>

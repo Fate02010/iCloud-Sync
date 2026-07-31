@@ -18,6 +18,9 @@ export function registerAccountHandlers(deps: HandlerDeps, register: RegisterFn)
   register(IPC_CHANNELS.ACCOUNT_SWITCH, async (_event, accountId: unknown) => {
     const id = requireNonEmptyString(accountId, 'accountId', 'account:invalid_request')
     const result = await deps.accountManager.switchAccount(id)
+    if (result.status === 'switched' && result.account) {
+      await deps.downloadEngine.recover(result.account.id)
+    }
     if (result.account) {
       deps.sendEvent(IPC_CHANNELS.ACCOUNT_SWITCHED, result.account)
     }

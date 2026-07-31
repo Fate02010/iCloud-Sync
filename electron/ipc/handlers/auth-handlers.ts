@@ -17,18 +17,30 @@ export function registerAuthHandlers(deps: HandlerDeps, register: RegisterFn): v
     const id = requireNonEmptyString(appleId, 'appleId', 'auth:invalid_request')
     const pwd = requireNonEmptyString(password, 'password', 'auth:invalid_request')
     const result = await deps.accountManager.addAccount(id, pwd)
+    await recoverAuthenticatedAccount(deps, result)
     return mapAddAccountResult(result)
   })
 
   register(IPC_CHANNELS.AUTH_VERIFY_2FA, async (_event, code: unknown) => {
     const verifiedCode = requireNonEmptyString(code, 'code', 'auth:invalid_request')
-    return mapAddAccountResult(await deps.accountManager.verify2FA(verifiedCode))
+    const result = await deps.accountManager.verify2FA(verifiedCode)
+    await recoverAuthenticatedAccount(deps, result)
+    return mapAddAccountResult(result)
   })
 
   register(IPC_CHANNELS.AUTH_LOGOUT, async (_event, accountId: unknown) => {
     requireNonEmptyString(accountId, 'accountId', 'auth:invalid_request')
     await deps.auth.logout()
   })
+}
+
+async function recoverAuthenticatedAccount(
+  deps: HandlerDeps,
+  result: AddAccountResult,
+): Promise<void> {
+  if ((result.status === 'created' || result.status === 'exists') && result.account) {
+    await deps.downloadEngine.recover(result.account.id)
+  }
 }
 
 function mapAddAccountResult(result: AddAccountResult): AuthResult {

@@ -540,6 +540,9 @@ function createFakeDownloadEngine(
       void runFakeDownload(taskId)
       return taskId
     },
+    async recover(_accountId: string): Promise<void> {
+      return undefined
+    },
     async pause(_accountId: string, taskId: string): Promise<void> {
       const state = tasks.get(taskId)
       if (state) state.paused = true

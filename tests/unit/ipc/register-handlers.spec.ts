@@ -98,6 +98,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
   }
   const downloadEngine = {
     start: vi.fn(async () => 'task-1'),
+    recover: vi.fn(async () => undefined),
     pause: vi.fn(async () => undefined),
     resume: vi.fn(async () => undefined),
     cancel: vi.fn(async () => undefined),
@@ -194,6 +195,19 @@ describe('registerHandlers channel registration', () => {
   test('throws when called twice (channels already registered)', () => {
     registerHandlers(makeDeps())
     expect(() => registerHandlers(makeDeps())).toThrow(/duplicate/)
+  })
+})
+
+describe('registerHandlers recovery', () => {
+  test('recovers unfinished tasks after a successful authenticated login', async () => {
+    const deps = makeDeps()
+    registerHandlers(deps)
+
+    await expect(
+      invoke(IPC_CHANNELS.AUTH_LOGIN, 'user@icloud.com', 'not-a-real-password'),
+    ).resolves.toMatchObject({ status: 'authenticated' })
+
+    expect(deps.downloadEngine.recover).toHaveBeenCalledWith('acc-1')
   })
 })
 
