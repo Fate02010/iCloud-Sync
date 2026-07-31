@@ -25,6 +25,7 @@ import { SettingsRepository } from '@electron/database/repositories/settings-rep
 import { DownloadHistoryRepository } from '@electron/database/repositories/download-history-repo'
 import { AlbumRepository } from '@electron/database/repositories/album-repo'
 import { PhotoIndexRepository } from '@electron/database/repositories/photo-index-repo'
+import { EncryptedSecretRepository } from '@electron/database/repositories/encrypted-secret-repo'
 import { ProviderFactory } from '@electron/platform/provider-factory'
 import { FakeProvider, type FakeAuthMode, type FakeTwoFAMode } from '@electron/platform/fake-provider'
 import type { ICloudProvider } from '@electron/platform/icloud-provider'
@@ -43,6 +44,7 @@ import {
 import { SafeStorageKeychain } from '@electron/utils/keychain'
 import { FileLogger } from '@electron/utils/file-logger'
 import { ThumbnailCache } from '@electron/utils/thumbnail-cache'
+import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
 import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
 import { SyncManager } from '@electron/modules/sync/sync-manager'
@@ -74,8 +76,8 @@ import type {
 /** ESM 下 __dirname 不再自动注入；用 import.meta.url 推导。 */
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
-/** 是否启用 fake provider 模式；仅当环境变量为 '1' 时启用。 */
-const isFakeMode = process.env.ICLOUD_SYNC_FAKE_PROVIDER === '1'
+/** 是否启用 fake provider 模式；仅允许未打包的显式测试运行启用。 */
+const isFakeMode = isFakeProviderEnabled(app.isPackaged, process.env.ICLOUD_SYNC_FAKE_PROVIDER)
 
 // Fake 模式（E2E 测试）下 GPU 沙箱在受控环境无法初始化，会导致 GPU 进程反复崩溃并使
 // 整个应用 FATAL 退出。提前关闭硬件加速以避免启动 GPU 进程；必须在 app ready 前调用。
@@ -586,6 +588,7 @@ function bootstrap(window: BrowserWindow): void {
   const downloadHistoryRepo = new DownloadHistoryRepository(db)
   const albumRepo = new AlbumRepository(db)
   const photoIndexRepo = new PhotoIndexRepository(db)
+  const encryptedSecretRepo = new EncryptedSecretRepository(db)
 
   // 系统服务
   // fake 模式下放宽目录校验：测试设置的 downloadDir 可能尚不存在（如 /tmp/xxx），
@@ -614,33 +617,34 @@ function bootstrap(window: BrowserWindow): void {
   let provider: ICloudProvider
   let keychain: Keychain
   let accountManager: AccountManager
+  let auth: AuthApi
   // fakeProvider 在 fake 模式下持有引用，供业务模块复用同一实例（保持 2FA 状态）。
   const fakeProvider = isFakeMode ? createFakeProviderFromEnv() : null
 
   if (isFakeMode && fakeProvider) {
     provider = fakeProvider
     keychain = new FakeKeychain()
+    auth = createFakeAuth(fakeProvider, keychain, logger)
     accountManager = new AccountManager({
       accountRepo,
       settingsRepo,
       downloadHistoryRepo,
       keychain,
       logger,
-      // 共享同一 fakeProvider 实例，使 addAccount 内部创建的临时 AuthModule
-      // 与 deps.auth 共享 currentAppleId 状态，2FA 流程可跨 IPC 调用延续。
-      createProvider: () => fakeProvider,
+      auth,
     })
   } else {
-    const providerFactory = new ProviderFactory({ logger })
+    keychain = new SafeStorageKeychain(safeStorage, encryptedSecretRepo)
+    const providerFactory = new ProviderFactory({ logger, keychain })
     provider = providerFactory.create(process.platform)
-    keychain = new SafeStorageKeychain(safeStorage)
+    auth = new AuthModule({ provider, keychain, logger })
     accountManager = new AccountManager({
       accountRepo,
       settingsRepo,
       downloadHistoryRepo,
       keychain,
       logger,
-      createProvider: () => providerFactory.create(process.platform),
+      auth,
     })
   }
 
@@ -660,20 +664,17 @@ function bootstrap(window: BrowserWindow): void {
   }
 
   // 业务模块
-  let auth: AuthApi
   let photoService: PhotoApi
   let downloadEngine: DownloadApi
   let syncManager: SyncApi
   let deleteManager: DeleteApi
 
   if (isFakeMode && fakeProvider) {
-    auth = createFakeAuth(fakeProvider, keychain, logger)
     photoService = createFakePhotoService(fakeProvider)
     downloadEngine = createFakeDownloadEngine(fakeProvider, sendEvent)
     syncManager = createFakeSyncManager(sendEvent)
     deleteManager = createFakeDeleteManager(fakeProvider, sendEvent)
   } else {
-    auth = new AuthModule({ provider, keychain, logger })
     const photos = new PhotoService({
       photoRepo: photoIndexRepo,
       albumRepo,
