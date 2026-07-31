@@ -62,7 +62,7 @@ export type AlbumApi = Pick<AlbumRepository, 'list'>
 export interface PhotoApi {
   list(accountId: string, options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>>
   albums(accountId: string): Promise<Album[]>
-  thumbnail(photoId: string): Promise<Buffer>
+  thumbnail(accountId: string, photoId: string): Promise<Buffer>
   detail(accountId: string, photoId: string): Promise<PhotoDetail>
 }
 

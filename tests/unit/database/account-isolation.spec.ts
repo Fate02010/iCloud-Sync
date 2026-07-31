@@ -195,6 +195,31 @@ describe('account isolation', () => {
     expect(history.getTask(ACCOUNT_A, 'ta')?.status).toBe('completed')
   })
 
+  test('download progress and unfinished task recovery remain scoped to the owning account', () => {
+    history.createTask(ACCOUNT_A, { id: 'running-a', targetDir: '/a', status: 'running' })
+    history.createTask(ACCOUNT_B, { id: 'paused-b', targetDir: '/b', status: 'paused' })
+    history.createTask(ACCOUNT_B, { id: 'completed-b', targetDir: '/b', status: 'completed' })
+
+    history.updateTaskProgress(ACCOUNT_B, 'running-a', {
+      completedFiles: 99,
+      failedFiles: 0,
+      downloadedBytes: 999,
+    })
+    expect(history.getTask(ACCOUNT_A, 'running-a')?.completedFiles).toBe(0)
+
+    history.updateTaskProgress(ACCOUNT_A, 'running-a', {
+      completedFiles: 1,
+      failedFiles: 0,
+      downloadedBytes: 100,
+    })
+    expect(history.getTask(ACCOUNT_A, 'running-a')).toMatchObject({
+      completedFiles: 1,
+      downloadedBytes: 100,
+    })
+    expect(history.listUnfinishedTasks(ACCOUNT_A).map(task => task.id)).toEqual(['running-a'])
+    expect(history.listUnfinishedTasks(ACCOUNT_B).map(task => task.id)).toEqual(['paused-b'])
+  })
+
   test('download items are scoped to account through task', () => {
     history.createTask(ACCOUNT_A, { id: 'ta', targetDir: '/a', totalFiles: 1 })
     history.createTask(ACCOUNT_B, { id: 'tb', targetDir: '/b', totalFiles: 1 })

@@ -28,8 +28,9 @@ export function registerPhotoHandlers(deps: HandlerDeps, register: RegisterFn): 
   })
 
   register(IPC_CHANNELS.PHOTO_THUMBNAIL, async (_event, photoId: unknown) => {
+    const account = requireCurrentAccount(deps)
     const id = requireNonEmptyString(photoId, 'photoId', 'photo:invalid_request')
-    const buffer = await deps.photoService.thumbnail(id)
+    const buffer = await deps.photoService.thumbnail(account.id, id)
     return `data:image/jpeg;base64,${buffer.toString('base64')}`
   })
 
