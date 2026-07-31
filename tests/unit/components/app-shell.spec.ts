@@ -59,6 +59,19 @@ describe('AppShell', () => {
     })
   })
 
+  describe('window interaction', () => {
+    it('renders a dedicated full-width drag region outside interactive content', () => {
+      const router = makeRouter()
+      const wrapper = mount(AppShell, {
+        global: { plugins: [router, makeI18n()] },
+      })
+
+      const dragRegion = wrapper.find('[data-testid="window-drag-region"]')
+      expect(dragRegion.exists()).toBe(true)
+      expect(dragRegion.attributes('aria-hidden')).toBe('true')
+    })
+  })
+
   describe('theme', () => {
     it('applies the light theme to the document root', () => {
       const router = makeRouter()
