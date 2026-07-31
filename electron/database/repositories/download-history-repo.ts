@@ -174,6 +174,37 @@ export class DownloadHistoryRepository {
       .run(status, taskId, accountId)
   }
 
+  updateTaskProgress(
+    accountId: string,
+    taskId: string,
+    progress: Pick<DownloadTaskRow, 'completedFiles' | 'failedFiles' | 'downloadedBytes'>,
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE download_tasks
+         SET completed_files = ?, failed_files = ?, downloaded_bytes = ?, updated_at = datetime('now')
+         WHERE id = ? AND account_id = ?`,
+      )
+      .run(
+        progress.completedFiles,
+        progress.failedFiles,
+        progress.downloadedBytes,
+        taskId,
+        accountId,
+      )
+  }
+
+  listUnfinishedTasks(accountId: string): DownloadTaskRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM download_tasks
+         WHERE account_id = ? AND status IN ('running', 'paused')
+         ORDER BY created_at`,
+      )
+      .all(accountId) as TaskDBRow[]
+    return rows.map(mapTask)
+  }
+
   addItem(accountId: string, taskId: string, item: DownloadItemInput): void {
     // Conditional insert: only inserts when the task belongs to the given account.
     const result = this.db
@@ -211,5 +242,37 @@ export class DownloadHistoryRepository {
       )
       .all(accountId, taskId) as ItemDBRow[]
     return rows.map(mapItem)
+  }
+
+  updateItem(
+    accountId: string,
+    taskId: string,
+    itemId: string,
+    update: Pick<DownloadItemRow, 'status'> & {
+      errorMessage?: string | null
+      localPath?: string | null
+    },
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE download_items
+         SET status = @status,
+             error_message = COALESCE(@error_message, error_message),
+             local_path = COALESCE(@local_path, local_path),
+             updated_at = datetime('now')
+         WHERE id = @item_id AND task_id = @task_id
+           AND EXISTS (
+             SELECT 1 FROM download_tasks
+             WHERE id = @task_id AND account_id = @account_id
+           )`,
+      )
+      .run({
+        status: update.status,
+        error_message: update.errorMessage ?? null,
+        local_path: update.localPath ?? null,
+        item_id: itemId,
+        task_id: taskId,
+        account_id: accountId,
+      })
   }
 }
