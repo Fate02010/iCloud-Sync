@@ -45,6 +45,7 @@ import { SafeStorageKeychain } from '@electron/utils/keychain'
 import { FileLogger } from '@electron/utils/file-logger'
 import { ThumbnailCache } from '@electron/utils/thumbnail-cache'
 import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
+import { resolveTrayIconPath } from '@electron/utils/tray-icon'
 import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
 import { SyncManager } from '@electron/modules/sync/sync-manager'
@@ -120,6 +121,17 @@ function createLogger(): FileLogger {
     diagnosticsEnabled: !app.isPackaged,
   })
   return fileLogger
+}
+
+function createTrayImage() {
+  const image = nativeImage.createFromPath(resolveTrayIconPath({
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    devRoot: join(__dirname, '..'),
+  }))
+  if (process.platform === 'darwin') image.setTemplateImage(true)
+  return image
 }
 
 /**
@@ -738,7 +750,7 @@ function bootstrap(window: BrowserWindow): void {
   }
 
   // 托盘：close 隐藏窗口驻留托盘，点击恢复聚焦，退出明确停止应用。
-  const tray = new Tray(nativeImage.createEmpty())
+  const tray = new Tray(createTrayImage())
   tray.setToolTip('iCloud Sync')
   const trayManager = new TrayManager({
     tray: tray as unknown as TrayLike,
