@@ -29,6 +29,7 @@ function makeSettingsRow(overrides: Partial<SettingsRow> = {}): SettingsRow {
     id: ACCOUNT_ID,
     accountId: ACCOUNT_ID,
     downloadDir: '/tmp/icloud-sync',
+    directoryStructure: 'year-month',
     concurrency: 3,
     syncFrequency: 'manual',
     lastSyncAt: null,

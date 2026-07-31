@@ -17,6 +17,7 @@ function makeSettingsRow(
     id: ACCOUNT_ID,
     accountId: ACCOUNT_ID,
     downloadDir: '/tmp/default',
+    directoryStructure: 'year-month',
     concurrency: 3,
     syncFrequency: 'manual',
     lastSyncAt: null,
@@ -119,6 +120,7 @@ describe('SettingsService.update account-scoped download settings', () => {
     const mocks = createMocks()
     mocks.service.update(ACCOUNT_ID, {
       downloadDir: '/photos/acc-1',
+      directoryStructure: 'year-month-day',
       concurrency: 4,
       syncFrequency: 'daily',
     })
@@ -127,6 +129,7 @@ describe('SettingsService.update account-scoped download settings', () => {
       ACCOUNT_ID,
       expect.objectContaining({
         downloadDir: '/photos/acc-1',
+        directoryStructure: 'year-month-day',
         concurrency: 4,
         syncFrequency: 'daily',
       }),
@@ -207,6 +210,7 @@ describe('SettingsService.get', () => {
     const mocks = createMocks({
       settings: makeSettingsRow({
         downloadDir: '/photos',
+        directoryStructure: 'flat',
         concurrency: 4,
         syncFrequency: 'daily',
       }),
@@ -216,6 +220,7 @@ describe('SettingsService.get', () => {
     const settings: AccountSettings = mocks.service.get(ACCOUNT_ID)
 
     expect(settings.downloadDir).toBe('/photos')
+    expect(settings.directoryStructure).toBe('flat')
     expect(settings.concurrency).toBe(4)
     expect(settings.theme).toBe('dark')
     expect(settings.language).toBe('en-US')

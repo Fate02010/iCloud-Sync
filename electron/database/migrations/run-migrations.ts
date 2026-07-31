@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 // 用 Vite ?raw 导入将 SQL 内联进打包产物，避免运行时 readFileSync 在 dist-electron/ 下找不到 .sql 文件。
 import migration001Sql from './001-initial.sql?raw'
 import migration002Sql from './002-encrypted-secrets.sql?raw'
+import migration003Sql from './003-download-directory-structure.sql?raw'
 
 export interface Migration {
   version: number
@@ -15,6 +16,7 @@ const SCHEMA_VERSION_KEY = 'schema_version'
 const BUILTIN_MIGRATIONS: Migration[] = [
   { version: 1, description: 'initial', up: migration001Sql },
   { version: 2, description: 'encrypted secrets', up: migration002Sql },
+  { version: 3, description: 'download directory structure', up: migration003Sql },
 ]
 
 export function loadMigrations(): Migration[] {

@@ -4,6 +4,7 @@ export interface SettingsRow {
   id: string
   accountId: string
   downloadDir: string
+  directoryStructure: 'year' | 'year-month' | 'year-month-day' | 'flat'
   concurrency: number
   syncFrequency: 'manual' | 'daily' | 'weekly'
   lastSyncAt: string | null
@@ -15,6 +16,7 @@ export interface SettingsRow {
 
 export interface SettingsInput {
   downloadDir: string
+  directoryStructure?: SettingsRow['directoryStructure']
   concurrency?: number
   syncFrequency?: 'manual' | 'daily' | 'weekly'
   lastSyncAt?: string | null
@@ -26,6 +28,7 @@ interface SettingsDBRow {
   id: string
   account_id: string
   download_dir: string
+  directory_structure: string
   concurrency: number
   sync_frequency: string
   last_sync_at: string | null
@@ -40,6 +43,7 @@ function mapSettings(row: SettingsDBRow): SettingsRow {
     id: row.id,
     accountId: row.account_id,
     downloadDir: row.download_dir,
+    directoryStructure: row.directory_structure as SettingsRow['directoryStructure'],
     concurrency: row.concurrency,
     syncFrequency: row.sync_frequency as 'manual' | 'daily' | 'weekly',
     lastSyncAt: row.last_sync_at,
@@ -64,10 +68,11 @@ export class SettingsRepository {
     // Use accountId as the primary key id — 1:1 relationship guarantees uniqueness.
     this.db
       .prepare(
-        `INSERT INTO account_settings (id, account_id, download_dir, concurrency, sync_frequency, last_sync_at, theme, language)
-         VALUES (@id, @account_id, @download_dir, @concurrency, @sync_frequency, @last_sync_at, @theme, @language)
+        `INSERT INTO account_settings (id, account_id, download_dir, directory_structure, concurrency, sync_frequency, last_sync_at, theme, language)
+         VALUES (@id, @account_id, @download_dir, @directory_structure, @concurrency, @sync_frequency, @last_sync_at, @theme, @language)
          ON CONFLICT(account_id) DO UPDATE SET
            download_dir = excluded.download_dir,
+           directory_structure = excluded.directory_structure,
            concurrency = excluded.concurrency,
            sync_frequency = excluded.sync_frequency,
            last_sync_at = excluded.last_sync_at,
@@ -79,6 +84,7 @@ export class SettingsRepository {
         id: accountId,
         account_id: accountId,
         download_dir: settings.downloadDir,
+        directory_structure: settings.directoryStructure ?? 'year-month',
         concurrency: settings.concurrency ?? 3,
         sync_frequency: settings.syncFrequency ?? 'manual',
         last_sync_at: settings.lastSyncAt ?? null,

@@ -18,6 +18,8 @@ import { IPC_CHANNELS } from '@shared/constants'
 import type { AccountSettings } from '@shared/ipc-types'
 import type { SettingsRow } from '@electron/database/repositories/settings-repo'
 
+const DIRECTORY_STRUCTURES = ['year', 'year-month', 'year-month-day', 'flat'] as const
+
 export function registerSettingsHandlers(deps: HandlerDeps, register: RegisterFn): void {
   register(IPC_CHANNELS.SETTINGS_GET, () => {
     const account = requireCurrentAccount(deps)
@@ -34,9 +36,19 @@ export function registerSettingsHandlers(deps: HandlerDeps, register: RegisterFn
     if (obj.concurrency !== undefined) {
       requireConcurrency(obj.concurrency, 'settings:invalid_request')
     }
+    if (
+      obj.directoryStructure !== undefined &&
+      !DIRECTORY_STRUCTURES.includes(obj.directoryStructure)
+    ) {
+      throw new HandlerError(
+        'settings:invalid_request',
+        'directoryStructure must be a supported layout',
+      )
+    }
     const existing = deps.settingsRepo.get(account.id)
     deps.settingsRepo.upsert(account.id, {
       downloadDir: obj.downloadDir ?? existing?.downloadDir ?? '',
+      directoryStructure: obj.directoryStructure ?? existing?.directoryStructure,
       concurrency: obj.concurrency ?? existing?.concurrency,
       syncFrequency: existing?.syncFrequency,
       lastSyncAt: existing?.lastSyncAt,
@@ -50,7 +62,7 @@ export function registerSettingsHandlers(deps: HandlerDeps, register: RegisterFn
 function mapSettingsRow(row: SettingsRow | undefined): AccountSettings {
   return {
     downloadDir: row?.downloadDir ?? '',
-    directoryStructure: 'year-month',
+    directoryStructure: row?.directoryStructure ?? 'year-month',
     concurrency: row?.concurrency ?? 3,
     autoRetry: true,
     maxRetryAttempts: 3,

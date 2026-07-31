@@ -73,7 +73,7 @@ export class SettingsService {
     )
     return {
       downloadDir: row?.downloadDir ?? '',
-      directoryStructure: 'year-month',
+      directoryStructure: row?.directoryStructure ?? 'year-month',
       concurrency: row?.concurrency ?? DEFAULT_CONCURRENCY,
       autoRetry: true,
       maxRetryAttempts: MAX_RETRY_ATTEMPTS,
@@ -104,12 +104,15 @@ export class SettingsService {
 
     const hasAccountFields =
       patch.downloadDir !== undefined ||
+      patch.directoryStructure !== undefined ||
       patch.concurrency !== undefined ||
       patch.syncFrequency !== undefined
     if (hasAccountFields) {
       const existing = this.deps.settingsRepo.get(accountId)
       const input: SettingsInput = {
         downloadDir: patch.downloadDir ?? existing?.downloadDir ?? '',
+        directoryStructure:
+          patch.directoryStructure ?? existing?.directoryStructure ?? 'year-month',
         concurrency: patch.concurrency ?? existing?.concurrency,
         syncFrequency: patch.syncFrequency ?? existing?.syncFrequency,
         lastSyncAt: existing?.lastSyncAt,

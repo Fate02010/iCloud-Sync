@@ -167,6 +167,7 @@ export class SyncManager {
     if (settings) {
       this.deps.settingsRepo.upsert(accountId, {
         downloadDir: settings.downloadDir,
+        directoryStructure: settings.directoryStructure,
         concurrency: settings.concurrency,
         syncFrequency: frequency,
         lastSyncAt: now.toISOString(),

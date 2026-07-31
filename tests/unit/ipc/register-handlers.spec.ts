@@ -116,6 +116,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
       id: 'acc-1',
       accountId: 'acc-1',
       downloadDir: '/downloads',
+      directoryStructure: 'year-month' as const,
       concurrency: 3,
       syncFrequency: 'manual' as const,
       lastSyncAt: null,
@@ -299,6 +300,28 @@ describe('registerHandlers concurrency validation', () => {
       invoke(IPC_CHANNELS.SETTINGS_UPDATE, { concurrency: 3 }),
     ).resolves.toBeUndefined()
     expect(deps.settingsRepo.upsert).toHaveBeenCalled()
+  })
+
+  test('settings update persists the selected directory structure', async () => {
+    const deps = makeDeps()
+    registerHandlers(deps)
+
+    await expect(
+      invoke(IPC_CHANNELS.SETTINGS_UPDATE, { directoryStructure: 'year-month-day' }),
+    ).resolves.toBeUndefined()
+
+    expect(deps.settingsRepo.upsert).toHaveBeenCalledWith(
+      'acc-1',
+      expect.objectContaining({ directoryStructure: 'year-month-day' }),
+    )
+  })
+
+  test('settings update rejects an unsupported directory structure', async () => {
+    registerHandlers(makeDeps())
+
+    await expect(
+      invoke(IPC_CHANNELS.SETTINGS_UPDATE, { directoryStructure: 'by-device' }),
+    ).rejects.toMatchObject({ code: 'settings:invalid_request' })
   })
 })
 

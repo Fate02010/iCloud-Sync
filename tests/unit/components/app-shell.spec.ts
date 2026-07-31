@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createMemoryHistory } from 'vue-router'
 import { createI18n } from 'vue-i18n'
+import { createPinia } from 'pinia'
 
 import AppShell from '@/components/ui/app-shell.vue'
 import { createAppRouter, isAuthenticated } from '@/router'
@@ -35,7 +36,7 @@ describe('AppShell', () => {
     it('exposes the seven document-defined routes', async () => {
       const router = makeRouter()
       const wrapper = mount(AppShell, {
-        global: { plugins: [router, makeI18n()] },
+        global: { plugins: [createPinia(), router, makeI18n()] },
       })
       await flushPromises()
       const text = wrapper.text()
@@ -51,7 +52,7 @@ describe('AppShell', () => {
     it('redirects unauthenticated visits to business routes to login', async () => {
       isAuthenticated.value = false
       const router = makeRouter()
-      mount(AppShell, { global: { plugins: [router, makeI18n()] } })
+      mount(AppShell, { global: { plugins: [createPinia(), router, makeI18n()] } })
       await router.isReady()
       await router.push('/albums')
       await flushPromises()
@@ -63,7 +64,7 @@ describe('AppShell', () => {
     it('renders a dedicated full-width drag region outside interactive content', () => {
       const router = makeRouter()
       const wrapper = mount(AppShell, {
-        global: { plugins: [router, makeI18n()] },
+        global: { plugins: [createPinia(), router, makeI18n()] },
       })
 
       const dragRegion = wrapper.find('[data-testid="window-drag-region"]')
@@ -77,7 +78,7 @@ describe('AppShell', () => {
       const router = makeRouter()
       mount(AppShell, {
         props: { theme: 'light' },
-        global: { plugins: [router, makeI18n()] },
+        global: { plugins: [createPinia(), router, makeI18n()] },
       })
       expect(document.documentElement.dataset.theme).toBe('light')
     })
@@ -86,7 +87,7 @@ describe('AppShell', () => {
       const router = makeRouter()
       mount(AppShell, {
         props: { theme: 'dark' },
-        global: { plugins: [router, makeI18n()] },
+        global: { plugins: [createPinia(), router, makeI18n()] },
       })
       expect(document.documentElement.dataset.theme).toBe('dark')
     })
@@ -95,7 +96,7 @@ describe('AppShell', () => {
       const router = makeRouter()
       mount(AppShell, {
         props: { theme: 'system' },
-        global: { plugins: [router, makeI18n()] },
+        global: { plugins: [createPinia(), router, makeI18n()] },
       })
       expect(document.documentElement.dataset.theme).toBeUndefined()
     })
