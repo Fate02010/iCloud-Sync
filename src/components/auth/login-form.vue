@@ -9,6 +9,7 @@ const store = useAuthStore()
 
 const appleId = ref('')
 const password = ref('')
+const isPasswordVisible = ref(false)
 const appleIdError = ref(false)
 const passwordError = ref(false)
 const twoFactorCode = ref('')
@@ -86,16 +87,31 @@ function backToCredentials(): void {
 
       <div class="form-group">
         <label class="form-label" for="password">{{ t('auth.password') }}</label>
-        <input
-          id="password"
-          v-model="password"
-          data-testid="password"
-          type="password"
-          autocomplete="current-password"
-          :class="['form-input', { error: passwordError }]"
-          :placeholder="t('auth.passwordPlaceholder')"
-          @input="passwordError = false"
-        />
+        <div class="password-field">
+          <input
+            id="password"
+            v-model="password"
+            data-testid="password"
+            :type="isPasswordVisible ? 'text' : 'password'"
+            autocomplete="current-password"
+            :class="['form-input', 'password-input', { error: passwordError }]"
+            :placeholder="t('auth.passwordPlaceholder')"
+            @input="passwordError = false"
+          />
+          <button
+            type="button"
+            class="password-visibility-toggle"
+            data-testid="password-visibility-toggle"
+            :aria-label="t(isPasswordVisible ? 'auth.hidePassword' : 'auth.showPassword')"
+            :aria-pressed="isPasswordVisible"
+            @click="isPasswordVisible = !isPasswordVisible"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+              <circle cx="12" cy="12" r="2.5" />
+            </svg>
+          </button>
+        </div>
         <div v-if="passwordError" data-testid="password-error" class="error-message">
           {{ t('auth.passwordRequired') }}
         </div>
@@ -191,6 +207,51 @@ function backToCredentials(): void {
 .form-input.error {
   border-color: var(--color-red);
   box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.1);
+}
+
+.password-field {
+  position: relative;
+}
+
+.password-input {
+  padding-right: 48px;
+}
+
+.password-visibility-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--color-text-secondary);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  place-items: center;
+  transform: translateY(-50%);
+}
+
+.password-visibility-toggle:hover {
+  color: var(--color-text-primary);
+  background: var(--color-overlay);
+}
+
+.password-visibility-toggle:focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 1px;
+}
+
+.password-visibility-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 
 .error-message {
