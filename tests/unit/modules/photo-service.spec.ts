@@ -319,6 +319,35 @@ describe('PhotoService.refreshIndex', () => {
       expect.objectContaining({ id: 'p2', remoteId: 'r2' }),
     )
   })
+
+  test('continues through provider pages until the final partial page', async () => {
+    const firstPage = Array.from({ length: 200 }, (_, index) =>
+      makePhoto({ id: `p-${index}`, remoteId: `r-${index}` }),
+    )
+    const secondPage = [
+      makePhoto({ id: 'p-200', remoteId: 'r-200' }),
+      makePhoto({ id: 'p-201', remoteId: 'r-201' }),
+    ]
+    const mocks = createMocks()
+    const getPhotoList = vi
+      .spyOn(mocks.provider, 'getPhotoList')
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce(secondPage)
+
+    await mocks.service.refreshIndex(ACCOUNT_ID)
+
+    expect(mocks.photoRepo.upsert).toHaveBeenCalledTimes(202)
+    expect(getPhotoList).toHaveBeenNthCalledWith(1, ACCOUNT_ID, {
+      page: 1,
+      pageSize: 200,
+      accountId: ACCOUNT_ID,
+    })
+    expect(getPhotoList).toHaveBeenNthCalledWith(2, ACCOUNT_ID, {
+      page: 2,
+      pageSize: 200,
+      accountId: ACCOUNT_ID,
+    })
+  })
 })
 
 describe('PhotoService.getAlbums', () => {

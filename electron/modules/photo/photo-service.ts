@@ -109,13 +109,24 @@ export class PhotoService {
    * 不返回数据；调用方应随后再次 getPhotoList 获取最新分页。
    */
   async refreshIndex(accountId: string): Promise<void> {
-    const photos = await this.options.provider.getPhotoList(accountId, {
-      page: 1,
-      pageSize: DEFAULT_PAGE_SIZE,
-      accountId,
-    })
-    for (const photo of photos) {
-      this.options.photoRepo.upsert(accountId, toPhotoIndexInput(photo))
+    const seenRemoteIds = new Set<string>()
+    let page = 1
+
+    while (true) {
+      const photos = await this.options.provider.getPhotoList(accountId, {
+        page,
+        pageSize: DEFAULT_PAGE_SIZE,
+        accountId,
+      })
+      let added = 0
+      for (const photo of photos) {
+        if (seenRemoteIds.has(photo.remoteId)) continue
+        seenRemoteIds.add(photo.remoteId)
+        this.options.photoRepo.upsert(accountId, toPhotoIndexInput(photo))
+        added++
+      }
+      if (photos.length < DEFAULT_PAGE_SIZE || added === 0) return
+      page++
     }
   }
 
