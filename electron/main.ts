@@ -44,6 +44,7 @@ import {
 import { SafeStorageKeychain } from '@electron/utils/keychain'
 import { FileLogger } from '@electron/utils/file-logger'
 import { ThumbnailCache } from '@electron/utils/thumbnail-cache'
+import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
 import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
 import { SyncManager } from '@electron/modules/sync/sync-manager'
@@ -75,8 +76,8 @@ import type {
 /** ESM 下 __dirname 不再自动注入；用 import.meta.url 推导。 */
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
-/** 是否启用 fake provider 模式；仅当环境变量为 '1' 时启用。 */
-const isFakeMode = process.env.ICLOUD_SYNC_FAKE_PROVIDER === '1'
+/** 是否启用 fake provider 模式；仅允许未打包的显式测试运行启用。 */
+const isFakeMode = isFakeProviderEnabled(app.isPackaged, process.env.ICLOUD_SYNC_FAKE_PROVIDER)
 
 // Fake 模式（E2E 测试）下 GPU 沙箱在受控环境无法初始化，会导致 GPU 进程反复崩溃并使
 // 整个应用 FATAL 退出。提前关闭硬件加速以避免启动 GPU 进程；必须在 app ready 前调用。
