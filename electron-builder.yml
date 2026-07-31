@@ -6,6 +6,11 @@ directories:
 files:
   - dist/**/*
   - dist-electron/**/*
+extraResources:
+  - from: build/tray-template.png
+    to: tray-template.png
+  - from: build/tray.png
+    to: tray.png
 mac:
   target:
     - dmg
