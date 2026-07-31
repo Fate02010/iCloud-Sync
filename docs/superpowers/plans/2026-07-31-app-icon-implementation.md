@@ -25,7 +25,7 @@
 **Interfaces:**
 - Produces: 1024×1024 opaque PNG master used as the only source for all platform icon representations.
 
-- [ ] **Step 1: Generate the approved artwork**
+- [x] **Step 1: Generate the approved artwork**
 
 Use the built-in image generator with this prompt:
 
@@ -41,15 +41,15 @@ Color palette: ice blue, pale cyan, cool white, restrained deep navy accents.
 Constraints: rounded-square app icon, crisp at small sizes, opaque background, no Apple logo, no watermark, no lettering, no orbital/atom motif.
 ```
 
-- [ ] **Step 2: Inspect the generated master**
+- [x] **Step 2: Inspect the generated master**
 
 Verify visually that the cloud, photo frame and downward arrow are recognizable at 64×64; reject any output with words, a logo, low contrast, or unnecessary detailed scenery.
 
-- [ ] **Step 3: Save the selected image**
+- [x] **Step 3: Save the selected image**
 
 Copy the selected generation result to `build/icon-source.png` without overwriting a pre-existing asset.
 
-- [ ] **Step 4: Commit the source artwork**
+- [x] **Step 4: Commit the source artwork**
 
 ```bash
 git add build/icon-source.png
@@ -67,7 +67,7 @@ git commit -m "feat: add iCloud Sync icon artwork"
 - Consumes: 1024×1024 PNG master.
 - Produces: valid macOS ICNS and Windows ICO files referenced by electron-builder.
 
-- [ ] **Step 1: Create standard macOS PNG representations**
+- [x] **Step 1: Create standard macOS PNG representations**
 
 ```bash
 mkdir -p /tmp/icloud-sync-icon.iconset
@@ -84,7 +84,7 @@ sips -z 1024 1024 build/icon-source.png --out /tmp/icloud-sync-icon.iconset/icon
 iconutil -c icns /tmp/icloud-sync-icon.iconset -o build/icon.icns
 ```
 
-- [ ] **Step 2: Generate the Windows ICO from the same master**
+- [x] **Step 2: Generate the Windows ICO from the same master**
 
 ```bash
 python3 - <<'PY'
@@ -95,7 +95,7 @@ source.save('build/icon.ico', format='ICO', sizes=[(16, 16), (24, 24), (32, 32),
 PY
 ```
 
-- [ ] **Step 3: Validate file formats and intended sizes**
+- [x] **Step 3: Validate file formats and intended sizes**
 
 ```bash
 file build/icon-source.png build/icon.icns build/icon.ico
@@ -108,7 +108,7 @@ assert (256, 256) in icon.ico.sizes()
 PY
 ```
 
-- [ ] **Step 4: Commit platform assets**
+- [x] **Step 4: Commit platform assets**
 
 ```bash
 git add build/icon.icns build/icon.ico
@@ -125,7 +125,7 @@ git commit -m "feat: add application icon assets"
 - Consumes: the generated files at the existing `mac.icon` and `win.icon` paths.
 - Produces: a successful macOS package build that resolves the ICNS asset.
 
-- [ ] **Step 1: Confirm configured paths match the generated assets**
+- [x] **Step 1: Confirm configured paths match the generated assets**
 
 ```bash
 rg -n "icon: build/icon\.(icns|ico)" electron-builder.yml
@@ -133,7 +133,7 @@ test -s build/icon.icns
 test -s build/icon.ico
 ```
 
-- [ ] **Step 2: Build the current platform package**
+- [x] **Step 2: Build the current platform package**
 
 ```bash
 pnpm build
@@ -141,10 +141,14 @@ pnpm build
 
 Expected: macOS arm64 package completes without a missing-icon warning. The separate Developer ID signing warning remains out of scope.
 
-- [ ] **Step 3: Commit the final verified state if build-related files changed**
+- [x] **Step 3: Commit the final verified state if build-related files changed**
 
 ```bash
 git status --short
 ```
 
 Expected: no generated build output is staged; only the three source icon assets belong in Git.
+
+## Execution Note
+
+On this macOS environment, `iconutil` rejected both the generated iconset and a control iconset extracted from a system ICNS file. The final `build/icon.icns` and `build/icon.ico` were therefore written with Pillow from the same 1024×1024 RGBA master, then validated by `file`, Pillow readback and a successful `pnpm build`. The packaged application contains `Contents/Resources/icon.icns`.
