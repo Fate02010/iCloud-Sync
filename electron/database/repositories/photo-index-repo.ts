@@ -4,6 +4,13 @@ import type { PaginatedResult } from '@shared/ipc-types'
 export interface ListOptions {
   page: number
   pageSize: number
+  type?: 'photo' | 'video' | 'all'
+  albumId?: string
+  year?: number
+  month?: number
+  dateFrom?: string
+  dateTo?: string
+  includeRemoteDeleted?: boolean
 }
 
 export interface PhotoIndexRow {
@@ -136,17 +143,18 @@ export class PhotoIndexRepository {
 
   list(accountId: string, options: ListOptions): PaginatedResult<PhotoIndexRow> {
     const offset = (options.page - 1) * options.pageSize
+    const { clause, params } = buildListFilter(accountId, options)
     const countRow = this.db
-      .prepare('SELECT COUNT(*) AS total FROM photo_index WHERE account_id = ?')
-      .get(accountId) as { total: number }
+      .prepare(`SELECT COUNT(*) AS total FROM photo_index WHERE ${clause}`)
+      .get(...params) as { total: number }
     const rows = this.db
       .prepare(
         `SELECT * FROM photo_index
-         WHERE account_id = ?
+         WHERE ${clause}
          ORDER BY taken_at DESC, created_at DESC
          LIMIT ? OFFSET ?`,
       )
-      .all(accountId, options.pageSize, offset) as PhotoDBRow[]
+      .all(...params, options.pageSize, offset) as PhotoDBRow[]
     const totalPages = countRow.total === 0 ? 1 : Math.ceil(countRow.total / options.pageSize)
     return {
       items: rows.map(mapPhoto),
@@ -180,4 +188,41 @@ export class PhotoIndexRepository {
       )
       .run(localPath, accountId, id)
   }
+}
+
+function buildListFilter(
+  accountId: string,
+  options: ListOptions,
+): { clause: string; params: Array<string | number> } {
+  const conditions = ['account_id = ?']
+  const params: Array<string | number> = [accountId]
+
+  if (!options.includeRemoteDeleted) {
+    conditions.push('remote_deleted = 0')
+  }
+  if (options.type && options.type !== 'all') {
+    conditions.push('file_type = ?')
+    params.push(options.type)
+  }
+  if (options.albumId) {
+    conditions.push('album_id = ?')
+    params.push(options.albumId)
+  }
+  if (options.year !== undefined) {
+    conditions.push("strftime('%Y', taken_at) = ?")
+    params.push(String(options.year))
+  }
+  if (options.month !== undefined) {
+    conditions.push("strftime('%m', taken_at) = ?")
+    params.push(String(options.month).padStart(2, '0'))
+  }
+  if (options.dateFrom) {
+    conditions.push('taken_at >= ?')
+    params.push(options.dateFrom)
+  }
+  if (options.dateTo) {
+    conditions.push('taken_at <= ?')
+    params.push(options.dateTo)
+  }
+  return { clause: conditions.join(' AND '), params }
 }

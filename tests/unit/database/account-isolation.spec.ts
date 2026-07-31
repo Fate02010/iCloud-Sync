@@ -67,6 +67,49 @@ describe('account isolation', () => {
     expect(resultB.items[0].remoteId).toBe('remote-B')
   })
 
+  test('photo list applies filters and hides remotely deleted rows by default', () => {
+    photos.upsert(ACCOUNT_A, {
+      id: 'photo-2024',
+      remoteId: 'remote-photo-2024',
+      filename: 'photo-2024.jpg',
+      fileType: 'photo',
+      mimeType: 'image/jpeg',
+      takenAt: '2024-03-01T00:00:00.000Z',
+      albumId: 'album-a',
+    })
+    photos.upsert(ACCOUNT_A, {
+      id: 'video-2024',
+      remoteId: 'remote-video-2024',
+      filename: 'video-2024.mov',
+      fileType: 'video',
+      mimeType: 'video/quicktime',
+      takenAt: '2024-03-02T00:00:00.000Z',
+      albumId: 'album-a',
+    })
+    photos.upsert(ACCOUNT_A, {
+      id: 'deleted-2024',
+      remoteId: 'remote-deleted-2024',
+      filename: 'deleted-2024.jpg',
+      fileType: 'photo',
+      mimeType: 'image/jpeg',
+      takenAt: '2024-03-03T00:00:00.000Z',
+      albumId: 'album-a',
+      remoteDeleted: true,
+    })
+
+    const result = photos.list(ACCOUNT_A, {
+      page: 1,
+      pageSize: 50,
+      type: 'photo',
+      year: 2024,
+      month: 3,
+      albumId: 'album-a',
+    })
+
+    expect(result.items.map(photo => photo.id)).toEqual(['photo-2024'])
+    expect(result.total).toBe(1)
+  })
+
   test('photo findByRemoteId is scoped to account', () => {
     photos.upsert(ACCOUNT_A, {
       id: 'pa',

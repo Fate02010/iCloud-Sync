@@ -212,6 +212,41 @@ describe('PhotoService.getPhotoList', () => {
     )
   })
 
+  test('forwards date and media filters to the local index', async () => {
+    const mocks = createMocks({
+      localPhotos: {
+        items: [makePhotoRow()],
+        total: 1,
+        page: 1,
+        pageSize: 200,
+        totalPages: 1,
+      },
+    })
+
+    await mocks.service.getPhotoList(ACCOUNT_ID, {
+      page: 1,
+      pageSize: 200,
+      type: 'photo',
+      albumId: 'album-1',
+      year: 2024,
+      month: 1,
+      dateFrom: '2024-01-01T00:00:00.000Z',
+      dateTo: '2024-01-31T23:59:59.999Z',
+    })
+
+    expect(mocks.photoRepo.list).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      expect.objectContaining({
+        type: 'photo',
+        albumId: 'album-1',
+        year: 2024,
+        month: 1,
+        dateFrom: '2024-01-01T00:00:00.000Z',
+        dateTo: '2024-01-31T23:59:59.999Z',
+      }),
+    )
+  })
+
   test('respects account boundary by querying only with the given account id', async () => {
     const mocks = createMocks({
       localPhotos: {

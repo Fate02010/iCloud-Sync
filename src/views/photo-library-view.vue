@@ -5,11 +5,12 @@
  * 设计要点（对齐 docs/详细功能设计文档.md §3.2 / §4.1）：
  * - 通过 photoStore 加载照片、应用筛选；通过 usePhotoSelection 维护选择状态。
  * - FilterToolbar emit apply 后将 FilterState 转换为 PhotoFilter 调用 store.setFilter。
- *   （store 不支持 dateFrom/dateTo，因此 range 模式回退为年/月近似或忽略——后续 T 增强。）
+ *   日期范围、类型和相册筛选均通过 store 传递给主进程索引查询。
  * - VirtualScroller 触发 load-more 时调用 store.loadMore。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { usePhotoStore, type PhotoFilter } from '@/stores/photo-store'
 import { useAccountStore } from '@/stores/account-store'
 import { usePhotoSelection } from '@/composables/use-photo-selection'
@@ -20,6 +21,7 @@ import PhotoGrid from '@/components/photo/photo-grid.vue'
 import PhotoDetail from '@/components/photo/photo-detail.vue'
 
 const { t } = useI18n()
+const router = useRouter()
 
 const photoStore = usePhotoStore()
 const accountStore = useAccountStore()
@@ -65,7 +67,8 @@ function applyFilter(state: FilterState): void {
   if (state.albumId) filter.albumId = state.albumId
   if (state.year !== undefined) filter.year = state.year
   if (state.month !== undefined) filter.month = state.month
-  // dateFrom/dateTo: photoStore 暂未支持，保留以备后续增强
+  if (state.dateFrom) filter.dateFrom = state.dateFrom
+  if (state.dateTo) filter.dateTo = state.dateTo
   if (!accountStore.currentAccount?.id) return
   void photoStore.setFilter(filter)
 }
@@ -93,8 +96,7 @@ function downloadFromDetail(photoId: string): void {
 
 async function handleDownload(): Promise<void> {
   if (downloadDisabled.value) return
-  // T10 阶段不接入下载引擎；仅清空选择以体现状态流转
-  selection.clear()
+  await router.push('/downloads')
 }
 </script>
 

@@ -45,6 +45,12 @@ export class PhotoService {
     const listOptions: ListOptions = {
       page: options.page,
       pageSize: options.pageSize || DEFAULT_PAGE_SIZE,
+      type: options.type,
+      albumId: options.albumId,
+      year: options.year,
+      month: options.month,
+      dateFrom: options.dateFrom,
+      dateTo: options.dateTo,
     }
 
     const local = this.options.photoRepo.list(accountId, listOptions)

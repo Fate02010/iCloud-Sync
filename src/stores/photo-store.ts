@@ -22,6 +22,8 @@ export interface PhotoFilter {
   albumId?: string
   year?: number
   month?: number
+  dateFrom?: string
+  dateTo?: string
 }
 
 const PAGE_SIZE = 200
@@ -47,6 +49,8 @@ export const usePhotoStore = defineStore('photo', () => {
       albumId: currentFilter?.albumId,
       year: currentFilter?.year,
       month: currentFilter?.month,
+      dateFrom: currentFilter?.dateFrom,
+      dateTo: currentFilter?.dateTo,
     }
   }
 
