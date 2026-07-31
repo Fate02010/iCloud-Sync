@@ -178,6 +178,21 @@ describe('TrayManager', () => {
     expect(window.hide).not.toHaveBeenCalled()
   })
 
+  test('application quit lifecycle allows the window to close', () => {
+    trayManager.attachCloseBehavior()
+    const closeHandler = (window.on as ReturnType<typeof vi.fn>).mock.calls.find(
+      (c) => c[0] === 'close',
+    )?.[1] as ((e: { preventDefault: () => void }) => void) | undefined
+    expect(closeHandler).toBeDefined()
+
+    trayManager.prepareToQuit()
+
+    const event = { preventDefault: vi.fn() }
+    closeHandler!(event)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    expect(window.hide).not.toHaveBeenCalled()
+  })
+
   test('update builds menu from current state and sets on tray', () => {
     trayManager.update(activeTask)
     expect(mocks.menu.buildFromTemplate).toHaveBeenCalled()

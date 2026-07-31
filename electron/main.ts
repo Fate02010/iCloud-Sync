@@ -90,6 +90,7 @@ if (isFakeMode) {
 let mainWindow: BrowserWindow | null = null
 let fileLogger: FileLogger | null = null
 let isFlushingLogs = false
+let trayManager: TrayManager | null = null
 
 function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow({
@@ -752,7 +753,7 @@ function bootstrap(window: BrowserWindow): void {
   // 托盘：close 隐藏窗口驻留托盘，点击恢复聚焦，退出明确停止应用。
   const tray = new Tray(createTrayImage())
   tray.setToolTip('iCloud Sync')
-  const trayManager = new TrayManager({
+  trayManager = new TrayManager({
     tray: tray as unknown as TrayLike,
     window: window as unknown as TrayWindowLike,
     // 下载引擎仍是 stub；后续接入实际 DownloadEngine 时改为调用 engine.pause/resume。
@@ -809,6 +810,7 @@ app.on('activate', () => {
 })
 
 app.on('before-quit', (event) => {
+  trayManager?.prepareToQuit()
   if (!fileLogger || isFlushingLogs) return
   event.preventDefault()
   isFlushingLogs = true

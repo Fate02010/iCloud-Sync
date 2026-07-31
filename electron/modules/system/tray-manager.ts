@@ -168,8 +168,13 @@ export class TrayManager {
    * 使后续 close 事件不再 preventDefault。
    */
   quit(): void {
-    this.isQuitting = true
+    this.prepareToQuit()
     this.deps.quitApp()
+  }
+
+  /** 应用退出生命周期已开始时允许窗口正常关闭。 */
+  prepareToQuit(): void {
+    this.isQuitting = true
   }
 
   /** 恢复、显示并聚焦主窗口；窗口已销毁时跳过。 */
