@@ -1,6 +1,6 @@
-import { describe, test, expect, beforeEach, afterEach } from 'vitest'
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Readable } from 'node:stream'
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -44,6 +44,31 @@ describe('FileWriter', () => {
     expect(result.hash).toBe(sha256(content))
     expect(existsSync(target)).toBe(true)
     expect(readFileSync(target)).toEqual(content)
+  })
+
+  test('streams through a sibling temporary file before atomically publishing', async () => {
+    const target = join(tmpDir, 'large-video.mov')
+    let continueStream: (() => void) | undefined
+    const stream = Readable.from(
+      (async function* () {
+        yield Buffer.from('first-chunk')
+        await new Promise<void>((resolve) => {
+          continueStream = resolve
+        })
+        yield Buffer.from('second-chunk')
+      })(),
+    )
+
+    const writing = writer.write(stream, target)
+
+    await vi.waitFor(() => {
+      expect(readdirSync(tmpDir).some((name) => name.includes('.partial'))).toBe(true)
+    })
+    expect(existsSync(target)).toBe(false)
+
+    continueStream?.()
+    await expect(writing).resolves.toMatchObject({ path: target, skipped: false })
+    expect(readdirSync(tmpDir).some((name) => name.includes('.partial'))).toBe(false)
   })
 
   test('skips write when file exists with identical hash', async () => {
