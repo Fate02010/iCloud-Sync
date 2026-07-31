@@ -24,6 +24,7 @@ import { AccountRepository } from '@electron/database/repositories/account-repo'
 import { SettingsRepository } from '@electron/database/repositories/settings-repo'
 import { DownloadHistoryRepository } from '@electron/database/repositories/download-history-repo'
 import { AlbumRepository } from '@electron/database/repositories/album-repo'
+import { PhotoIndexRepository } from '@electron/database/repositories/photo-index-repo'
 import { ProviderFactory } from '@electron/platform/provider-factory'
 import { FakeProvider, type FakeAuthMode, type FakeTwoFAMode } from '@electron/platform/fake-provider'
 import type { ICloudProvider } from '@electron/platform/icloud-provider'
@@ -41,6 +42,11 @@ import {
 } from '@electron/modules/system/notifier'
 import { SafeStorageKeychain } from '@electron/utils/keychain'
 import { FileLogger } from '@electron/utils/file-logger'
+import { ThumbnailCache } from '@electron/utils/thumbnail-cache'
+import { PhotoService } from '@electron/modules/photo/photo-service'
+import { DownloadEngine } from '@electron/modules/download/download-engine'
+import { SyncManager } from '@electron/modules/sync/sync-manager'
+import { DeleteManager } from '@electron/modules/delete/delete-manager'
 import { registerHandlers } from '@electron/ipc/register-handlers'
 import type {
   AuthApi,
@@ -112,43 +118,6 @@ function createLogger(): FileLogger {
     diagnosticsEnabled: !app.isPackaged,
   })
   return fileLogger
-}
-
-/** photo/download/sync/delete 业务模块尚未实现；以 stub 占位，调用时抛 not_implemented。 */
-function notImplemented(name: string): never {
-  throw new Error(`module not implemented: ${name}`)
-}
-
-function createPhotoServiceStub(): PhotoApi {
-  return {
-    list: async () => notImplemented('photo.list'),
-    albums: async () => notImplemented('photo.albums'),
-    thumbnail: async () => notImplemented('photo.thumbnail'),
-    detail: async () => notImplemented('photo.detail'),
-  }
-}
-
-function createDownloadEngineStub(): DownloadApi {
-  return {
-    start: async () => notImplemented('download.start'),
-    pause: async () => notImplemented('download.pause'),
-    resume: async () => notImplemented('download.resume'),
-    cancel: async () => notImplemented('download.cancel'),
-    retryFailed: async () => notImplemented('download.retryFailed'),
-  }
-}
-
-function createSyncManagerStub(): SyncApi {
-  return {
-    start: async () => notImplemented('sync.start'),
-    confirm: async () => notImplemented('sync.confirm'),
-  }
-}
-
-function createDeleteManagerStub(): DeleteApi {
-  return {
-    execute: async () => notImplemented('delete.execute'),
-  }
 }
 
 /**
@@ -389,7 +358,7 @@ function createFakePhotoService(fakeProvider: FakeProvider): PhotoApi {
     async albums(accountId: string): Promise<Album[]> {
       return await fakeProvider.getAlbumList(accountId)
     },
-    async thumbnail(photoId: string): Promise<Buffer> {
+    async thumbnail(_accountId: string, photoId: string): Promise<Buffer> {
       return await fakeProvider.getThumbnail(photoId)
     },
     async detail(accountId: string, photoId: string): Promise<PhotoDetail> {
@@ -616,6 +585,7 @@ function bootstrap(window: BrowserWindow): void {
   const settingsRepo = new SettingsRepository(db)
   const downloadHistoryRepo = new DownloadHistoryRepository(db)
   const albumRepo = new AlbumRepository(db)
+  const photoIndexRepo = new PhotoIndexRepository(db)
 
   // 系统服务
   // fake 模式下放宽目录校验：测试设置的 downloadDir 可能尚不存在（如 /tmp/xxx），
@@ -704,10 +674,66 @@ function bootstrap(window: BrowserWindow): void {
     deleteManager = createFakeDeleteManager(fakeProvider, sendEvent)
   } else {
     auth = new AuthModule({ provider, keychain, logger })
-    photoService = createPhotoServiceStub()
-    downloadEngine = createDownloadEngineStub()
-    syncManager = createSyncManagerStub()
-    deleteManager = createDeleteManagerStub()
+    const photos = new PhotoService({
+      photoRepo: photoIndexRepo,
+      albumRepo,
+      provider,
+      thumbnailCache: new ThumbnailCache(),
+    })
+    const engine = new DownloadEngine({
+      store: downloadHistoryRepo,
+      photoSource: photoIndexRepo,
+      accountSource: accountRepo,
+      provider,
+      systemService,
+      logger,
+      onProgress: (progress) => sendEvent(IPC_CHANNELS.DOWNLOAD_PROGRESS, progress),
+      onComplete: (result) => sendEvent(IPC_CHANNELS.DOWNLOAD_COMPLETE, result),
+      onError: (error) => sendEvent(IPC_CHANNELS.DOWNLOAD_ERROR, error),
+    })
+    photoService = {
+      list: (accountId, options) => photos.getPhotoList(accountId, options),
+      albums: (accountId) => photos.getAlbums(accountId),
+      thumbnail: async (accountId, photoId) => {
+        const dataUrl = await photos.getThumbnail(accountId, photoId)
+        return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
+      },
+      detail: (accountId, photoId) => photos.getPhotoDetail(accountId, photoId),
+    }
+    downloadEngine = engine
+    const sync = new SyncManager({
+      photoSource: {
+        listDownloadedRemoteIds: (accountId) => new Set(
+          photoIndexRepo.list(accountId, { page: 1, pageSize: 10_000 }).items
+            .filter((photo) => photo.downloaded)
+            .map((photo) => photo.remoteId),
+        ),
+        upsert: (accountId, photo) => photoIndexRepo.upsert(accountId, photo),
+      },
+      settingsRepo,
+      downloadEngine: engine,
+      provider,
+      sendEvent,
+    })
+    syncManager = {
+      start: async (accountId) => { await sync.start(accountId) },
+      confirm: (accountId) => sync.confirm(accountId),
+    }
+    deleteManager = new DeleteManager({
+      photoSource: photoIndexRepo,
+      provider: {
+        deletePhotos: async (photoIds) => {
+          const result = await provider.deletePhotos(photoIds)
+          return photoIds.map((fileId, index) => ({
+            fileId,
+            success: index < result.deleted,
+            error: index < result.deleted ? undefined : 'delete:provider_failed',
+          }))
+        },
+        getStorageInfo: (accountId) => provider.getStorageInfo(accountId),
+      },
+      sendEvent,
+    })
   }
 
   // 托盘：close 隐藏窗口驻留托盘，点击恢复聚焦，退出明确停止应用。

@@ -139,6 +139,16 @@ export class DownloadEngine {
     return taskId
   }
 
+  /** 同步模块复用下载引擎创建任务，避免另一套下载调度。 */
+  async createTask(accountId: string, fileIds: string[], targetDir: string): Promise<string> {
+    return this.start(accountId, fileIds, targetDir)
+  }
+
+  /** 运行中或暂停任务会延后定时同步。 */
+  hasActiveTask(accountId: string): boolean {
+    return this.options.store.listUnfinishedTasks(accountId).length > 0
+  }
+
   async pause(accountId: string, taskId: string): Promise<void> {
     this.queue.pause(taskId)
     this.options.store.updateTaskStatus(accountId, taskId, 'paused')
