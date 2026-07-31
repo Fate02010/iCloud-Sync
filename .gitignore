@@ -9,6 +9,7 @@ out/
 # Editor
 .vscode/
 .idea/
+.worktrees/
 *.swp
 *.swo
 
