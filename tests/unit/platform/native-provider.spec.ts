@@ -11,6 +11,7 @@ import {
 import { ProviderFactory } from '@electron/platform/provider-factory'
 import { WebProvider } from '@electron/platform/web-provider'
 import type { PhotoListOptions } from '@shared/ipc-types'
+import type { Logger } from '@electron/utils/logger'
 
 /** 构造 mock addon，默认权限为 granted，所有方法返回安全空值。 */
 function createMockAddon(overrides: Partial<NativeAddon> = {}): NativeAddon {
@@ -55,6 +56,23 @@ const ACCOUNT_ID = 'acc-1'
 const PAGE_OPTIONS: PhotoListOptions = { page: 1, pageSize: 50 }
 
 describe('NativeProvider', () => {
+  test('records native storage queries with an internal account ID only', async () => {
+    const records: unknown[][] = []
+    const logger: Logger = {
+      info: (_message, ...context) => records.push(context),
+      warn: () => {},
+      error: () => {},
+      debug: () => {},
+    }
+    const provider = new NativeProvider(createMockAddon(), { logger })
+
+    await provider.getStorageInfo(ACCOUNT_ID)
+
+    expect(records).toEqual([[
+      { module: 'native-provider', operation: 'storage-info', accountId: ACCOUNT_ID, outcome: 'success' },
+    ]])
+  })
+
   describe('Photos 权限检查', () => {
     test('missing Photos permission returns system permission error', async () => {
       const provider = new NativeProvider(

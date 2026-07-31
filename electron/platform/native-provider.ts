@@ -8,6 +8,7 @@ import type {
   PhotoListOptions,
 } from '@shared/ipc-types'
 import type { ICloudProvider } from './icloud-provider'
+import type { Logger } from '../utils/logger'
 
 /**
  * macOS 原生桥接实现：通过 Swift + napi-rs addon 调用 Photos Framework / CloudKit。
@@ -102,6 +103,10 @@ export interface NativeAddon {
   refreshSession(): NativeAuthResult
 }
 
+export interface NativeProviderOptions {
+  logger?: Logger
+}
+
 /** NativeProvider 抛出的结构化错误，携带错误码供业务层判断。 */
 export class NativeProviderError extends Error {
   constructor(readonly code: string, message: string) {
@@ -120,66 +125,74 @@ const PERMISSION_ERROR_CODE = 'system:permission_denied'
  */
 export class NativeProvider implements ICloudProvider {
   private readonly addon: NativeAddon
+  private readonly logger?: Logger
 
-  constructor(addon: unknown) {
+  constructor(addon: unknown, options: NativeProviderOptions = {}) {
     if (!addon) {
       throw new Error('NativeProvider: native addon not available')
     }
     this.addon = addon as NativeAddon
+    this.logger = options.logger
   }
 
   async authenticate(appleId: string, password: string): Promise<AuthResult> {
-    return mapAuthResult(this.addon.authenticate(appleId, password))
+    return this.run('sign-in', () => mapAuthResult(this.addon.authenticate(appleId, password)))
   }
 
   async verify2FA(code: string): Promise<AuthResult> {
-    return mapAuthResult(this.addon.verify2FA(code))
+    return this.run('verify-2fa', () => mapAuthResult(this.addon.verify2FA(code)))
   }
 
   async getPhotoList(
     accountId: string,
     options: PhotoListOptions,
   ): Promise<PhotoMetadata[]> {
-    this.requirePhotosPermission()
-    const records = this.addon.getPhotos(accountId, options)
-    return records.map(mapPhotoRecord)
+    return this.run('photo-list', () => {
+      this.requirePhotosPermission()
+      return this.addon.getPhotos(accountId, options).map(mapPhotoRecord)
+    }, { accountId })
   }
 
   async getAlbumList(accountId: string): Promise<Album[]> {
-    this.requirePhotosPermission()
-    const records = this.addon.getAlbums(accountId)
-    return records.map(mapAlbumRecord)
+    return this.run('album-list', () => {
+      this.requirePhotosPermission()
+      return this.addon.getAlbums(accountId).map(mapAlbumRecord)
+    }, { accountId })
   }
 
   async getThumbnail(photoId: string): Promise<Buffer> {
-    this.requirePhotosPermission()
-    return this.addon.getThumbnail(photoId)
+    return this.run('thumbnail', () => {
+      this.requirePhotosPermission()
+      return this.addon.getThumbnail(photoId)
+    })
   }
 
   async downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream> {
-    this.requirePhotosPermission()
-    const data = this.addon.downloadOriginal(photoId)
-    return Readable.from(data)
+    return this.run('original-download', () => {
+      this.requirePhotosPermission()
+      return Readable.from(this.addon.downloadOriginal(photoId))
+    })
   }
 
   async deletePhotos(
     photoIds: string[],
   ): Promise<{ deleted: number; failed: number }> {
-    this.requirePhotosPermission()
-    return this.addon.deletePhotos(photoIds)
+    return this.run('delete', () => {
+      this.requirePhotosPermission()
+      return this.addon.deletePhotos(photoIds)
+    }, { photoCount: photoIds.length })
   }
 
   async getStorageInfo(accountId: string): Promise<StorageInfo> {
-    const info = this.addon.getStorageInfo(accountId)
-    return mapStorageInfo(info)
+    return this.run('storage-info', () => mapStorageInfo(this.addon.getStorageInfo(accountId)), { accountId })
   }
 
   async getSessionStatus(): Promise<{ valid: boolean; expiresSoon: boolean }> {
-    return this.addon.getSessionStatus()
+    return this.run('session-status', () => this.addon.getSessionStatus())
   }
 
   async refreshSession(): Promise<AuthResult> {
-    return mapAuthResult(this.addon.refreshSession())
+    return this.run('session-refresh', () => mapAuthResult(this.addon.refreshSession()))
   }
 
   /** Photos Framework 方法调用前检查授权；未授权抛 system:permission_denied。 */
@@ -190,6 +203,26 @@ export class NativeProvider implements ICloudProvider {
         PERMISSION_ERROR_CODE,
         `Photos permission not granted (status: ${status})`,
       )
+    }
+  }
+
+  private async run<T>(
+    operation: string,
+    action: () => T,
+    context: Record<string, unknown> = {},
+  ): Promise<T> {
+    try {
+      const result = action()
+      this.logger?.info('native provider operation completed', {
+        module: 'native-provider', operation, ...context, outcome: 'success',
+      })
+      return result
+    } catch (err) {
+      this.logger?.warn('native provider operation failed', {
+        module: 'native-provider', operation, ...context, outcome: 'failed',
+        errorCode: err instanceof NativeProviderError ? err.code : 'native:failed',
+      })
+      throw err
     }
   }
 }

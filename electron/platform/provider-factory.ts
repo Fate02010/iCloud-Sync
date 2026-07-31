@@ -1,6 +1,7 @@
 import type { ICloudProvider } from './icloud-provider'
 import { NativeProvider, loadNativeAddon } from './native-provider'
 import { WebProvider } from './web-provider'
+import type { Logger } from '../utils/logger'
 
 /** 创建 Provider 实例的工厂函数。 */
 export type ProviderCreator = () => ICloudProvider
@@ -17,6 +18,8 @@ export interface ProviderFactoryOptions {
   createWeb?: ProviderCreator
   /** darwin 平台 native 构造失败时的降级回调，接收安全的降级原因。 */
   onFallback?: (reason: ProviderFallbackReason) => void
+  /** 传给 WebProvider 的安全操作日志。 */
+  logger?: Logger
 }
 
 /**
@@ -31,8 +34,8 @@ export class ProviderFactory {
   private readonly onFallback?: (reason: ProviderFallbackReason) => void
 
   constructor(options: ProviderFactoryOptions = {}) {
-    this.createNative = options.createNative ?? defaultCreateNative
-    this.createWeb = options.createWeb ?? defaultCreateWeb
+    this.createNative = options.createNative ?? (() => defaultCreateNative(options.logger))
+    this.createWeb = options.createWeb ?? (() => defaultCreateWeb(options.logger))
     this.onFallback = options.onFallback
   }
 
@@ -53,11 +56,11 @@ export class ProviderFactory {
   }
 }
 
-function defaultCreateNative(): ICloudProvider {
+function defaultCreateNative(logger?: Logger): ICloudProvider {
   const addon = loadNativeAddon()
-  return new NativeProvider(addon)
+  return new NativeProvider(addon, { logger })
 }
 
-function defaultCreateWeb(): ICloudProvider {
-  return new WebProvider()
+function defaultCreateWeb(logger?: Logger): ICloudProvider {
+  return new WebProvider({ logger })
 }

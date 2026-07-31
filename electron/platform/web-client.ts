@@ -1,6 +1,8 @@
 import { Readable } from 'node:stream'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
+import { randomUUID } from 'node:crypto'
 import type { RawErrorBody } from './web-record-mapper'
+import type { Logger } from '@electron/utils/logger'
 
 /**
  * iCloud Web API 的 HTTP 客户端封装。
@@ -31,22 +33,37 @@ export interface HttpClientOptions {
   timeoutMs?: number
   /** 自定义 fetch 实现，仅供测试注入。 */
   fetchImpl?: typeof fetch
+  /** 仅记录安全的操作摘要，绝不写入请求或响应内容。 */
+  logger?: Logger
+  /** 注入时钟以便测试耗时。 */
+  now?: () => number
+}
+
+export interface RequestLogContext {
+  operation: string
+  accountId?: string
+  requestId?: string
 }
 
 interface RequestOptions {
   method: string
   url: string
   body?: unknown
+  logContext?: RequestLogContext
 }
 
 export class HttpClient {
   private readonly timeoutMs: number
   private readonly fetchImpl: typeof fetch
+  private readonly logger?: Logger
+  private readonly now: () => number
   private sessionToken: string | null = null
 
   constructor(options: HttpClientOptions = {}) {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch
+    this.logger = options.logger
+    this.now = options.now ?? (() => Date.now())
   }
 
   /** 注入 session token（cookie 串），后续请求会作为 Cookie 头发送。 */
@@ -69,47 +86,65 @@ export class HttpClient {
   }
 
   /** POST JSON，返回解析后的响应体。 */
-  async postJson<T>(url: string, body: unknown): Promise<T> {
-    return this.request<T>({ method: 'POST', url, body })
+  async postJson<T>(
+    url: string,
+    body: unknown,
+    logContext?: RequestLogContext,
+  ): Promise<T> {
+    return this.request<T>({ method: 'POST', url, body, logContext })
   }
 
   /** GET JSON，返回解析后的响应体。 */
-  async getJson<T>(url: string): Promise<T> {
-    return this.request<T>({ method: 'GET', url })
+  async getJson<T>(url: string, logContext?: RequestLogContext): Promise<T> {
+    return this.request<T>({ method: 'GET', url, logContext })
   }
 
   /** GET 二进制，返回 Buffer（用于缩略图等小体积资源）。 */
-  async getBuffer(url: string): Promise<Buffer> {
-    const res = await this.rawFetch('GET', url)
-    if (!res.ok) {
-      throw await this.toWebClientError(res)
+  async getBuffer(url: string, logContext?: RequestLogContext): Promise<Buffer> {
+    const startedAt = this.now()
+    try {
+      const res = await this.rawFetch('GET', url)
+      if (!res.ok) throw await this.toWebClientError(res)
+      const result = Buffer.from(await res.arrayBuffer())
+      this.logSuccess('GET', url, res.status, startedAt, logContext)
+      return result
+    } catch (err) {
+      this.logFailure('GET', url, startedAt, logContext, err)
+      throw err
     }
-    return Buffer.from(await res.arrayBuffer())
   }
 
   /** GET 二进制流，返回 Node.js ReadableStream（用于原图下载等大体积资源）。 */
-  async getStream(url: string): Promise<NodeJS.ReadableStream> {
-    const res = await this.rawFetch('GET', url)
-    if (!res.ok || !res.body) {
-      throw await this.toWebClientError(res)
-    }
+  async getStream(url: string, logContext?: RequestLogContext): Promise<NodeJS.ReadableStream> {
+    const startedAt = this.now()
+    try {
+      const res = await this.rawFetch('GET', url)
+      if (!res.ok || !res.body) throw await this.toWebClientError(res)
     // DOM lib 的 ReadableStream 与 node:stream/web 的 ReadableStream 类型声明不一致
     // （DOM 缺少 values()/[Symbol.asyncIterator]），运行时为同一对象，经 unknown 桥接。
-    const body = res.body as unknown as NodeReadableStream<Uint8Array>
-    return Readable.fromWeb(body)
+      const body = res.body as unknown as NodeReadableStream<Uint8Array>
+      this.logSuccess('GET', url, res.status, startedAt, logContext)
+      return Readable.fromWeb(body)
+    } catch (err) {
+      this.logFailure('GET', url, startedAt, logContext, err)
+      throw err
+    }
   }
 
   /** 发起 JSON 请求并解析响应；非 2xx 抛 WebClientError。 */
   private async request<T>(opts: RequestOptions): Promise<T> {
-    const res = await this.rawFetch(opts.method, opts.url, opts.body)
-    if (!res.ok) {
-      throw await this.toWebClientError(res)
+    const startedAt = this.now()
+    try {
+      const res = await this.rawFetch(opts.method, opts.url, opts.body)
+      if (!res.ok) throw await this.toWebClientError(res)
+      const text = await res.text()
+      const result = text ? JSON.parse(text) as T : undefined as T
+      this.logSuccess(opts.method, opts.url, res.status, startedAt, opts.logContext)
+      return result
+    } catch (err) {
+      this.logFailure(opts.method, opts.url, startedAt, opts.logContext, err)
+      throw err
     }
-    const text = await res.text()
-    if (!text) {
-      return undefined as T
-    }
-    return JSON.parse(text) as T
   }
 
   /** 底层 fetch 封装：注入 session header、超时控制、cookie 捕获。 */
@@ -187,5 +222,52 @@ export class HttpClient {
       serverErrorCode,
       message,
     })
+  }
+
+  private logSuccess(
+    method: string,
+    url: string,
+    httpStatus: number,
+    startedAt: number,
+    context?: RequestLogContext,
+  ): void {
+    this.logger?.info('http request completed', this.logContext(
+      method, url, startedAt, context, { outcome: 'success', httpStatus },
+    ))
+  }
+
+  private logFailure(
+    method: string,
+    url: string,
+    startedAt: number,
+    context: RequestLogContext | undefined,
+    err: unknown,
+  ): void {
+    const errorCode = err instanceof WebClientError
+      ? err.body.isTimeout ? 'network:timeout' : `http:${err.body.httpStatus}`
+      : 'network:failed'
+    const httpStatus = err instanceof WebClientError ? err.body.httpStatus : 0
+    this.logger?.warn('http request failed', this.logContext(
+      method, url, startedAt, context, { outcome: 'failed', httpStatus, errorCode },
+    ))
+  }
+
+  private logContext(
+    method: string,
+    url: string,
+    startedAt: number,
+    context: RequestLogContext | undefined,
+    result: Record<string, unknown>,
+  ): Record<string, unknown> {
+    return {
+      module: 'web-client',
+      operation: context?.operation ?? 'unknown',
+      requestId: context?.requestId ?? randomUUID(),
+      accountId: context?.accountId,
+      hostname: new URL(url).hostname,
+      method,
+      durationMs: this.now() - startedAt,
+      ...result,
+    }
   }
 }

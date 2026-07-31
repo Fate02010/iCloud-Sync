@@ -7,6 +7,7 @@ import type {
 } from '@shared/ipc-types'
 import type { ICloudProvider } from './icloud-provider'
 import type { Keychain } from '../utils/keychain'
+import type { Logger } from '../utils/logger'
 import { HttpClient, WebClientError } from './web-client'
 import {
   mapAssetListResponse,
@@ -50,6 +51,8 @@ export interface WebProviderOptions {
   client?: HttpClient
   /** 凭证持久化接口；未注入时 session 仅存于内存，重启后丢失。 */
   keychain?: Keychain
+  /** Web API 操作的安全摘要日志。 */
+  logger?: Logger
 }
 
 /**
@@ -70,7 +73,7 @@ export class WebProvider implements ICloudProvider {
   private ckdatabasewsUrl: string | null = null
 
   constructor(options: WebProviderOptions = {}) {
-    this.client = options.client ?? new HttpClient()
+    this.client = options.client ?? new HttpClient({ logger: options.logger })
     this.keychain = options.keychain
   }
 
@@ -88,6 +91,7 @@ export class WebProvider implements ICloudProvider {
       const res = await this.client.postJson<SignInResponseBody>(
         SIGNIN_URL,
         requestBody,
+        { operation: 'sign-in' },
       )
       if (res.authType === 'hsa2') {
         return { status: 'waiting_2fa' }
@@ -102,7 +106,7 @@ export class WebProvider implements ICloudProvider {
     try {
       await this.client.postJson(VERIFY_2FA_URL, {
         securityCode: { code },
-      })
+      }, { operation: 'verify-2fa' })
       return await this.finishLogin()
     } catch (err) {
       return this.toAuthError(err)
@@ -118,25 +122,29 @@ export class WebProvider implements ICloudProvider {
       query: { recordType: 'CPLAsset' },
       resultsLimit: options.pageSize,
     }
-    const raw = await this.client.postJson<RawAssetListResponse>(url, body)
+    const raw = await this.client.postJson<RawAssetListResponse>(url, body, {
+      operation: 'photo-list', accountId: _accountId,
+    })
     return mapAssetListResponse(raw).items
   }
 
   async getAlbumList(_accountId: string): Promise<Album[]> {
     const url = this.requireCkDatabaseUrl() + '/records/query'
     const body = { query: { recordType: 'CPLAlbum' } }
-    const raw = await this.client.postJson<RawAlbumListResponse>(url, body)
+    const raw = await this.client.postJson<RawAlbumListResponse>(url, body, {
+      operation: 'album-list', accountId: _accountId,
+    })
     return mapAlbumListResponse(raw)
   }
 
   async getThumbnail(photoId: string): Promise<Buffer> {
     const url = this.requireCkDatabaseUrl() + '/asset/thumb/' + encodeURIComponent(photoId)
-    return this.client.getBuffer(url)
+    return this.client.getBuffer(url, { operation: 'thumbnail' })
   }
 
   async downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream> {
     const url = this.requireCkDatabaseUrl() + '/asset/original/' + encodeURIComponent(photoId)
-    return this.client.getStream(url)
+    return this.client.getStream(url, { operation: 'original-download' })
   }
 
   async deletePhotos(
@@ -149,7 +157,9 @@ export class WebProvider implements ICloudProvider {
   }
 
   async getStorageInfo(_accountId: string): Promise<StorageInfo> {
-    const raw = await this.client.getJson<RawStorageResponse>(STORAGE_INFO_URL)
+    const raw = await this.client.getJson<RawStorageResponse>(STORAGE_INFO_URL, {
+      operation: 'storage-info', accountId: _accountId,
+    })
     return mapStorageResponse(raw)
   }
 
@@ -179,6 +189,7 @@ export class WebProvider implements ICloudProvider {
     const raw = await this.client.postJson<RawAccountLoginResponse>(
       ACCOUNT_LOGIN_URL,
       {},
+      { operation: 'account-login' },
     )
     const mapped = mapAccountLoginResponse(raw)
     if (mapped.ckdatabasewsUrl) {

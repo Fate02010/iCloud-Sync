@@ -40,6 +40,7 @@ import {
   type NotificationInstance,
 } from '@electron/modules/system/notifier'
 import { SafeStorageKeychain } from '@electron/utils/keychain'
+import { FileLogger } from '@electron/utils/file-logger'
 import { registerHandlers } from '@electron/ipc/register-handlers'
 import type {
   AuthApi,
@@ -78,6 +79,8 @@ if (isFakeMode) {
 }
 
 let mainWindow: BrowserWindow | null = null
+let fileLogger: FileLogger | null = null
+let isFlushingLogs = false
 
 function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow({
@@ -102,14 +105,13 @@ function createWindow(): BrowserWindow {
   return mainWindow
 }
 
-/** 主进程最小日志实现；不记录 token/密码/cookie 等敏感字段（由调用方保证）。 */
-function createLogger(): Logger {
-  return {
-    info: (m, ...a) => console.log(`[info] ${m}`, ...a),
-    warn: (m, ...a) => console.warn(`[warn] ${m}`, ...a),
-    error: (m, ...a) => console.error(`[error] ${m}`, ...a),
-    debug: (m, ...a) => console.debug(`[debug] ${m}`, ...a),
-  }
+/** 生产环境持续落盘；debug 仅在未打包的诊断环境写入。 */
+function createLogger(): FileLogger {
+  fileLogger = new FileLogger({
+    logDir: join(app.getPath('userData'), 'logs'),
+    diagnosticsEnabled: !app.isPackaged,
+  })
+  return fileLogger
 }
 
 /** photo/download/sync/delete 业务模块尚未实现；以 stub 占位，调用时抛 not_implemented。 */
@@ -659,7 +661,7 @@ function bootstrap(window: BrowserWindow): void {
       createProvider: () => fakeProvider,
     })
   } else {
-    const providerFactory = new ProviderFactory()
+    const providerFactory = new ProviderFactory({ logger })
     provider = providerFactory.create(process.platform)
     keychain = new SafeStorageKeychain(safeStorage)
     accountManager = new AccountManager({
@@ -765,4 +767,11 @@ app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) {
     createWindow()
   }
+})
+
+app.on('before-quit', (event) => {
+  if (!fileLogger || isFlushingLogs) return
+  event.preventDefault()
+  isFlushingLogs = true
+  void fileLogger.flush().finally(() => app.quit())
 })

@@ -27,6 +27,13 @@ const SENSITIVE_KEYS = [
   'x-apple-token',
   'x-apple-cookie',
   'x-mme-locality',
+  'appleid',
+  'email',
+  'filename',
+  'filepath',
+  'localpath',
+  'url',
+  '2fa',
 ] as const
 
 const REDACTED = '[REDACTED]'
@@ -38,7 +45,7 @@ function isSensitiveKey(key: string): boolean {
 }
 
 /** 递归净化对象中的敏感字段；非对象原样返回。 */
-function redact(value: unknown, depth = 0): unknown {
+export function redact(value: unknown, depth = 0): unknown {
   if (depth > 4) return value
   if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1))
   if (value !== null && typeof value === 'object') {
