@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { PaginatedResult } from '@shared/ipc-types'
 import type { ListOptions } from './photo-index-repo'
+import type { DownloadDirectoryStructure } from './settings-repo'
 
 export type DownloadTaskStatus = 'pending' | 'running' | 'paused' | 'completed' | 'cancelled'
 export type DownloadItemStatus = 'pending' | 'downloading' | 'completed' | 'failed'
@@ -14,6 +15,7 @@ export interface DownloadTaskRow {
   totalBytes: number
   downloadedBytes: number
   targetDir: string
+  directoryStructure: DownloadDirectoryStructure
   status: DownloadTaskStatus
   createdAt: string
   updatedAt: string
@@ -22,6 +24,7 @@ export interface DownloadTaskRow {
 export interface DownloadTaskInput {
   id: string
   targetDir: string
+  directoryStructure?: DownloadDirectoryStructure
   totalFiles?: number
   completedFiles?: number
   failedFiles?: number
@@ -60,6 +63,7 @@ interface TaskDBRow {
   total_bytes: number
   downloaded_bytes: number
   target_dir: string
+  directory_structure: string
   status: string
   created_at: string
   updated_at: string
@@ -87,6 +91,7 @@ function mapTask(row: TaskDBRow): DownloadTaskRow {
     totalBytes: row.total_bytes,
     downloadedBytes: row.downloaded_bytes,
     targetDir: row.target_dir,
+    directoryStructure: row.directory_structure as DownloadDirectoryStructure,
     status: row.status as DownloadTaskStatus,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -115,10 +120,10 @@ export class DownloadHistoryRepository {
       .prepare(
         `INSERT INTO download_tasks (
           id, account_id, target_dir, total_files, completed_files, failed_files,
-          total_bytes, downloaded_bytes, status
+          total_bytes, downloaded_bytes, directory_structure, status
         ) VALUES (
           @id, @account_id, @target_dir, @total_files, @completed_files, @failed_files,
-          @total_bytes, @downloaded_bytes, @status
+          @total_bytes, @downloaded_bytes, @directory_structure, @status
         )`,
       )
       .run({
@@ -130,6 +135,7 @@ export class DownloadHistoryRepository {
         failed_files: task.failedFiles ?? 0,
         total_bytes: task.totalBytes ?? 0,
         downloaded_bytes: task.downloadedBytes ?? 0,
+        directory_structure: task.directoryStructure ?? 'year-month',
         status: task.status ?? 'pending',
       })
   }

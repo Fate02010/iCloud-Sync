@@ -40,7 +40,8 @@ export function registerDownloadHandlers(deps: HandlerDeps, register: RegisterFn
       )
     }
 
-    return await deps.downloadEngine.start(account.id, fileIds, dir)
+    const directoryStructure = deps.settingsRepo.get(account.id)?.directoryStructure ?? 'year-month'
+    return await deps.downloadEngine.start(account.id, fileIds, dir, directoryStructure)
   })
 
   register(IPC_CHANNELS.DOWNLOAD_PAUSE, async (_event, taskId: unknown) => {

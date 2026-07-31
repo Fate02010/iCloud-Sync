@@ -112,6 +112,7 @@ export class SyncManager {
       accountId,
       fileIds,
       targetDir,
+      settings?.directoryStructure,
     )
 
     this.pendingScans.delete(accountId)

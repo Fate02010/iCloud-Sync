@@ -75,6 +75,7 @@ function makeTask(overrides: Partial<DownloadTaskRow> = {}): DownloadTaskRow {
     totalBytes: 100,
     downloadedBytes: 0,
     targetDir: '/tmp',
+    directoryStructure: 'year-month',
     status: 'running',
     createdAt: '',
     updatedAt: '',
@@ -312,6 +313,26 @@ describe('DownloadEngine directory structure', () => {
     await complete
 
     expect(existsSync(join(tmpDir, APPLE_ID, '2024', '12', 'late.jpg'))).toBe(true)
+  })
+
+  test('honors flat layout and prevents filenames from escaping the target directory', async () => {
+    const photo = makePhoto({
+      id: 'p1',
+      filename: '../../../../outside.jpg',
+      takenAt: '2024-03-15T10:00:00.000Z',
+    })
+    const provider = createMockProvider()
+    provider.downloadOriginal.mockResolvedValue(Readable.from(Buffer.from('photo-bytes')))
+    const { engine, complete } = createEngine({
+      photoSource: createMockPhotoSource({ p1: photo }),
+      provider,
+    })
+
+    await engine.start(ACCOUNT_ID, ['p1'], tmpDir, 'flat')
+    await complete
+
+    expect(existsSync(join(tmpDir, APPLE_ID, 'outside.jpg'))).toBe(true)
+    expect(existsSync(join(tmpDir, 'outside.jpg'))).toBe(false)
   })
 })
 

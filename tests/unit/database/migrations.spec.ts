@@ -61,15 +61,22 @@ describe('database migrations', () => {
     expect(() => runMigrations(db)).not.toThrow()
   })
 
-  test('schema_version is recorded as 3 after bundled migrations', () => {
+  test('schema_version is recorded as 4 after bundled migrations', () => {
     expect(getSchemaVersion(db)).toBe(0)
     runMigrations(db)
-    expect(getSchemaVersion(db)).toBe(3)
+    expect(getSchemaVersion(db)).toBe(4)
   })
 
   test('settings migration persists download directory structure', () => {
     runMigrations(db)
     const columns = db.prepare('PRAGMA table_info(account_settings)').all() as Array<{ name: string }>
+
+    expect(columns.map(column => column.name)).toContain('directory_structure')
+  })
+
+  test('download tasks snapshot the selected directory structure', () => {
+    runMigrations(db)
+    const columns = db.prepare('PRAGMA table_info(download_tasks)').all() as Array<{ name: string }>
 
     expect(columns.map(column => column.name)).toContain('directory_structure')
   })
@@ -97,7 +104,7 @@ describe('database migrations', () => {
 
     const failingMigrations: Migration[] = [
       {
-        version: 4,
+        version: 5,
         description: 'failing migration for rollback test',
         up: `
           CREATE TABLE migration_rollback_probe (id TEXT PRIMARY KEY);

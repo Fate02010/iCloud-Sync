@@ -13,7 +13,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   DEFAULT_CONCURRENCY,
   MAX_RETRY_ATTEMPTS,
@@ -30,6 +30,7 @@ import type {
   DownloadTaskRow,
 } from './download-types'
 import type { PhotoIndexRow } from '@electron/database/repositories/photo-index-repo'
+import type { DownloadDirectoryStructure } from '@electron/database/repositories/settings-repo'
 import { DownloadQueue, clampConcurrency } from './download-queue'
 import { FileWriter } from './file-writer'
 import { ProgressTracker } from './progress-tracker'
@@ -38,6 +39,7 @@ interface TaskState {
   taskId: string
   accountId: string
   targetDir: string
+  directoryStructure: DownloadDirectoryStructure
   appleId: string
   totalFiles: number
   completedFiles: number
@@ -53,17 +55,25 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/** 构造 {target}/{appleId}/{YYYY}/{MM}/{filename} 路径；使用 UTC 时间。 */
+/** 构造设置指定的目录路径；使用 UTC 时间且禁止远端文件名逃逸目录。 */
 function buildTargetPath(
   targetDir: string,
   appleId: string,
   filename: string,
   takenAt: string,
+  directoryStructure: DownloadDirectoryStructure,
 ): string {
   const date = takenAt ? new Date(takenAt) : new Date()
   const year = date.getUTCFullYear().toString()
   const month = (date.getUTCMonth() + 1).toString().padStart(2, '0')
-  return join(targetDir, appleId, year, month, filename)
+  const day = date.getUTCDate().toString().padStart(2, '0')
+  const segments = [targetDir, appleId]
+  if (directoryStructure !== 'flat') segments.push(year)
+  if (directoryStructure === 'year-month' || directoryStructure === 'year-month-day') {
+    segments.push(month)
+  }
+  if (directoryStructure === 'year-month-day') segments.push(day)
+  return join(...segments, basename(filename))
 }
 
 export class DownloadEngine {
@@ -95,7 +105,12 @@ export class DownloadEngine {
     this.generateId = options.generateId ?? randomUUID
   }
 
-  async start(accountId: string, fileIds: string[], targetDir: string): Promise<string> {
+  async start(
+    accountId: string,
+    fileIds: string[],
+    targetDir: string,
+    directoryStructure: DownloadDirectoryStructure = 'year-month',
+  ): Promise<string> {
     this.options.systemService.assertWritable(targetDir)
     const disk = await this.options.systemService.getDiskSpace(targetDir)
 
@@ -114,6 +129,7 @@ export class DownloadEngine {
     this.options.store.createTask(accountId, {
       id: taskId,
       targetDir,
+      directoryStructure,
       totalFiles: photos.length,
       totalBytes,
       status: 'running',
@@ -123,6 +139,7 @@ export class DownloadEngine {
       taskId,
       accountId,
       targetDir,
+      directoryStructure,
       appleId: account.appleId,
       totalFiles: photos.length,
       completedFiles: 0,
@@ -140,8 +157,13 @@ export class DownloadEngine {
   }
 
   /** 同步模块复用下载引擎创建任务，避免另一套下载调度。 */
-  async createTask(accountId: string, fileIds: string[], targetDir: string): Promise<string> {
-    return this.start(accountId, fileIds, targetDir)
+  async createTask(
+    accountId: string,
+    fileIds: string[],
+    targetDir: string,
+    directoryStructure: DownloadDirectoryStructure = 'year-month',
+  ): Promise<string> {
+    return this.start(accountId, fileIds, targetDir, directoryStructure)
   }
 
   /** 运行中或暂停任务会延后定时同步。 */
@@ -261,6 +283,7 @@ export class DownloadEngine {
       state.appleId,
       item.filename,
       item.takenAt,
+      state.directoryStructure,
     )
 
     try {
@@ -387,6 +410,7 @@ export class DownloadEngine {
       taskId: task.id,
       accountId,
       targetDir: task.targetDir,
+      directoryStructure: task.directoryStructure,
       appleId,
       totalFiles: pending.length,
       completedFiles: 0,
@@ -408,6 +432,7 @@ export class DownloadEngine {
         appleId,
         photo.filename,
         photo.takenAt ?? '',
+        task.directoryStructure,
       )
 
       if (existsSync(targetPath) && statSync(targetPath).size === photo.fileSize) {

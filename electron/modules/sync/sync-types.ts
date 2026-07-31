@@ -16,6 +16,7 @@ import type {
   PhotoIndexInput,
 } from '@electron/database/repositories/photo-index-repo'
 import type { SettingsRepository } from '@electron/database/repositories/settings-repo'
+import type { DownloadDirectoryStructure } from '@electron/database/repositories/settings-repo'
 import type { SyncPreview, PhotoMetadata } from '@shared/ipc-types'
 
 /** 预览样本数量上限；UI 只展示前 20 项，总数另计。 */
@@ -49,7 +50,12 @@ export interface SyncPhotoSource {
 /** 下载引擎切片：同步只需 createTask 与 hasActiveTask。 */
 export interface SyncDownloadEngine {
   /** 创建下载任务并返回 taskId。 */
-  createTask(accountId: string, fileIds: string[], targetDir: string): Promise<string>
+  createTask(
+    accountId: string,
+    fileIds: string[],
+    targetDir: string,
+    directoryStructure?: DownloadDirectoryStructure,
+  ): Promise<string>
   /** 是否存在活跃（running/paused）下载任务，用于定时同步延后判定。 */
   hasActiveTask(accountId: string): boolean
 }

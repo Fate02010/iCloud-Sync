@@ -1,10 +1,16 @@
 import type Database from 'better-sqlite3'
 
+export type DownloadDirectoryStructure =
+  | 'year'
+  | 'year-month'
+  | 'year-month-day'
+  | 'flat'
+
 export interface SettingsRow {
   id: string
   accountId: string
   downloadDir: string
-  directoryStructure: 'year' | 'year-month' | 'year-month-day' | 'flat'
+  directoryStructure: DownloadDirectoryStructure
   concurrency: number
   syncFrequency: 'manual' | 'daily' | 'weekly'
   lastSyncAt: string | null

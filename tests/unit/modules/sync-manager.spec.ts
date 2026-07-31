@@ -181,6 +181,7 @@ describe('SyncManager.confirm', () => {
       ACCOUNT_ID,
       ['p1', 'p2'],
       '/tmp/icloud-sync',
+      'year-month',
     )
     expect(taskId).toBe('task-1')
   })
@@ -218,6 +219,7 @@ describe('SyncManager.runScheduled', () => {
       ACCOUNT_ID,
       ['p1'],
       '/tmp/icloud-sync',
+      'year-month',
     )
   })
 

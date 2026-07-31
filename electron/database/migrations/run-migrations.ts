@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import migration001Sql from './001-initial.sql?raw'
 import migration002Sql from './002-encrypted-secrets.sql?raw'
 import migration003Sql from './003-download-directory-structure.sql?raw'
+import migration004Sql from './004-download-task-directory-structure.sql?raw'
 
 export interface Migration {
   version: number
@@ -17,6 +18,7 @@ const BUILTIN_MIGRATIONS: Migration[] = [
   { version: 1, description: 'initial', up: migration001Sql },
   { version: 2, description: 'encrypted secrets', up: migration002Sql },
   { version: 3, description: 'download directory structure', up: migration003Sql },
+  { version: 4, description: 'download task directory structure', up: migration004Sql },
 ]
 
 export function loadMigrations(): Migration[] {

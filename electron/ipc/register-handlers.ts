@@ -21,6 +21,7 @@ import type {
   PhotoDetail,
   PhotoMetadata,
   StorageInfo,
+  AccountSettings,
 } from '@shared/ipc-types'
 import type { AuthModule } from '@electron/modules/auth/auth-module'
 import type { AccountManager } from '@electron/modules/account/account-manager'
@@ -67,7 +68,12 @@ export interface PhotoApi {
 }
 
 export interface DownloadApi {
-  start(accountId: string, fileIds: string[], targetDir: string): Promise<string>
+  start(
+    accountId: string,
+    fileIds: string[],
+    targetDir: string,
+    directoryStructure?: AccountSettings['directoryStructure'],
+  ): Promise<string>
   pause(accountId: string, taskId: string): Promise<void>
   resume(accountId: string, taskId: string): Promise<void>
   cancel(accountId: string, taskId: string): Promise<void>
