@@ -32,6 +32,10 @@ test('IPC channels cover all renderer-to-main invoke methods', () => {
   expect(channels).toContain('download:resume')
   expect(channels).toContain('download:cancel')
   expect(channels).toContain('download:retry-failed')
+  // Direct backup channels
+  expect(channels).toContain('direct-backup:start')
+  expect(channels).toContain('direct-backup:stop')
+  expect(channels).toContain('direct-backup:status')
   // Sync channels
   expect(channels).toContain('sync:start')
   expect(channels).toContain('sync:confirm')

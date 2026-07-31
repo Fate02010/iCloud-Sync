@@ -22,6 +22,7 @@ import type {
   PhotoMetadata,
   StorageInfo,
   AccountSettings,
+  DirectBackupStatus,
 } from '@shared/ipc-types'
 import type { AuthModule } from '@electron/modules/auth/auth-module'
 import type { AccountManager } from '@electron/modules/account/account-manager'
@@ -43,6 +44,7 @@ import { registerDeleteHandlers } from './handlers/delete-handlers'
 import { registerSystemHandlers } from './handlers/system-handlers'
 import { registerSettingsHandlers } from './handlers/settings-handlers'
 import { registerHistoryHandlers } from './handlers/history-handlers'
+import { registerDirectBackupHandlers } from './handlers/direct-backup-handlers'
 
 /** 共享错误类型：handler 抛出此错误，由 wrapHandler 转为 { code, message } 透传到渲染进程。 */
 export class HandlerError extends Error {
@@ -81,6 +83,17 @@ export interface DownloadApi {
   retryFailed(accountId: string, taskId: string): Promise<void>
 }
 
+export interface DirectBackupApi {
+  start(
+    accountId: string,
+    appleId: string,
+    executablePath: string,
+    targetDir: string,
+  ): Promise<DirectBackupStatus>
+  stop(accountId: string): void
+  status(accountId: string): Promise<DirectBackupStatus>
+}
+
 export interface SyncApi {
   start(accountId: string): Promise<void>
   confirm(accountId: string): Promise<string>
@@ -95,6 +108,7 @@ export interface HandlerDeps {
   accountManager: AccountApi
   photoService: PhotoApi
   downloadEngine: DownloadApi
+  directBackup: DirectBackupApi
   syncManager: SyncApi
   deleteManager: DeleteApi
   systemService: SystemService
@@ -165,6 +179,7 @@ export function registerHandlers(deps: HandlerDeps, ipc: IpcMain = ipcMain): voi
   registerAccountHandlers(deps, register)
   registerPhotoHandlers(deps, register)
   registerDownloadHandlers(deps, register)
+  registerDirectBackupHandlers(deps, register)
   registerSyncHandlers(deps, register)
   registerDeleteHandlers(deps, register)
   registerSystemHandlers(deps, register)

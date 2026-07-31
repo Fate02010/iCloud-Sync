@@ -40,6 +40,21 @@ test.describe('设置页面', () => {
     }
   })
 
+  test('显示不经 PhotoKit 落盘的高级独立备份说明', async () => {
+    const handle = await launchFakeApp({ authMode: 'immediate' })
+    try {
+      const { page } = handle
+      await loginViaUI(page, TEST_APPLE_ID, TEST_PASSWORD)
+      await page.click('a[href="#/settings"]')
+      await page.waitForURL(/#\/settings$/, { timeout: 5000 })
+
+      await expect(page.getByTestId('direct-backup')).toContainText('不经由 Photos 图库')
+      await expect(page.getByTestId('direct-backup')).toContainText('不会保存 Apple ID 密码')
+    } finally {
+      await handle.cleanup()
+    }
+  })
+
   test('切换主题后立即应用到 DOM', async () => {
     const handle = await launchFakeApp({ authMode: 'immediate' })
     try {

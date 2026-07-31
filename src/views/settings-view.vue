@@ -9,10 +9,10 @@
  * - 当前阶段不接入账号管理、缓存清理等非核心功能；保留占位 UI 待后续迭代。
  */
 
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings-store'
-import type { AccountSettings } from '@shared/ipc-types'
+import type { AccountSettings, DirectBackupStatus } from '@shared/ipc-types'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 
@@ -44,6 +44,10 @@ const downloadDir = ref('')
 const directoryStructure = ref<AccountSettings['directoryStructure']>('year-month')
 const theme = ref<AccountSettings['theme']>('system')
 const language = ref<AccountSettings['language']>('zh-CN')
+const directBackupExecutable = ref('icloudpd')
+const directBackupStatus = ref<DirectBackupStatus['state']>('idle')
+const directBackupError = ref('')
+let directBackupStatusTimer: ReturnType<typeof setInterval> | undefined
 
 const settings = computed<AccountSettings | null>(() => store.settings)
 
@@ -64,6 +68,14 @@ onMounted(async () => {
   syncFromStore()
   store.applyTheme()
   locale.value = language.value
+  await refreshDirectBackupStatus().catch(() => undefined)
+  directBackupStatusTimer = setInterval(() => {
+    void refreshDirectBackupStatus().catch(() => undefined)
+  }, 30_000)
+})
+
+onUnmounted(() => {
+  if (directBackupStatusTimer !== undefined) clearInterval(directBackupStatusTimer)
 })
 
 async function selectDirectory(): Promise<void> {
@@ -97,6 +109,43 @@ async function changeLanguage(value: AccountSettings['language']): Promise<void>
   language.value = value
   locale.value = value
   await store.update({ language: value })
+}
+
+async function refreshDirectBackupStatus(): Promise<void> {
+  const status = await window.electronAPI.directBackup.status()
+  directBackupStatus.value = status.state
+}
+
+async function startDirectBackup(): Promise<void> {
+  if (!downloadDir.value) {
+    directBackupError.value = t('settings.directBackupDirRequired')
+    return
+  }
+  directBackupError.value = ''
+  try {
+    const status = await window.electronAPI.directBackup.start(
+      directBackupExecutable.value,
+      downloadDir.value,
+    )
+    directBackupStatus.value = status.state
+  } catch (error) {
+    directBackupStatus.value = 'failed'
+    directBackupError.value = getDirectBackupErrorMessage(error)
+  }
+}
+
+async function stopDirectBackup(): Promise<void> {
+  await window.electronAPI.directBackup.stop()
+  directBackupStatus.value = 'stopped'
+}
+
+function getDirectBackupErrorMessage(error: unknown): string {
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? String(error.code)
+    : ''
+  if (code === 'download:insufficient_space') return t('settings.directBackupInsufficientSpace')
+  if (code === 'download:target_volume_changed') return t('settings.directBackupTargetChanged')
+  return t('settings.directBackupStartFailed')
 }
 </script>
 
@@ -161,6 +210,53 @@ async function changeLanguage(value: AccountSettings['language']): Promise<void>
                 {{ opt.label }}
               </option>
             </select>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-group" data-testid="direct-backup">
+        <h2 class="group-title">{{ t('settings.directBackup') }}</h2>
+        <div class="settings-card">
+          <div class="setting-row setting-row-stack">
+            <div class="setting-content">
+              <div class="setting-label">{{ t('settings.directBackup') }}</div>
+              <div class="setting-desc">{{ t('settings.directBackupDescription') }}</div>
+            </div>
+            <div class="setting-desc direct-backup-warning">{{ t('settings.directBackupWarning') }}</div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-content">
+              <div class="setting-label">{{ t('settings.directBackupExecutable') }}</div>
+            </div>
+            <input
+              v-model="directBackupExecutable"
+              class="path-input"
+              type="text"
+              :aria-label="t('settings.directBackupExecutable')"
+            />
+          </div>
+          <div class="setting-row">
+            <div class="setting-content">
+              <div class="setting-label">{{ t('settings.directBackupStatus') }}</div>
+              <div class="setting-desc">{{ t(`settings.directBackupState_${directBackupStatus}`) }}</div>
+              <div v-if="directBackupError" class="error-message">{{ directBackupError }}</div>
+            </div>
+            <button
+              v-if="directBackupStatus === 'running'"
+              class="path-btn direct-backup-btn"
+              type="button"
+              @click="stopDirectBackup"
+            >
+              {{ t('settings.directBackupStop') }}
+            </button>
+            <button
+              v-else
+              class="path-btn direct-backup-btn"
+              type="button"
+              @click="startDirectBackup"
+            >
+              {{ t('settings.directBackupStart') }}
+            </button>
           </div>
         </div>
       </section>
@@ -296,6 +392,19 @@ async function changeLanguage(value: AccountSettings['language']): Promise<void>
 .setting-content {
   flex: 1;
   min-width: 0;
+}
+
+.setting-row-stack {
+  align-items: flex-start;
+  flex-direction: column;
+}
+
+.direct-backup-warning {
+  color: var(--color-text-tertiary);
+}
+
+.direct-backup-btn {
+  min-width: 92px;
 }
 
 .setting-label {

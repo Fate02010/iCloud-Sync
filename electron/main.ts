@@ -49,6 +49,8 @@ import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
 import { resolveTrayIconPath } from '@electron/utils/tray-icon'
 import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
+import { IcloudPdBackupAgent } from '@electron/modules/download/direct-backup-agent'
+import { DirectBackupManager } from '@electron/modules/download/direct-backup-manager'
 import { SyncManager } from '@electron/modules/sync/sync-manager'
 import { DeleteManager } from '@electron/modules/delete/delete-manager'
 import { deletePhotosIndividually } from '@electron/modules/delete/delete-provider-adapter'
@@ -58,6 +60,7 @@ import type {
   HandlerDeps,
   PhotoApi,
   DownloadApi,
+  DirectBackupApi,
   SyncApi,
   DeleteApi,
 } from '@electron/ipc/register-handlers'
@@ -94,6 +97,7 @@ let mainWindow: BrowserWindow | null = null
 let fileLogger: FileLogger | null = null
 let isFlushingLogs = false
 let trayManager: TrayManager | null = null
+let directBackupManager: DirectBackupManager | null = null
 let trayState: TrayState = { task: null, account: null }
 
 function createWindow(): BrowserWindow {
@@ -728,6 +732,7 @@ function bootstrap(window: BrowserWindow): void {
   // 业务模块
   let photoService: PhotoApi
   let downloadEngine: DownloadApi
+  let directBackup: DirectBackupApi
   let syncManager: SyncApi
   let deleteManager: DeleteApi
 
@@ -792,6 +797,27 @@ function bootstrap(window: BrowserWindow): void {
     })
   }
 
+  const macDirectBackupManager = new DirectBackupManager({
+    platform: process.platform,
+    agent: new IcloudPdBackupAgent(),
+    systemService,
+    logger,
+  })
+  directBackupManager = macDirectBackupManager
+  directBackup = {
+    async start(accountId, appleId, executablePath, targetDir) {
+      await macDirectBackupManager.start({
+        accountId,
+        appleId,
+        executablePath,
+        targetDir,
+      })
+      return await macDirectBackupManager.status(accountId)
+    },
+    stop: (accountId) => macDirectBackupManager.stop(accountId),
+    status: (accountId) => macDirectBackupManager.status(accountId),
+  }
+
   // 托盘：close 隐藏窗口驻留托盘，点击恢复聚焦，退出明确停止应用。
   const tray = new Tray(createTrayImage())
   tray.setToolTip('iCloud Sync')
@@ -837,6 +863,7 @@ function bootstrap(window: BrowserWindow): void {
     accountManager,
     photoService,
     downloadEngine,
+    directBackup,
     syncManager,
     deleteManager,
     systemService,
@@ -869,6 +896,7 @@ app.on('activate', () => {
 
 app.on('before-quit', (event) => {
   trayManager?.prepareToQuit()
+  directBackupManager?.stopAll()
   if (!fileLogger || isFlushingLogs) return
   event.preventDefault()
   isFlushingLogs = true

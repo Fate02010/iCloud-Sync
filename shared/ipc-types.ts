@@ -22,6 +22,11 @@ export interface ElectronAPI {
     cancel(taskId: string): Promise<void>
     retryFailed(taskId: string): Promise<void>
   }
+  directBackup: {
+    start(executablePath: string, targetDir: string): Promise<DirectBackupStatus>
+    stop(): Promise<void>
+    status(): Promise<DirectBackupStatus>
+  }
   sync: {
     start(): Promise<void>
     confirm(): Promise<string>
@@ -202,6 +207,11 @@ export interface DownloadError {
   filename: string
   error: string
   retryCount: number
+}
+
+export interface DirectBackupStatus {
+  state: 'idle' | 'running' | 'waiting_for_volume' | 'waiting_for_space' | 'stopped' | 'failed'
+  volumeIdentity?: string
 }
 
 export interface SyncPreview {

@@ -37,6 +37,7 @@ vi.mock('electron', () => ({
 import { registerHandlers } from '@electron/ipc/register-handlers'
 import type { HandlerDeps } from '@electron/ipc/register-handlers'
 import { SystemService } from '@electron/modules/system/system-service'
+import { DownloadTargetPolicyError } from '@electron/modules/system/download-target-policy'
 
 // --- 测试辅助 ---
 function makeAccount(overloads: Partial<AccountInfo> = {}): AccountInfo {
@@ -111,6 +112,11 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
   const deleteManager = {
     execute: vi.fn(async () => ({ total: 0, deleted: 0, failed: 0, errors: [] })),
   }
+  const directBackup = {
+    start: vi.fn(async () => ({ state: 'running' as const, volumeIdentity: 'volume-a' })),
+    stop: vi.fn(() => undefined),
+    status: vi.fn(async () => ({ state: 'running' as const, volumeIdentity: 'volume-a' })),
+  }
   const systemService = new SystemService()
   const settingsRepo = {
     get: vi.fn(() => ({
@@ -155,6 +161,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
     downloadEngine,
     syncManager,
     deleteManager,
+    directBackup,
     systemService,
     settingsRepo,
     downloadHistoryRepo,
@@ -264,6 +271,34 @@ describe('registerHandlers download validation', () => {
     await expect(
       invoke(IPC_CHANNELS.DOWNLOAD_START, ['file-1'], '/no-perm'),
     ).rejects.toMatchObject({ code: 'download:permission_denied' })
+  })
+})
+
+describe('registerHandlers direct backup', () => {
+  test('starts the external whole-library agent with the active account identity', async () => {
+    const deps = makeDeps()
+    registerHandlers(deps)
+
+    await expect(invoke('direct-backup:start', 'icloudpd', '/Volumes/Photo Backup/iCloud'))
+      .resolves.toEqual({ state: 'running', volumeIdentity: 'volume-a' })
+
+    expect(deps.directBackup.start).toHaveBeenCalledWith(
+      'acc-1',
+      'user@icloud.com',
+      'icloudpd',
+      '/Volumes/Photo Backup/iCloud',
+    )
+  })
+
+  test('preserves a target-space error code for direct backup recovery guidance', async () => {
+    const deps = makeDeps()
+    deps.directBackup.start = vi.fn(async () => {
+      throw new DownloadTargetPolicyError('download:insufficient_space', 'not enough space')
+    })
+    registerHandlers(deps)
+
+    await expect(invoke('direct-backup:start', 'icloudpd', '/Volumes/Photo Backup/iCloud'))
+      .rejects.toMatchObject({ code: 'download:insufficient_space' })
   })
 })
 

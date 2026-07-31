@@ -1,5 +1,4 @@
 import { describe, test, expect, vi } from 'vitest'
-import { Readable } from 'node:stream'
 import {
   NativeProvider,
   NativeProviderError,
@@ -387,18 +386,15 @@ describe('NativeProvider', () => {
       expect(result).toBe(buf)
     })
 
-    test('downloadOriginal wraps Buffer in ReadableStream', async () => {
-      const buf = Buffer.from('original-data')
+    test('downloadOriginal rejects instead of causing a PhotoKit original download', async () => {
+      const downloadOriginal = vi.fn(() => Buffer.from('original-data'))
       const provider = new NativeProvider(
-        createMockAddon({ downloadOriginal: () => buf }),
+        createMockAddon({ downloadOriginal }),
       )
-      const stream = await provider.downloadOriginal('p1')
-      expect(stream).toBeInstanceOf(Readable)
-      const chunks: Buffer[] = []
-      for await (const chunk of stream) {
-        chunks.push(chunk as Buffer)
-      }
-      expect(Buffer.concat(chunks)).toEqual(buf)
+      await expect(provider.downloadOriginal('p1')).rejects.toMatchObject({
+        code: 'download:use_direct_backup',
+      })
+      expect(downloadOriginal).not.toHaveBeenCalled()
     })
 
     test('deletePhotos returns deleted and failed counts from addon', async () => {

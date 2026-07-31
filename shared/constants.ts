@@ -62,6 +62,11 @@ export const IPC_CHANNELS = {
   DOWNLOAD_COMPLETE: 'download:complete',
   DOWNLOAD_ERROR: 'download:error',
 
+  // Direct backup: renderer -> main
+  DIRECT_BACKUP_START: 'direct-backup:start',
+  DIRECT_BACKUP_STOP: 'direct-backup:stop',
+  DIRECT_BACKUP_STATUS: 'direct-backup:status',
+
   // Sync: renderer -> main
   SYNC_START: 'sync:start',
   SYNC_CONFIRM: 'sync:confirm',

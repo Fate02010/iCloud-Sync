@@ -1,4 +1,3 @@
-import { Readable } from 'node:stream'
 import { createRequire } from 'node:module'
 import type {
   AuthResult,
@@ -168,10 +167,11 @@ export class NativeProvider implements ICloudProvider {
   }
 
   async downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream> {
-    return this.run('original-download', () => {
-      this.requirePhotosPermission()
-      return Readable.from(this.addon.downloadOriginal(photoId))
-    })
+    void photoId
+    throw new NativeProviderError(
+      'download:use_direct_backup',
+      'macOS original downloads must use the independent direct backup agent',
+    )
   }
 
   async deletePhotos(

@@ -26,6 +26,11 @@ const api: ElectronAPI = {
     cancel: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_CANCEL, taskId),
     retryFailed: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_RETRY_FAILED, taskId),
   },
+  directBackup: {
+    start: (executablePath, targetDir) => ipcRenderer.invoke(IPC_CHANNELS.DIRECT_BACKUP_START, executablePath, targetDir),
+    stop: () => ipcRenderer.invoke(IPC_CHANNELS.DIRECT_BACKUP_STOP),
+    status: () => ipcRenderer.invoke(IPC_CHANNELS.DIRECT_BACKUP_STATUS),
+  },
   sync: {
     start: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_START),
     confirm: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_CONFIRM),
