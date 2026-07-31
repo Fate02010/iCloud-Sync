@@ -60,6 +60,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
     getCurrentAccount: vi.fn(() => account),
     listAccounts: vi.fn(() => [account]),
     addAccount: vi.fn(async () => ({ status: 'created' as const, account })),
+    verify2FA: vi.fn(async () => ({ status: 'created' as const, account })),
     switchAccount: vi.fn(async () => ({ status: 'switched' as const, account })),
     removeAccount: vi.fn(async () => ({ removed: true as const })),
   }

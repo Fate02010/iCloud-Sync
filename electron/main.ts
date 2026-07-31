@@ -25,6 +25,7 @@ import { SettingsRepository } from '@electron/database/repositories/settings-rep
 import { DownloadHistoryRepository } from '@electron/database/repositories/download-history-repo'
 import { AlbumRepository } from '@electron/database/repositories/album-repo'
 import { PhotoIndexRepository } from '@electron/database/repositories/photo-index-repo'
+import { EncryptedSecretRepository } from '@electron/database/repositories/encrypted-secret-repo'
 import { ProviderFactory } from '@electron/platform/provider-factory'
 import { FakeProvider, type FakeAuthMode, type FakeTwoFAMode } from '@electron/platform/fake-provider'
 import type { ICloudProvider } from '@electron/platform/icloud-provider'
@@ -586,6 +587,7 @@ function bootstrap(window: BrowserWindow): void {
   const downloadHistoryRepo = new DownloadHistoryRepository(db)
   const albumRepo = new AlbumRepository(db)
   const photoIndexRepo = new PhotoIndexRepository(db)
+  const encryptedSecretRepo = new EncryptedSecretRepository(db)
 
   // 系统服务
   // fake 模式下放宽目录校验：测试设置的 downloadDir 可能尚不存在（如 /tmp/xxx），
@@ -614,33 +616,34 @@ function bootstrap(window: BrowserWindow): void {
   let provider: ICloudProvider
   let keychain: Keychain
   let accountManager: AccountManager
+  let auth: AuthApi
   // fakeProvider 在 fake 模式下持有引用，供业务模块复用同一实例（保持 2FA 状态）。
   const fakeProvider = isFakeMode ? createFakeProviderFromEnv() : null
 
   if (isFakeMode && fakeProvider) {
     provider = fakeProvider
     keychain = new FakeKeychain()
+    auth = createFakeAuth(fakeProvider, keychain, logger)
     accountManager = new AccountManager({
       accountRepo,
       settingsRepo,
       downloadHistoryRepo,
       keychain,
       logger,
-      // 共享同一 fakeProvider 实例，使 addAccount 内部创建的临时 AuthModule
-      // 与 deps.auth 共享 currentAppleId 状态，2FA 流程可跨 IPC 调用延续。
-      createProvider: () => fakeProvider,
+      auth,
     })
   } else {
-    const providerFactory = new ProviderFactory({ logger })
+    keychain = new SafeStorageKeychain(safeStorage, encryptedSecretRepo)
+    const providerFactory = new ProviderFactory({ logger, keychain })
     provider = providerFactory.create(process.platform)
-    keychain = new SafeStorageKeychain(safeStorage)
+    auth = new AuthModule({ provider, keychain, logger })
     accountManager = new AccountManager({
       accountRepo,
       settingsRepo,
       downloadHistoryRepo,
       keychain,
       logger,
-      createProvider: () => providerFactory.create(process.platform),
+      auth,
     })
   }
 
@@ -660,20 +663,17 @@ function bootstrap(window: BrowserWindow): void {
   }
 
   // 业务模块
-  let auth: AuthApi
   let photoService: PhotoApi
   let downloadEngine: DownloadApi
   let syncManager: SyncApi
   let deleteManager: DeleteApi
 
   if (isFakeMode && fakeProvider) {
-    auth = createFakeAuth(fakeProvider, keychain, logger)
     photoService = createFakePhotoService(fakeProvider)
     downloadEngine = createFakeDownloadEngine(fakeProvider, sendEvent)
     syncManager = createFakeSyncManager(sendEvent)
     deleteManager = createFakeDeleteManager(fakeProvider, sendEvent)
   } else {
-    auth = new AuthModule({ provider, keychain, logger })
     const photos = new PhotoService({
       photoRepo: photoIndexRepo,
       albumRepo,

@@ -2,7 +2,7 @@
  * auth-handlers：认证相关 IPC 通道（login / verify-2fa / logout）。
  *
  * - login 委派 AccountManager.addAccount，完成认证 + 账号创建一步到位。
- * - verify2FA 委派 AuthModule.verify2FA；AuthModule 由 main.ts 创建并持有。
+ * - verify2FA 委派 AccountManager，复用与登录相同的 AuthModule 并创建本地账号。
  * - logout 委派 AuthModule.logout，清除当前会话 token。
  */
 
@@ -22,7 +22,7 @@ export function registerAuthHandlers(deps: HandlerDeps, register: RegisterFn): v
 
   register(IPC_CHANNELS.AUTH_VERIFY_2FA, async (_event, code: unknown) => {
     const verifiedCode = requireNonEmptyString(code, 'code', 'auth:invalid_request')
-    return await deps.auth.verify2FA(verifiedCode)
+    return mapAddAccountResult(await deps.accountManager.verify2FA(verifiedCode))
   })
 
   register(IPC_CHANNELS.AUTH_LOGOUT, async (_event, accountId: unknown) => {
@@ -47,7 +47,13 @@ function mapAddAccountResult(result: AddAccountResult): AuthResult {
           : undefined,
       }
     case 'needs_2fa':
-      return { status: 'waiting_2fa' }
+      return {
+        status: 'waiting_2fa',
+        remainingAttempts: result.remainingAttempts,
+        error: result.error,
+      }
+    case 'locked':
+      return { status: 'locked', unlockAt: result.unlockAt }
     case 'failed':
       return {
         status: 'not_authenticated',

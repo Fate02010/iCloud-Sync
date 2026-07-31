@@ -53,7 +53,7 @@ export class HandlerError extends Error {
 
 /** 业务模块 API 契约：handler 依赖的最小接口集合，便于测试注入 mock。 */
 export type AuthApi = Pick<AuthModule, 'login' | 'verify2FA' | 'logout'>
-export type AccountApi = Pick<AccountManager, 'getCurrentAccount' | 'listAccounts' | 'addAccount' | 'switchAccount' | 'removeAccount'>
+export type AccountApi = Pick<AccountManager, 'getCurrentAccount' | 'listAccounts' | 'addAccount' | 'verify2FA' | 'switchAccount' | 'removeAccount'>
 export type SettingsApi = Pick<SettingsRepository, 'get' | 'upsert'>
 export type HistoryApi = Pick<DownloadHistoryRepository, 'listTasks' | 'getTask' | 'listItems'>
 export type AlbumApi = Pick<AlbumRepository, 'list'>

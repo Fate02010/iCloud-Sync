@@ -163,8 +163,10 @@ export class AuthModule {
    * blob 内容对调用方不可见，仅作为 provider 侧会话恢复的占位凭证。
    */
   private async persistSession(userInfo: UserInfo): Promise<void> {
-    const token = this.buildSessionToken(userInfo)
-    this.keychain.saveToken(userInfo.appleId, token)
+    // WebProvider 已保存真实加密会话时不可覆盖；其他 Provider 保留不透明占位会话。
+    if (!this.keychain.loadToken(userInfo.appleId)) {
+      this.keychain.saveToken(userInfo.appleId, this.buildSessionToken(userInfo))
+    }
   }
 
   private buildSessionToken(userInfo: UserInfo): string {

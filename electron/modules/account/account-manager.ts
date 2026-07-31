@@ -88,24 +88,37 @@ export class AccountManager {
       }
     }
 
-    // 委派 AuthModule 走认证状态机
-    const provider = this.options.createProvider()
-    const auth = new AuthModule({
-      provider,
-      keychain: this.options.keychain,
-      logger: this.options.logger,
-    })
+    const authResult = await this.options.auth.login(appleId, password)
+    return this.completeAuthentication(authResult, appleId)
+  }
 
-    const authResult = await auth.login(appleId, password)
+  /** 完成与 addAccount 相同的 2FA 后账号创建流程。 */
+  async verify2FA(code: string): Promise<AddAccountResult> {
+    const authResult = await this.options.auth.verify2FA(code)
+    return this.completeAuthentication(authResult)
+  }
+
+  private completeAuthentication(authResult: Awaited<ReturnType<AuthModule['login']>>, pendingAppleId?: string): AddAccountResult {
 
     if (authResult.status === 'waiting_2fa') {
-      // 暂存待 2FA 流程；AccountManager 不直接持有 AuthModule，由调用方继续 verify2FA
-      this.options.logger.info('addAccount pending 2FA', { appleId })
-      return { status: 'needs_2fa', appleId }
+      this.options.logger.info('addAccount pending 2FA', { appleId: pendingAppleId })
+      return {
+        status: 'needs_2fa',
+        appleId: pendingAppleId,
+        remainingAttempts: authResult.remainingAttempts,
+        error: authResult.error,
+      }
+    }
+
+    if (authResult.status === 'locked') {
+      return { status: 'locked', unlockAt: authResult.unlockAt }
     }
 
     if (authResult.status !== 'authenticated' || !authResult.userInfo) {
-      this.options.logger.warn('addAccount authentication failed', { appleId, code: authResult.error?.code })
+      this.options.logger.warn('addAccount authentication failed', {
+        appleId: pendingAppleId,
+        code: authResult.error?.code,
+      })
       return {
         status: 'failed',
         error: authResult.error ?? { code: 'AUTH_FAILED', message: 'authentication did not succeed' },
@@ -113,8 +126,18 @@ export class AccountManager {
     }
 
     // 认证成功：创建本地账号记录 + 默认设置
-    const accountId = randomUUID()
     const userInfo = authResult.userInfo
+    const existing = this.options.accountRepo.findByAppleId(userInfo.appleId)
+    if (existing && existing.status !== ACCOUNT_STATUS.REMOVED) {
+      this.currentAccountId = existing.id
+      return {
+        status: 'exists',
+        account: toAccountInfo(existing, this.currentAccountId),
+        settings: this.options.settingsRepo.get(existing.id) ?? undefined,
+      }
+    }
+
+    const accountId = randomUUID()
     this.options.accountRepo.insert({
       id: accountId,
       appleId: userInfo.appleId,
@@ -128,7 +151,7 @@ export class AccountManager {
 
     this.currentAccountId = accountId
     const settings = this.options.settingsRepo.get(accountId)
-    this.options.logger.info('account created', { appleId, accountId })
+    this.options.logger.info('account created', { appleId: userInfo.appleId, accountId })
 
     const account = this.options.accountRepo.findById(accountId)!
     return {

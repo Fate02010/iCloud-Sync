@@ -5,7 +5,7 @@
  * - 仅加密 token / session blob，密码永不落盘（不传入本模块）。
  * - key 格式固定为 `icloud-sync:{appleId}`，便于跨模块一致寻址。
  * - `Keychain` 接口供 AuthModule / AccountManager 依赖，测试可注入内存实现。
- * - `SafeStorageKeychain` 包裹 Electron safeStorage，加密结果以 base64 持有。
+ * - `SafeStorageKeychain` 包裹 Electron safeStorage，并将密文持久化到本地数据库。
  */
 
 /** Electron safeStorage 形态契约，便于测试与解耦。 */
@@ -22,6 +22,13 @@ export interface Keychain {
   deleteToken(appleId: string): void
 }
 
+/** 密文存储接口；实现方不得接收或写入明文凭证。 */
+export interface EncryptedSecretStore {
+  get(key: string): string | null
+  set(key: string, value: string): void
+  delete(key: string): void
+}
+
 const KEYCHAIN_PREFIX = 'icloud-sync:'
 
 /** 构造 keychain key，统一格式 `icloud-sync:{appleId}`。 */
@@ -31,13 +38,13 @@ export function keychainKey(appleId: string): string {
 
 /**
  * 基于 Electron safeStorage 的 Keychain 实现。
- * 加密后的 token 以 base64 字符串形式保存在内存 Map 中；
- * 生产环境可由更持久的后端承载，但加密责任始终在本类。
+ * 加密后的 token 以 base64 字符串形式存储；加密责任始终在本类。
  */
 export class SafeStorageKeychain implements Keychain {
-  private readonly store = new Map<string, string>()
-
-  constructor(private readonly safeStorage: SafeStorageLike) {
+  constructor(
+    private readonly safeStorage: SafeStorageLike,
+    private readonly store: EncryptedSecretStore,
+  ) {
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error('safeStorage encryption is not available on this platform')
     }

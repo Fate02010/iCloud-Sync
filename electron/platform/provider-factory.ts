@@ -2,6 +2,7 @@ import type { ICloudProvider } from './icloud-provider'
 import { NativeProvider, loadNativeAddon } from './native-provider'
 import { WebProvider } from './web-provider'
 import type { Logger } from '../utils/logger'
+import type { Keychain } from '../utils/keychain'
 
 /** 创建 Provider 实例的工厂函数。 */
 export type ProviderCreator = () => ICloudProvider
@@ -20,6 +21,8 @@ export interface ProviderFactoryOptions {
   onFallback?: (reason: ProviderFallbackReason) => void
   /** 传给 WebProvider 的安全操作日志。 */
   logger?: Logger
+  /** Web Provider 的加密会话存储。 */
+  keychain?: Keychain
 }
 
 /**
@@ -35,7 +38,7 @@ export class ProviderFactory {
 
   constructor(options: ProviderFactoryOptions = {}) {
     this.createNative = options.createNative ?? (() => defaultCreateNative(options.logger))
-    this.createWeb = options.createWeb ?? (() => defaultCreateWeb(options.logger))
+    this.createWeb = options.createWeb ?? (() => defaultCreateWeb(options.logger, options.keychain))
     this.onFallback = options.onFallback
   }
 
@@ -61,6 +64,6 @@ function defaultCreateNative(logger?: Logger): ICloudProvider {
   return new NativeProvider(addon, { logger })
 }
 
-function defaultCreateWeb(logger?: Logger): ICloudProvider {
-  return new WebProvider({ logger })
+function defaultCreateWeb(logger?: Logger, keychain?: Keychain): ICloudProvider {
+  return new WebProvider({ logger, keychain })
 }

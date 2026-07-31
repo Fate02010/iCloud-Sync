@@ -11,6 +11,7 @@ import { PhotoIndexRepository } from '@electron/database/repositories/photo-inde
 import { FakeProvider } from '@electron/platform/fake-provider'
 import type { ICloudProvider } from '@electron/platform/icloud-provider'
 import { AccountManager } from '@electron/modules/account/account-manager'
+import { AuthModule } from '@electron/modules/auth/auth-module'
 import type { Logger, Keychain } from '@electron/modules/auth/auth-types'
 
 describe('AccountManager', () => {
@@ -60,16 +61,14 @@ describe('AccountManager', () => {
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  function createManager(
-    createProvider: () => ICloudProvider = () => new FakeProvider({ authMode: 'immediate' }),
-  ) {
+  function createManager(provider: ICloudProvider = new FakeProvider({ authMode: 'immediate' })) {
     return new AccountManager({
       accountRepo,
       settingsRepo,
       downloadHistoryRepo,
       keychain,
       logger,
-      createProvider,
+      auth: new AuthModule({ provider, keychain, logger }),
     })
   }
 
@@ -112,6 +111,29 @@ describe('AccountManager', () => {
     // 不得创建重复账户
     const allAccounts = accountRepo.list()
     expect(allAccounts).toHaveLength(1)
+  })
+
+  test('2FA verification creates the account through the same authentication flow', async () => {
+    const manager = createManager(new FakeProvider({ authMode: '2fa', twoFAMode: 'success' }))
+
+    expect((await manager.addAccount('user@icloud.com', 'password')).status).toBe('needs_2fa')
+    const result = await manager.verify2FA('123456')
+
+    expect(result.status).toBe('created')
+    expect(accountRepo.findByAppleId('user@icloud.com')).toBeDefined()
+  })
+
+  test('2FA verification preserves remaining attempts for the renderer', async () => {
+    const manager = createManager(new FakeProvider({ authMode: '2fa', twoFAMode: 'invalid_code' }))
+
+    await manager.addAccount('user@icloud.com', 'password')
+    const result = await manager.verify2FA('000000')
+
+    expect(result).toMatchObject({
+      status: 'needs_2fa',
+      remainingAttempts: 2,
+      error: { code: 'INVALID_2FA' },
+    })
   })
 
   test('switching account preserves background tasks', async () => {

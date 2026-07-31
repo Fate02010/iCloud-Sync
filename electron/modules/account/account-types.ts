@@ -7,7 +7,7 @@
  */
 
 import type { AccountInfo } from '@shared/ipc-types'
-import type { ICloudProvider } from '@electron/platform/icloud-provider'
+import type { AuthModule } from '@electron/modules/auth/auth-module'
 import type { AccountRepository } from '@electron/database/repositories/account-repo'
 import type { SettingsRepository, SettingsRow } from '@electron/database/repositories/settings-repo'
 import type { DownloadHistoryRepository } from '@electron/database/repositories/download-history-repo'
@@ -34,16 +34,18 @@ export interface AccountManagerOptions {
   downloadHistoryRepo: DownloadHistoryRepository
   keychain: Keychain
   logger: Logger
-  /** 每次发起认证时创建新的 provider 实例。 */
-  createProvider: () => ICloudProvider
+  /** 与业务 Provider 共用的认证状态机，保证 2FA 与登录会话连续。 */
+  auth: Pick<AuthModule, 'login' | 'verify2FA'>
 }
 
 export interface AddAccountResult {
-  status: 'created' | 'exists' | 'needs_2fa' | 'failed'
+  status: 'created' | 'exists' | 'needs_2fa' | 'locked' | 'failed'
   account?: AccountInfo
   settings?: SettingsRow
   /** needs_2fa 时返回，供调用方继续 2FA 流程。 */
   appleId?: string
+  remainingAttempts?: number
+  unlockAt?: number
   error?: { code: string; message: string }
 }
 
