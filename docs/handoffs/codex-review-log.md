@@ -36,3 +36,13 @@
 ## 阶段二范围
 
 按 `docs/superpowers/plans/2026-07-30-codex-review-acceptance.md` 依次执行 Task 2–10。发现缺陷时遵循“失败复现测试 → 最小修复 → 相关与全量回归”的规则；所有结论将在最终验收报告中标为 `ACCEPTED`、`ACCEPTED_WITH_RISK` 或 `BLOCKED`。
+
+## 2026-07-31 续审结果
+
+- 续审分支：`stage-two-acceptance`；起点：`d899935`。
+- 修复提交：`ea220a5 fix: preserve production authentication sessions`。
+- 静态审查未发现启用 `nodeIntegration`、关闭 `contextIsolation`、`remote` 使用、`ipcRenderer.send` 或 TLS 关闭配置。
+- 新增 IPC 白名单、日志脱敏、加密会话持久化和 2FA 错误状态回归测试。
+- 最终自动化：Vitest 37 文件 / 338 项通过；Playwright（串行 Electron）25 项通过。
+- 最终构建：`pnpm build` 和 `pnpm exec electron-builder --dir` 均通过；生成 macOS arm64 目录包、zip 与 DMG。产物未签名，原因是当前环境没有 Developer ID Application 身份。
+- 发布安全修复：`fe9d8a3` 保证 `ICLOUD_SYNC_FAKE_PROVIDER` 只在未打包的 E2E 运行中生效。
