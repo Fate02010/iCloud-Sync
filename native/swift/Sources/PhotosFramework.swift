@@ -13,6 +13,8 @@
 
 import Foundation
 import Photos
+import AppKit
+import ImageIO
 
 /// Photos Framework 操作桥接。
 public enum PhotosFrameworkBridge {
@@ -75,8 +77,6 @@ public enum PhotosFrameworkBridge {
         fileType: String? = nil
     ) -> [[String: Any]] {
         let options = PHFetchOptions()
-        options.fetchLimit = pageSize
-        options.fetchOffset = (page - 1) * pageSize
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
 
         // 类型过滤
@@ -93,9 +93,12 @@ public enum PhotosFrameworkBridge {
             fetchResult = PHAsset.fetchAssets(with: options)
         }
 
+        let offset = max(0, (page - 1) * pageSize)
+        let upperBound = min(fetchResult.count, offset + pageSize)
         var results: [[String: Any]] = []
-        fetchResult.enumerateObjects { asset, _, _ in
-            results.append(Self.assetToDictionary(asset))
+        guard offset < upperBound else { return results }
+        for index in offset..<upperBound {
+            results.append(Self.assetToDictionary(fetchResult.object(at: index)))
         }
         return results
     }
@@ -150,15 +153,15 @@ public enum PhotosFrameworkBridge {
         var resultData: Data?
         let semaphore = DispatchSemaphore(value: 0)
 
-        PHImageManager.default().requestImage(
+        PHImageManager.default().requestImageDataAndOrientation(
             for: asset,
-            targetSize: targetSize,
-            contentMode: .aspectFill,
             options: options
-        ) { image, _ in
-            if let image = image {
-                resultData = image.jpegData(compressionQuality: 0.8)
+        ) { data, _, _, _ in
+            guard let data = data else {
+                semaphore.signal()
+                return
             }
+            resultData = Self.downsampledJPEG(data, targetSize: targetSize) ?? data
             semaphore.signal()
         }
         semaphore.wait()
@@ -309,6 +312,21 @@ public enum PhotosFrameworkBridge {
         case "public.heic": return "image/heic"
         default: return "application/octet-stream"
         }
+    }
+
+    private static func downsampledJPEG(_ data: Data, targetSize: CGSize) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(targetSize.width, targetSize.height),
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:])
     }
 }
 

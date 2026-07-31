@@ -23,12 +23,14 @@ let package = Package(
             name: "PhotosFramework",
             dependencies: [],
             path: "Sources",
+            exclude: ["CloudKitBridge.swift"],
             sources: ["PhotosFramework.swift"]
         ),
         .target(
             name: "CloudKitBridge",
             dependencies: ["PhotosFramework"],
             path: "Sources",
+            exclude: ["PhotosFramework.swift"],
             sources: ["CloudKitBridge.swift"]
         ),
     ]
