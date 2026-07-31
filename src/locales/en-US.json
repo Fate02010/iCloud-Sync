@@ -18,6 +18,8 @@
     "password": "Password",
     "passwordPlaceholder": "Enter password",
     "passwordRequired": "Please enter password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "login": "Sign In",
     "authenticating": "Signing in...",
     "twoFactor": "Two-Factor Authentication",

@@ -69,6 +69,21 @@ describe('LoginForm', () => {
     window.electronAPI = mockElectronAPI()
   })
 
+  test('toggles password visibility without changing the entered value', async () => {
+    const wrapper = mountForm()
+    const password = wrapper.get('[data-testid="password"]')
+
+    await password.setValue('correct horse battery staple')
+    expect(password.attributes('type')).toBe('password')
+
+    await wrapper.get('[data-testid="password-visibility-toggle"]').trigger('click')
+    expect(password.attributes('type')).toBe('text')
+    expect((password.element as HTMLInputElement).value).toBe('correct horse battery staple')
+
+    await wrapper.get('[data-testid="password-visibility-toggle"]').trigger('click')
+    expect(password.attributes('type')).toBe('password')
+  })
+
   describe('credential validation', () => {
     test('rejects empty Apple ID without calling login', async () => {
       const wrapper = mountForm()
