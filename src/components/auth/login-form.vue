@@ -32,6 +32,7 @@ const remainingText = computed(() => {
   if (store.remainingAttempts === undefined) return ''
   return t('auth.remainingAttempts', { count: store.remainingAttempts })
 })
+const canUseBrowserAuthorization = computed(() => !!window.electronAPI?.engine)
 
 function validateCredentials(): boolean {
   appleIdError.value = !appleId.value.trim()
@@ -43,6 +44,14 @@ async function handleCredentialsSubmit(): Promise<void> {
   if (isAuthenticating.value || isLocked.value) return
   if (!validateCredentials()) return
   await store.login(appleId.value.trim(), password.value)
+}
+
+async function startBrowserAuthorization(): Promise<void> {
+  try { await store.beginBrowserAuthorization() } catch { store.reset() }
+}
+
+async function finishBrowserAuthorization(): Promise<void> {
+  try { await store.completeBrowserAuthorization() } catch { store.reset() }
 }
 
 async function handleTwoFactorSubmit(): Promise<void> {
@@ -68,6 +77,12 @@ function backToCredentials(): void {
 <template>
   <form class="login-form" data-testid="login-form" @submit.prevent="isTwoFactorMode ? handleTwoFactorSubmit() : handleCredentialsSubmit()">
     <div v-if="!isTwoFactorMode" class="step-credentials">
+      <template v-if="canUseBrowserAuthorization">
+        <p class="browser-auth-copy">登录将在本机安全授权页中完成，密码不会传入 iCloud Sync。</p>
+        <button type="button" class="btn-primary" data-testid="authorize-icloud" @click="startBrowserAuthorization">在浏览器中授权</button>
+        <button type="button" class="browser-complete" data-testid="complete-icloud-authorization" @click="finishBrowserAuthorization">我已完成授权</button>
+      </template>
+      <template v-else>
       <div class="form-group">
         <label class="form-label" for="apple-id">{{ t('auth.appleId') }}</label>
         <input
@@ -129,6 +144,7 @@ function backToCredentials(): void {
       >
         {{ isAuthenticating ? t('auth.authenticating') : t('auth.login') }}
       </button>
+      </template>
     </div>
 
     <div v-else class="step-two-factor">

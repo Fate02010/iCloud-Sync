@@ -13,7 +13,7 @@
  * 使用 FakeProvider 和内存业务模块替代真实依赖。生产构建不会读取此环境变量。
  */
 
-import { app, BrowserWindow, nativeImage, Notification, safeStorage, Tray } from 'electron'
+import { app, BrowserWindow, nativeImage, Notification, safeStorage, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -886,6 +886,7 @@ function bootstrap(window: BrowserWindow): void {
   }
   trayManager.update(trayState)
 
+  const engineClient = embeddedEngineClient
   const deps: HandlerDeps = {
     auth,
     accountManager,
@@ -899,6 +900,19 @@ function bootstrap(window: BrowserWindow): void {
     downloadHistoryRepo,
     albumRepo,
     provider,
+    engine: engineClient ? {
+      async authorize(): Promise<void> {
+        const { authorizationUrl } = await (await engineClient).authorize()
+        await shell.openExternal(authorizationUrl)
+      },
+      async completeAuthorization(): Promise<AuthResult> {
+        const status = await (await engineClient).authorizationStatus()
+        if (!status.authenticated || !status.appleId || !status.displayName) return { status: 'not_authenticated', error: { code: 'auth:pending_browser', message: 'complete authorization in the browser first' } }
+        const result = accountManager.addAuthorizedAccount({ accountId: status.appleId, appleId: status.appleId, displayName: status.displayName })
+        if ((result.status === 'created' || result.status === 'exists') && result.account) await downloadEngine.recover(result.account.id)
+        return result.account ? { status: 'authenticated', userInfo: { accountId: result.account.id, appleId: result.account.appleId, displayName: result.account.displayName } } : { status: 'not_authenticated', error: result.error }
+      },
+    } : undefined,
     sendEvent,
   }
 

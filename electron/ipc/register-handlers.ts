@@ -10,7 +10,7 @@
  */
 
 import { ipcMain, type IpcMain, type IpcMainInvokeEvent } from 'electron'
-import { MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
+import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
 import type {
   AccountInfo,
   Album,
@@ -103,6 +103,11 @@ export interface DeleteApi {
   execute(accountId: string, fileIds: string[]): Promise<DeleteResult>
 }
 
+export interface EngineApi {
+  authorize(): Promise<void>
+  completeAuthorization(): Promise<AuthResult>
+}
+
 export interface HandlerDeps {
   auth: AuthApi
   accountManager: AccountApi
@@ -116,6 +121,7 @@ export interface HandlerDeps {
   downloadHistoryRepo: HistoryApi
   albumRepo: AlbumApi
   provider: ICloudProvider
+  engine?: EngineApi
   /** 向渲染进程推送事件；channel 必须在 MAIN_TO_RENDERER_CHANNELS 内。 */
   sendEvent: (channel: string, ...args: unknown[]) => void
 }
@@ -176,6 +182,14 @@ export function registerHandlers(deps: HandlerDeps, ipc: IpcMain = ipcMain): voi
   }
 
   registerAuthHandlers(deps, register)
+  register(IPC_CHANNELS.ENGINE_AUTHORIZE, async () => {
+    if (!deps.engine) throw new HandlerError('engine:unavailable', 'embedded engine is unavailable')
+    await deps.engine.authorize()
+  })
+  register(IPC_CHANNELS.ENGINE_COMPLETE_AUTHORIZATION, async () => {
+    if (!deps.engine) throw new HandlerError('engine:unavailable', 'embedded engine is unavailable')
+    return await deps.engine.completeAuthorization()
+  })
   registerAccountHandlers(deps, register)
   registerPhotoHandlers(deps, register)
   registerDownloadHandlers(deps, register)

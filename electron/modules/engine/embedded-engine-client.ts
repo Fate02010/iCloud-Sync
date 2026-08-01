@@ -25,7 +25,7 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
   }
 
   async listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage> {
-    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 100) throw new EmbeddedEngineClientError('invalid media limit')
+    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) throw new EmbeddedEngineClientError('invalid media limit')
     return assertMediaPage(await this.json('/media', { method: 'POST', body: JSON.stringify(input) }))
   }
 
@@ -36,6 +36,15 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
   async thumbnail(mediaId: string, size: 256 | 512): Promise<Buffer> {
     if (!mediaId || (size !== 256 && size !== 512)) throw new EmbeddedEngineClientError('invalid thumbnail request')
     const response = await this.request(`${this.baseUrl}/thumbnail/${encodeURIComponent(mediaId)}?size=${size}`, {
+      redirect: 'error', headers: { Authorization: `Bearer ${this.token}` },
+    })
+    if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
+    return Buffer.from(await response.arrayBuffer())
+  }
+
+  async original(mediaId: string): Promise<Buffer> {
+    if (!mediaId) throw new EmbeddedEngineClientError('invalid original request')
+    const response = await this.request(`${this.baseUrl}/download/${encodeURIComponent(mediaId)}`, {
       redirect: 'error', headers: { Authorization: `Bearer ${this.token}` },
     })
     if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)

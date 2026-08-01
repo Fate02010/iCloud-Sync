@@ -51,6 +51,19 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function beginBrowserAuthorization(): Promise<void> {
+    if (!window.electronAPI.engine) throw new Error('embedded engine is unavailable')
+    status.value = 'authenticating'
+    error.value = undefined
+    await window.electronAPI.engine.authorize()
+    status.value = 'not_authenticated'
+  }
+
+  async function completeBrowserAuthorization(): Promise<void> {
+    if (!window.electronAPI.engine) throw new Error('embedded engine is unavailable')
+    applyResult(await window.electronAPI.engine.completeAuthorization())
+  }
+
   async function logout(accountId: string): Promise<void> {
     await window.electronAPI.auth.logout(accountId)
     reset()
@@ -64,5 +77,5 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = undefined
   }
 
-  return { status, userInfo, remainingAttempts, unlockAt, error, login, verify2FA, logout, reset }
+  return { status, userInfo, remainingAttempts, unlockAt, error, login, verify2FA, beginBrowserAuthorization, completeBrowserAuthorization, logout, reset }
 })

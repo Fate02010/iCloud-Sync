@@ -8,6 +8,10 @@ const api: ElectronAPI = {
     verify2FA: (code) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_VERIFY_2FA, code),
     logout: (accountId) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT, accountId),
   },
+  engine: {
+    authorize: () => ipcRenderer.invoke(IPC_CHANNELS.ENGINE_AUTHORIZE),
+    completeAuthorization: () => ipcRenderer.invoke(IPC_CHANNELS.ENGINE_COMPLETE_AUTHORIZATION),
+  },
   account: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.ACCOUNT_LIST),
     switch: (accountId) => ipcRenderer.invoke(IPC_CHANNELS.ACCOUNT_SWITCH, accountId),

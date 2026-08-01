@@ -30,6 +30,9 @@ def serve(token: str) -> NoReturn:
             if self.path.startswith("/thumbnail/"):
                 self._thumbnail(state["icloud"])
                 return
+            if self.path.startswith("/download/"):
+                self._original(state["icloud"])
+                return
             if self.path == "/authorization":
                 self._authorization_page()
                 return
@@ -106,6 +109,22 @@ def serve(token: str) -> NoReturn:
             self.end_headers()
             self.wfile.write(response.content)
 
+        def _original(self, icloud: object) -> None:
+            asset = find_asset(icloud, self.path.split("/", 2)[2].split("?", 1)[0])
+            if asset is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                return
+            version = asset.versions.get(AssetVersionSize.ORIGINAL)
+            if version is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "original_unavailable"})
+                return
+            response = asset.download(icloud.session, version.url)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(response.content)))
+            self.end_headers()
+            self.wfile.write(response.content)
+
         def log_message(self, _format: str, *_args: object) -> None:
             return
 
@@ -135,14 +154,17 @@ def media_page(icloud: object, body: bytes) -> dict[str, object]:
     if photo_library is None:
         return {"items": []}
     request = json.loads(body or b"{}")
-    limit = min(max(int(request.get("limit", 50)), 1), 100)
+    limit = min(max(int(request.get("limit", 50)), 1), 200)
+    cursor = max(int(request.get("cursor") or 0), 0)
     album_id = request.get("filters", {}).get("albumId")
     album = photo_library.albums.get(album_id) if album_id else photo_library.all
     items = []
-    for asset in list(album)[:limit]:
+    all_assets = list(album)
+    for asset in all_assets[cursor:cursor + limit]:
         media_type = "video" if str(asset.item_type).endswith("MOVIE") else "photo"
         items.append({"id": asset.id, "filename": asset.filename, "mediaType": media_type, "createdAt": asset.created.isoformat()})
-    return {"items": items}
+    next_cursor = cursor + limit
+    return {"items": items, **({"nextCursor": str(next_cursor)} if next_cursor < len(all_assets) else {})}
 
 
 def find_asset(icloud: object, media_id: str):
