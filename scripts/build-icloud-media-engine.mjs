@@ -52,7 +52,7 @@ if (!existsSync(staticDirectory) || !existsSync(templateDirectory)) throw new Er
 
 const executableName = targetPlatform === 'win32' ? 'embedded-media-engine.exe' : 'embedded-media-engine'
 run(venvPython(), [
-  '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--name', 'embedded-media-engine',
+  '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', '--name', 'embedded-media-engine',
   '--distpath', platformDirectory, '--workpath', resolve(projectRoot, '.embedded-media-engine-work'),
   '--specpath', resolve(projectRoot, '.embedded-media-engine-spec'), '--paths', resolve(engineRoot), '--paths', resolve(engineRoot, 'upstream'),
   '--collect-all', 'keyrings.alt', '--copy-metadata', 'keyrings.alt', '--hidden-import', 'pkgutil',
@@ -60,7 +60,8 @@ run(venvPython(), [
   resolve(engineRoot, 'engine/main.py'),
 ])
 
-const executablePath = resolve(platformDirectory, executableName)
+const executableDirectory = resolve(platformDirectory, 'embedded-media-engine')
+const executablePath = resolve(executableDirectory, executableName)
 const engineSha256 = createHash('sha256').update(await readFile(executablePath)).digest('hex')
 const noticeDirectory = resolve(platformDirectory, 'third-party-notices')
 await mkdir(noticeDirectory, { recursive: true })
@@ -70,5 +71,5 @@ await writeFile(resolve(platformDirectory, 'manifest.json'), JSON.stringify({
   engineVersion: '0.1.0',
   engineSha256,
   pythonBundled: true,
-  entrypoint: executableName,
+  entrypoint: `embedded-media-engine/${executableName}`,
 }, null, 2))

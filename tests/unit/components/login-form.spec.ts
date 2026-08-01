@@ -109,6 +109,32 @@ describe('LoginForm', () => {
     }
   })
 
+  test('allows reopening the browser authorization page while authorization is pending', async () => {
+    const authorize = vi.fn().mockResolvedValue(undefined)
+    window.electronAPI.engine = { authorize, completeAuthorization: vi.fn() }
+    const wrapper = mountForm()
+
+    await wrapper.get('[data-testid="authorize-icloud"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="authorize-icloud"]').trigger('click')
+    await flushPromises()
+
+    expect(authorize).toHaveBeenCalledTimes(2)
+  })
+
+  test('shows a browser launch error instead of silently hiding it', async () => {
+    window.electronAPI.engine = {
+      authorize: vi.fn().mockRejectedValue(new Error('Unable to open the local authorization page')),
+      completeAuthorization: vi.fn(),
+    }
+    const wrapper = mountForm()
+
+    await wrapper.get('[data-testid="authorize-icloud"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="error"]').text()).toContain('Unable to open the local authorization page')
+  })
+
   describe('credential validation', () => {
     test('rejects empty Apple ID without calling login', async () => {
       const wrapper = mountForm()

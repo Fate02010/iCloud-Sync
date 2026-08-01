@@ -5,7 +5,7 @@ import { resolveEmbeddedEnginePath } from '@electron/modules/engine/embedded-eng
 describe('resolveEmbeddedEnginePath', () => {
   test('uses only packaged resources in production', () => {
     expect(resolveEmbeddedEnginePath({ isPackaged: true, resourcesPath: '/Resources', platform: 'darwin', arch: 'arm64', fixturePath: '/fixture', exists: () => true }))
-      .toBe('/Resources/embedded-media-engine/darwin-arm64/embedded-media-engine')
+      .toBe('/Resources/embedded-media-engine/darwin-arm64/embedded-media-engine/embedded-media-engine')
   })
 
   test('allows explicit fixture paths only for unpackaged tests', () => {

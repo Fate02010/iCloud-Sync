@@ -4,6 +4,8 @@ import { createInterface } from 'node:readline'
 import type { Readable } from 'node:stream'
 import type { EmbeddedEngineReady } from './engine-types'
 
+const ENGINE_READY_TIMEOUT_MS = 30_000
+
 export interface EmbeddedEngineProcess {
   clientToken: string
   ready: Promise<EmbeddedEngineReady>
@@ -26,7 +28,11 @@ export function startEmbeddedEngine(enginePath: string, dataDirectoryOrSpawner?:
 
   const ready = new Promise<EmbeddedEngineReady>((resolve, reject) => {
     const reader = createInterface({ input: readiness })
-    const timer = setTimeout(() => reject(new Error('embedded engine readiness timed out')), 10_000)
+    const timer = setTimeout(() => {
+      reader.close()
+      child.kill()
+      reject(new Error('embedded engine readiness timed out'))
+    }, ENGINE_READY_TIMEOUT_MS)
     reader.once('line', line => {
       clearTimeout(timer)
       reader.close()

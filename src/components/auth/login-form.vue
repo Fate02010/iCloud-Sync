@@ -14,6 +14,7 @@ const appleIdError = ref(false)
 const passwordError = ref(false)
 const twoFactorCode = ref('')
 const twoFactorRef = ref<InstanceType<typeof TwoFactorInput> | null>(null)
+const browserAuthorizationOpening = ref(false)
 const browserAuthorizationPending = ref(false)
 let browserAuthorizationTimer: ReturnType<typeof setInterval> | undefined
 
@@ -49,13 +50,16 @@ async function handleCredentialsSubmit(): Promise<void> {
 }
 
 async function startBrowserAuthorization(): Promise<void> {
-  if (browserAuthorizationPending.value) return
+  if (browserAuthorizationOpening.value) return
   try {
-    browserAuthorizationPending.value = true
+    browserAuthorizationOpening.value = true
     await store.beginBrowserAuthorization()
-    browserAuthorizationTimer = setInterval(() => { void checkBrowserAuthorization() }, 2000)
+    browserAuthorizationPending.value = true
+    if (!browserAuthorizationTimer) browserAuthorizationTimer = setInterval(() => { void checkBrowserAuthorization() }, 2000)
   } catch {
     browserAuthorizationPending.value = false
+  } finally {
+    browserAuthorizationOpening.value = false
   }
 }
 
@@ -78,6 +82,7 @@ async function checkBrowserAuthorization(): Promise<void> {
 function stopBrowserAuthorizationPolling(): void {
   if (browserAuthorizationTimer) clearInterval(browserAuthorizationTimer)
   browserAuthorizationTimer = undefined
+  browserAuthorizationOpening.value = false
   browserAuthorizationPending.value = false
 }
 
@@ -108,8 +113,11 @@ onUnmounted(stopBrowserAuthorizationPolling)
     <div v-if="!isTwoFactorMode" class="step-credentials">
       <template v-if="canUseBrowserAuthorization">
         <p class="browser-auth-copy">登录将在本机安全授权页中完成，密码不会传入 iCloud Sync。</p>
-        <button type="button" class="btn-primary" data-testid="authorize-icloud" :disabled="browserAuthorizationPending" @click="startBrowserAuthorization">
-          {{ browserAuthorizationPending ? t('auth.browserAuthorizationPending') : t('auth.browserAuthorize') }}
+        <div v-if="errorText" data-testid="error" class="error-message server-error">
+          {{ errorText }}
+        </div>
+        <button type="button" class="btn-primary" data-testid="authorize-icloud" :disabled="browserAuthorizationOpening" @click="startBrowserAuthorization">
+          {{ browserAuthorizationOpening ? t('auth.browserAuthorizationOpening') : browserAuthorizationPending ? t('auth.browserAuthorizationReopen') : t('auth.browserAuthorize') }}
         </button>
         <button v-if="browserAuthorizationPending" type="button" class="browser-complete" data-testid="complete-icloud-authorization" @click="finishBrowserAuthorization">
           {{ t('auth.browserAuthorizationCheck') }}

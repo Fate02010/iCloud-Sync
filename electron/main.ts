@@ -903,7 +903,18 @@ function bootstrap(window: BrowserWindow): void {
     engine: engineClient ? {
       async authorize(): Promise<void> {
         const { authorizationUrl } = await (await engineClient).authorize()
-        await shell.openExternal(authorizationUrl)
+        try {
+          await shell.openExternal(authorizationUrl)
+          logger.info('browser authorization page opened', {
+            module: 'embedded-engine', operation: 'browser-authorization', outcome: 'opened',
+          })
+        } catch (error) {
+          logger.warn('browser authorization page failed to open', {
+            module: 'embedded-engine', operation: 'browser-authorization', outcome: 'failed',
+            errorCode: error instanceof Error ? error.name : 'unknown',
+          })
+          throw new Error('Unable to open the local authorization page', { cause: error })
+        }
       },
       async completeAuthorization(): Promise<AuthResult> {
         const status = await (await engineClient).authorizationStatus()

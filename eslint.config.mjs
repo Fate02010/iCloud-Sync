@@ -64,7 +64,7 @@ export default [
   },
   {
     ignores: [
-      'dist/', 'dist-electron/', 'node_modules/', 'vendor/', '.worktrees/',
+      'dist/', 'dist-electron/', 'build/', 'out/', 'node_modules/', 'vendor/', '.worktrees/',
       '.embedded-media-engine-venv*/**', '.embedded-media-engine-work/**', '.embedded-media-engine-spec/**',
     ],
   },
