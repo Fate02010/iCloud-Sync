@@ -1,4 +1,5 @@
 import { ref, type Ref } from 'vue'
+import { MAX_RETRY_ATTEMPTS, RETRY_BACKOFF_BASE_MS } from '@shared/constants'
 
 export type ThumbnailState = 'placeholder' | 'queued' | 'loading' | 'ready' | 'failed'
 
@@ -11,6 +12,7 @@ interface ThumbnailEntry {
   source: Ref<string | undefined>
   generation: number
   priority: number
+  retryCount: number
 }
 
 const entries = new Map<string, ThumbnailEntry>()
@@ -39,19 +41,17 @@ export function useThumbnailQueue(): {
 
 function enqueue(accountId: string, mediaId: string, priority: number): void {
   const entry = entryFor(accountId, mediaId)
-  if (entry.state.value === 'ready' || entry.state.value === 'loading' || entry.state.value === 'queued') return
+  if (entry.state.value === 'ready' || entry.state.value === 'loading' || entry.state.value === 'queued' || entry.state.value === 'failed') return
 
   entry.priority = priority
-  entry.state.value = 'queued'
-  pendingKeys.push(keyFor(accountId, mediaId))
-  pendingKeys = sortPendingKeys()
-  startNext()
+  entry.retryCount = 0
+  queue(entry)
 }
 
 function cancel(accountId: string, mediaId: string): void {
   const key = keyFor(accountId, mediaId)
   const entry = entries.get(key)
-  if (!entry || entry.state.value === 'ready') return
+  if (!entry || entry.state.value === 'ready' || entry.state.value === 'failed') return
 
   entry.generation++
   entry.state.value = 'placeholder'
@@ -62,6 +62,7 @@ function cancel(accountId: string, mediaId: string): void {
 function retry(accountId: string, mediaId: string): void {
   const entry = entryFor(accountId, mediaId)
   if (entry.state.value !== 'failed') return
+  entry.state.value = 'placeholder'
   enqueue(accountId, mediaId, entry.priority)
 }
 
@@ -70,7 +71,7 @@ function fail(accountId: string, mediaId: string): void {
   if (!entry || entry.state.value !== 'ready') return
   entry.generation++
   entry.source.value = undefined
-  entry.state.value = 'failed'
+  retryOrFail(entry, entry.generation)
 }
 
 function invalidateAccount(accountId: string): void {
@@ -96,9 +97,17 @@ function entryFor(accountId: string, mediaId: string): ThumbnailEntry {
     source: ref(undefined),
     generation: 0,
     priority: Number.MAX_SAFE_INTEGER,
+    retryCount: 0,
   }
   entries.set(key, entry)
   return entry
+}
+
+function queue(entry: ThumbnailEntry): void {
+  entry.state.value = 'queued'
+  pendingKeys.push(keyFor(entry.accountId, entry.mediaId))
+  pendingKeys = sortPendingKeys()
+  startNext()
 }
 
 function startNext(): void {
@@ -122,14 +131,29 @@ async function load(entry: ThumbnailEntry): Promise<void> {
       entry.source.value = source
       entry.state.value = 'ready'
     } else if (entry.generation === generation) {
-      entry.state.value = 'failed'
+      retryOrFail(entry, generation)
     }
   } catch {
-    if (entry.generation === generation) entry.state.value = 'failed'
+    if (entry.generation === generation) retryOrFail(entry, generation)
   } finally {
     activeCount--
     startNext()
   }
+}
+
+function retryOrFail(entry: ThumbnailEntry, generation: number): void {
+  if (entry.retryCount >= MAX_RETRY_ATTEMPTS) {
+    entry.state.value = 'failed'
+    return
+  }
+
+  const delay = RETRY_BACKOFF_BASE_MS * Math.pow(2, entry.retryCount)
+  entry.retryCount++
+  entry.state.value = 'queued'
+  setTimeout(() => {
+    if (entry.generation !== generation || entry.state.value !== 'queued') return
+    queue(entry)
+  }, delay)
 }
 
 function sortPendingKeys(): string[] {

@@ -46,6 +46,7 @@ afterEach(() => {
   observerCallbacks.splice(0)
   thumbnail.mockReset()
   downloadStart.mockReset()
+  vi.useRealTimers()
 })
 
 describe('PhotoCard', () => {
@@ -73,7 +74,8 @@ describe('PhotoCard', () => {
     expect(downloadStart).not.toHaveBeenCalled()
   })
 
-  test('offers a retry when the browser cannot decode a thumbnail', async () => {
+  test('automatically retries when the browser cannot decode a thumbnail', async () => {
+    vi.useFakeTimers()
     thumbnail.mockResolvedValue('data:image/jpeg;base64,QQ==')
     Object.assign(window, {
       electronAPI: {
@@ -83,7 +85,7 @@ describe('PhotoCard', () => {
     })
 
     const wrapper = mount(PhotoCard, {
-      props: { photo, accountId: 'account-a', selected: false },
+      props: { photo: { ...photo, id: 'photo-decode' }, accountId: 'account-a', selected: false },
       global: { plugins: [makeI18n()] },
     })
     observerCallbacks[0]([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
@@ -92,7 +94,11 @@ describe('PhotoCard', () => {
 
     await wrapper.find('img.thumb').trigger('error')
 
-    expect(wrapper.find('.thumbnail-retry').exists()).toBe(true)
+    expect(wrapper.find('.thumbnail-retry').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(thumbnail).toHaveBeenCalledTimes(2)
   })
 })
 
