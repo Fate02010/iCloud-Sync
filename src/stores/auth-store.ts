@@ -55,13 +55,27 @@ export const useAuthStore = defineStore('auth', () => {
     if (!window.electronAPI.engine) throw new Error('embedded engine is unavailable')
     status.value = 'authenticating'
     error.value = undefined
-    await window.electronAPI.engine.authorize()
-    status.value = 'not_authenticated'
+    try {
+      await window.electronAPI.engine.authorize()
+    } catch (e) {
+      status.value = 'not_authenticated'
+      error.value = { code: 'auth:browser_launch_failed', message: (e as Error).message }
+      throw e
+    }
   }
 
   async function completeBrowserAuthorization(): Promise<void> {
     if (!window.electronAPI.engine) throw new Error('embedded engine is unavailable')
     applyResult(await window.electronAPI.engine.completeAuthorization())
+  }
+
+  /** 轮询本机授权页，仅在已完成时改变应用登录状态。 */
+  async function checkBrowserAuthorization(): Promise<boolean> {
+    if (!window.electronAPI.engine) throw new Error('embedded engine is unavailable')
+    const result = await window.electronAPI.engine.completeAuthorization()
+    if (result.status !== 'authenticated') return false
+    applyResult(result)
+    return true
   }
 
   async function logout(accountId: string): Promise<void> {
@@ -77,5 +91,5 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = undefined
   }
 
-  return { status, userInfo, remainingAttempts, unlockAt, error, login, verify2FA, beginBrowserAuthorization, completeBrowserAuthorization, logout, reset }
+  return { status, userInfo, remainingAttempts, unlockAt, error, login, verify2FA, beginBrowserAuthorization, completeBrowserAuthorization, checkBrowserAuthorization, logout, reset }
 })

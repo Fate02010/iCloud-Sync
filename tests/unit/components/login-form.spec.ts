@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import LoginForm from '@/components/auth/login-form.vue'
+import { useAuthStore } from '@/stores/auth-store'
 import zhCN from '@/locales/zh-CN.json'
 import enUS from '@/locales/en-US.json'
 import type { AuthResult, ElectronAPI } from '@shared/ipc-types'
@@ -82,6 +83,30 @@ describe('LoginForm', () => {
 
     await wrapper.get('[data-testid="password-visibility-toggle"]').trigger('click')
     expect(password.attributes('type')).toBe('password')
+  })
+
+  test('automatically completes browser authorization after the browser flow succeeds', async () => {
+    vi.useFakeTimers()
+    try {
+      const authorize = vi.fn().mockResolvedValue(undefined)
+      const completeAuthorization = vi.fn().mockResolvedValue({
+        status: 'authenticated',
+        userInfo: { accountId: 'acc-1', appleId: 'a@icloud.com', displayName: 'A' },
+      } satisfies AuthResult)
+      window.electronAPI.engine = { authorize, completeAuthorization }
+      const wrapper = mountForm()
+
+      await wrapper.get('[data-testid="authorize-icloud"]').trigger('click')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+
+      expect(authorize).toHaveBeenCalledOnce()
+      expect(completeAuthorization).toHaveBeenCalledOnce()
+      expect(useAuthStore().status).toBe('authenticated')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   describe('credential validation', () => {

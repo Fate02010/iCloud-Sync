@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth-store'
 import TwoFactorInput from './two-factor-input.vue'
@@ -14,6 +14,8 @@ const appleIdError = ref(false)
 const passwordError = ref(false)
 const twoFactorCode = ref('')
 const twoFactorRef = ref<InstanceType<typeof TwoFactorInput> | null>(null)
+const browserAuthorizationPending = ref(false)
+let browserAuthorizationTimer: ReturnType<typeof setInterval> | undefined
 
 const isTwoFactorMode = computed(() => store.status === 'waiting_2fa')
 const isAuthenticating = computed(() => store.status === 'authenticating')
@@ -47,11 +49,36 @@ async function handleCredentialsSubmit(): Promise<void> {
 }
 
 async function startBrowserAuthorization(): Promise<void> {
-  try { await store.beginBrowserAuthorization() } catch { store.reset() }
+  if (browserAuthorizationPending.value) return
+  try {
+    browserAuthorizationPending.value = true
+    await store.beginBrowserAuthorization()
+    browserAuthorizationTimer = setInterval(() => { void checkBrowserAuthorization() }, 2000)
+  } catch {
+    browserAuthorizationPending.value = false
+  }
 }
 
 async function finishBrowserAuthorization(): Promise<void> {
-  try { await store.completeBrowserAuthorization() } catch { store.reset() }
+  try {
+    if (await store.checkBrowserAuthorization()) stopBrowserAuthorizationPolling()
+  } catch {
+    // 轮询期间的短暂通信异常不应丢失用户已完成的浏览器授权。
+  }
+}
+
+async function checkBrowserAuthorization(): Promise<void> {
+  try {
+    if (await store.checkBrowserAuthorization()) stopBrowserAuthorizationPolling()
+  } catch {
+    // 引擎仍在处理 Apple 响应时继续等待下一次轮询。
+  }
+}
+
+function stopBrowserAuthorizationPolling(): void {
+  if (browserAuthorizationTimer) clearInterval(browserAuthorizationTimer)
+  browserAuthorizationTimer = undefined
+  browserAuthorizationPending.value = false
 }
 
 async function handleTwoFactorSubmit(): Promise<void> {
@@ -72,6 +99,8 @@ function backToCredentials(): void {
   twoFactorRef.value?.clear()
   store.reset()
 }
+
+onUnmounted(stopBrowserAuthorizationPolling)
 </script>
 
 <template>
@@ -79,8 +108,12 @@ function backToCredentials(): void {
     <div v-if="!isTwoFactorMode" class="step-credentials">
       <template v-if="canUseBrowserAuthorization">
         <p class="browser-auth-copy">登录将在本机安全授权页中完成，密码不会传入 iCloud Sync。</p>
-        <button type="button" class="btn-primary" data-testid="authorize-icloud" @click="startBrowserAuthorization">在浏览器中授权</button>
-        <button type="button" class="browser-complete" data-testid="complete-icloud-authorization" @click="finishBrowserAuthorization">我已完成授权</button>
+        <button type="button" class="btn-primary" data-testid="authorize-icloud" :disabled="browserAuthorizationPending" @click="startBrowserAuthorization">
+          {{ browserAuthorizationPending ? t('auth.browserAuthorizationPending') : t('auth.browserAuthorize') }}
+        </button>
+        <button v-if="browserAuthorizationPending" type="button" class="browser-complete" data-testid="complete-icloud-authorization" @click="finishBrowserAuthorization">
+          {{ t('auth.browserAuthorizationCheck') }}
+        </button>
       </template>
       <template v-else>
       <div class="form-group">
@@ -310,6 +343,28 @@ function backToCredentials(): void {
 .btn-primary:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.browser-auth-copy,
+.browser-complete {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.browser-auth-copy {
+  margin: 0 0 16px;
+  color: var(--color-text-secondary);
+}
+
+.browser-complete {
+  display: block;
+  margin: 12px auto 0;
+  padding: 0;
+  color: var(--color-blue);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
 }
 
 .back-link {

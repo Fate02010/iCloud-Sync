@@ -123,6 +123,20 @@ describe('authStore', () => {
     expect(store.error?.message).toBe('invalid code')
   })
 
+  test('preserves a browser-launch failure for the login form to display', async () => {
+    const launchFailure = new Error('Could not open the local authorization page')
+    window.electronAPI.engine = {
+      authorize: vi.fn().mockRejectedValue(launchFailure),
+      completeAuthorization: vi.fn(),
+    }
+    const store = useAuthStore()
+
+    await expect(store.beginBrowserAuthorization()).rejects.toThrow(launchFailure)
+
+    expect(store.status).toBe('not_authenticated')
+    expect(store.error).toEqual({ code: 'auth:browser_launch_failed', message: launchFailure.message })
+  })
+
   test('logout resets state to not_authenticated', async () => {
     ;(window.electronAPI.auth.login as ReturnType<typeof vi.fn>).mockResolvedValue({
       status: 'authenticated',

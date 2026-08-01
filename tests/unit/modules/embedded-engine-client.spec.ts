@@ -12,6 +12,15 @@ describe('LoopbackEmbeddedEngineClient', () => {
     }))
   })
 
+  test('rejects a browser authorization URL without a per-flow nonce', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      authorizationUrl: 'http://127.0.0.1:43001/authorization',
+    }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.authorize()).rejects.toThrow('malformed authorization response')
+  })
+
   test('rejects engine responses containing credentials', async () => {
     const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], token: 'secret' }), { status: 200 }))
     const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)

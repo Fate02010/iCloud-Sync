@@ -13,7 +13,11 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
   }
 
   async authorize(): Promise<{ authorizationUrl: string }> {
-    return assertAuthorization(await this.json('/authorize', { method: 'POST' }))
+    const response = await this.request(`${this.baseUrl}/authorize`, {
+      method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+    })
+    if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
+    return assertAuthorization(await response.json())
   }
 
   async authorizationStatus(): Promise<{ authenticated: boolean; appleId?: string; displayName?: string }> {
@@ -63,7 +67,7 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
 }
 
 function assertAuthorization(value: unknown): { authorizationUrl: string } {
-  if (!isRecord(value) || typeof value.authorizationUrl !== 'string' || !isAuthorizationUrl(value.authorizationUrl)) {
+  if (!isRecord(value) || Object.keys(value).length !== 1 || typeof value.authorizationUrl !== 'string' || !isAuthorizationUrl(value.authorizationUrl)) {
     throw new EmbeddedEngineClientError('malformed authorization response')
   }
   return { authorizationUrl: value.authorizationUrl }
@@ -72,7 +76,10 @@ function assertAuthorization(value: unknown): { authorizationUrl: string } {
 function isAuthorizationUrl(value: string): boolean {
   try {
     const url = new URL(value)
-    return url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1')
+    return url.protocol === 'http:'
+      && url.hostname === '127.0.0.1'
+      && url.pathname === '/authorization'
+      && /^[A-Za-z0-9_-]{32,}$/.test(url.searchParams.get('flow') ?? '')
   } catch {
     return false
   }
