@@ -7,6 +7,8 @@ files:
   - dist/**/*
   - dist-electron/**/*
 extraResources:
+  - from: build/embedded-media-engine
+    to: embedded-media-engine
   - from: build/tray-template.png
     to: tray-template.png
   - from: build/tray.png
