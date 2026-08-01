@@ -81,7 +81,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
   const photoService = {
     list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 })),
     albums: vi.fn(async () => []),
-    thumbnail: vi.fn(async () => Buffer.from('thumb')),
+    thumbnail: vi.fn(async () => 'data:image/jpeg;base64,dGh1bWI='),
     detail: vi.fn(async () => ({
       id: 'photo-1',
       remoteId: 'remote-1',

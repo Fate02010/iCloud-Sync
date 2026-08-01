@@ -4,7 +4,7 @@
  * 设计要点（对齐 docs/详细功能设计文档.md §3.2）：
  * - 索引优先：getPhotoList 先查本地索引；本地为空时从 provider 拉取并 upsert，再返回。
  * - 账号边界：所有 repo 调用第一个参数均为 accountId，禁止跨账号读写。
- * - 缩略图缓存：key=`${accountId}:${photoId}`，命中返回 data URL；未命中拉取后写缓存。
+ * - 缩略图缓存：256px 预览按账号隔离持久化，命中返回 data URL；未命中拉取后写缓存。
  * - 刷新索引：refreshIndex 主动从 provider 重新拉取并 upsert，用于用户手动刷新场景。
  */
 
@@ -84,16 +84,15 @@ export class PhotoService {
 
   /**
    * 获取缩略图 data URL。
-   * 缓存 key=`${accountId}:${photoId}`，命中直接返回；未命中从 provider 拉取后写缓存。
+   * 固定请求 256px 预览；命中直接返回，未命中只调用 provider.getThumbnail。
    */
   async getThumbnail(accountId: string, photoId: string): Promise<string> {
-    const key = `${accountId}:${photoId}`
-    const cached = this.options.thumbnailCache.get(key)
+    const cached = await this.options.previewCache.get(accountId, photoId, 256)
     if (cached !== undefined) return cached
 
     const buffer = await this.options.provider.getThumbnail(photoId)
     const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`
-    this.options.thumbnailCache.set(key, dataUrl)
+    await this.options.previewCache.set(accountId, photoId, 256, dataUrl)
     return dataUrl
   }
 

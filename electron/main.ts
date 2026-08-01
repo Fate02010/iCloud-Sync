@@ -44,7 +44,7 @@ import {
 } from '@electron/modules/system/notifier'
 import { SafeStorageKeychain } from '@electron/utils/keychain'
 import { FileLogger } from '@electron/utils/file-logger'
-import { ThumbnailCache } from '@electron/utils/thumbnail-cache'
+import { DiskPreviewCache } from '@electron/utils/preview-cache'
 import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
 import { resolveTrayIconPath } from '@electron/utils/tray-icon'
 import { resolveEmbeddedEnginePath } from '@electron/modules/engine/embedded-engine-path'
@@ -429,8 +429,9 @@ function createFakePhotoService(fakeProvider: FakeProvider): PhotoApi {
     async albums(accountId: string): Promise<Album[]> {
       return await fakeProvider.getAlbumList(accountId)
     },
-    async thumbnail(_accountId: string, photoId: string): Promise<Buffer> {
-      return await fakeProvider.getThumbnail(photoId)
+    async thumbnail(_accountId: string, photoId: string): Promise<string> {
+      const thumbnail = await fakeProvider.getThumbnail(photoId)
+      return `data:image/jpeg;base64,${thumbnail.toString('base64')}`
     },
     async detail(accountId: string, photoId: string): Promise<PhotoDetail> {
       const all = await fakeProvider.getPhotoList(accountId, { page: 1, pageSize: 1000 })
@@ -763,6 +764,7 @@ function bootstrap(window: BrowserWindow): void {
   let directBackup: DirectBackupApi
   let syncManager: SyncApi
   let deleteManager: DeleteApi
+  const previewCache = new DiskPreviewCache(join(app.getPath('userData'), 'preview-cache'))
 
   if (isFakeMode && fakeProvider) {
     photoService = createFakePhotoService(fakeProvider)
@@ -774,7 +776,7 @@ function bootstrap(window: BrowserWindow): void {
       photoRepo: photoIndexRepo,
       albumRepo,
       provider,
-      thumbnailCache: new ThumbnailCache(),
+      previewCache,
     })
     const engine = new DownloadEngine({
       store: downloadHistoryRepo,
@@ -801,8 +803,20 @@ function bootstrap(window: BrowserWindow): void {
       },
       albums: (accountId) => photos.getAlbums(accountId),
       thumbnail: async (accountId, photoId) => {
-        const dataUrl = await photos.getThumbnail(accountId, photoId)
-        return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
+        const startedAt = Date.now()
+        try {
+          const dataUrl = await photos.getThumbnail(accountId, photoId)
+          logger.debug('cloud thumbnail loaded', {
+            module: 'photos', operation: 'thumbnail', outcome: 'succeeded', duration: Date.now() - startedAt,
+          })
+          return dataUrl
+        } catch (error) {
+          logger.warn('cloud thumbnail failed to load', {
+            module: 'photos', operation: 'thumbnail', outcome: 'failed',
+            errorCode: error instanceof Error ? error.name : 'unknown', duration: Date.now() - startedAt,
+          })
+          throw error
+        }
       },
       detail: (accountId, photoId) => photos.getPhotoDetail(accountId, photoId),
     }

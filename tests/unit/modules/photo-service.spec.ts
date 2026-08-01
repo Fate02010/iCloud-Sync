@@ -1,6 +1,6 @@
 import { describe, test, expect, vi } from 'vitest'
 import { PhotoService } from '@electron/modules/photo/photo-service'
-import { ThumbnailCache } from '@electron/utils/thumbnail-cache'
+import type { PreviewCache } from '@electron/utils/preview-cache'
 import { FakeProvider } from '@electron/platform/fake-provider'
 import type {
   PhotoMetadata,
@@ -93,7 +93,12 @@ interface Mocks {
     list: ReturnType<typeof vi.fn>
   }
   provider: FakeProvider
-  thumbnailCache: ThumbnailCache
+  previewCache: {
+    get: ReturnType<typeof vi.fn<PreviewCache['get']>>
+    set: ReturnType<typeof vi.fn<PreviewCache['set']>>
+    clear: ReturnType<typeof vi.fn<PreviewCache['clear']>>
+    setMaxBytes: ReturnType<typeof vi.fn<PreviewCache['setMaxBytes']>>
+  }
   service: PhotoService
 }
 
@@ -118,14 +123,19 @@ function createMocks(options: {
     albums: options.albums ?? [],
     thumbnailBuffer: Buffer.from('fake-thumbnail-bytes'),
   })
-  const thumbnailCache = new ThumbnailCache()
+  const previewCache = {
+    get: vi.fn<PreviewCache['get']>(),
+    set: vi.fn<PreviewCache['set']>(),
+    clear: vi.fn<PreviewCache['clear']>(),
+    setMaxBytes: vi.fn<PreviewCache['setMaxBytes']>(),
+  }
   const service = new PhotoService({
     photoRepo,
     albumRepo,
     provider,
-    thumbnailCache,
+    previewCache,
   })
-  return { photoRepo, albumRepo, provider, thumbnailCache, service }
+  return { photoRepo, albumRepo, provider, previewCache, service }
 }
 
 describe('PhotoService.getPhotoList', () => {
@@ -283,33 +293,37 @@ describe('PhotoService.getPhotoList', () => {
 })
 
 describe('PhotoService.getThumbnail', () => {
-  test('cache hit returns data URL without calling provider', async () => {
+  test('returns a persisted preview before calling the cloud provider', async () => {
     const mocks = createMocks()
     const dataUrl = 'data:image/jpeg;base64,ZmFrZS10aHVtYm5haWw='
-    const key = `${ACCOUNT_ID}:${PHOTO_ID}`
-    mocks.thumbnailCache.set(key, dataUrl)
+    mocks.previewCache.get.mockResolvedValue(dataUrl)
 
     const spy = vi.spyOn(mocks.provider, 'getThumbnail')
 
     const result = await mocks.service.getThumbnail(ACCOUNT_ID, PHOTO_ID)
 
     expect(result).toBe(dataUrl)
+    expect(mocks.previewCache.get).toHaveBeenCalledWith(ACCOUNT_ID, PHOTO_ID, 256)
     expect(spy).not.toHaveBeenCalled()
   })
 
-  test('cache miss fetches from provider and writes to cache', async () => {
+  test('stores a preview without calling downloadOriginal', async () => {
     const mocks = createMocks()
     const spy = vi.spyOn(mocks.provider, 'getThumbnail')
+    const originalSpy = vi.spyOn(mocks.provider, 'downloadOriginal')
+    mocks.previewCache.get.mockResolvedValue(undefined)
 
     const result = await mocks.service.getThumbnail(ACCOUNT_ID, PHOTO_ID)
 
     expect(spy).toHaveBeenCalledWith(PHOTO_ID)
     expect(result).toMatch(/^data:image\/jpeg;base64,/)
-    expect(mocks.thumbnailCache.has(`${ACCOUNT_ID}:${PHOTO_ID}`)).toBe(true)
-
-    spy.mockClear()
-    await mocks.service.getThumbnail(ACCOUNT_ID, PHOTO_ID)
-    expect(spy).not.toHaveBeenCalled()
+    expect(mocks.previewCache.set).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      PHOTO_ID,
+      256,
+      expect.stringMatching(/^data:image\/jpeg;base64,/),
+    )
+    expect(originalSpy).not.toHaveBeenCalled()
   })
 })
 

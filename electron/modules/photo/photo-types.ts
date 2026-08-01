@@ -23,7 +23,7 @@ import type {
   AlbumRow,
   AlbumInput,
 } from '@electron/database/repositories/album-repo'
-import type { ThumbnailCache } from '@electron/utils/thumbnail-cache'
+import type { PreviewCache } from '@electron/utils/preview-cache'
 
 /** 照片筛选条件；与 PhotoListOptions 的非分页字段对齐。 */
 export interface PhotoFilter {
@@ -38,7 +38,7 @@ export interface PhotoServiceOptions {
   photoRepo: Pick<PhotoIndexRepository, 'upsert' | 'list' | 'findById' | 'findByRemoteId'>
   albumRepo: Pick<AlbumRepository, 'upsert' | 'list'>
   provider: Pick<ICloudProvider, 'getPhotoList' | 'getPhotoPage' | 'getAlbumList' | 'getThumbnail'>
-  thumbnailCache: ThumbnailCache
+  previewCache: PreviewCache
 }
 
 /** 远端 PhotoMetadata → 本地 PhotoIndexInput（用于 upsert）。 */
