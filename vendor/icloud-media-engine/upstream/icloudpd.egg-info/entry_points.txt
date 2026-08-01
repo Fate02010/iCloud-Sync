@@ -1,3 +1,0 @@
-[console_scripts]
-icloud = pyicloud_ipd.cmdline:main
-icloudpd = icloudpd.cli:cli
