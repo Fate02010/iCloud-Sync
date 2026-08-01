@@ -13,7 +13,7 @@
  * 使用 FakeProvider 和内存业务模块替代真实依赖。生产构建不会读取此环境变量。
  */
 
-import { app, BrowserWindow, nativeImage, Notification, safeStorage, Tray } from 'electron'
+import { app, BrowserWindow, nativeImage, Notification, safeStorage, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -47,6 +47,11 @@ import { FileLogger } from '@electron/utils/file-logger'
 import { ThumbnailCache } from '@electron/utils/thumbnail-cache'
 import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
 import { resolveTrayIconPath } from '@electron/utils/tray-icon'
+import { resolveEmbeddedEnginePath } from '@electron/modules/engine/embedded-engine-path'
+import { startEmbeddedEngine, type EmbeddedEngineProcess } from '@electron/modules/engine/embedded-engine-process'
+import { LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
+import type { EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
+import { EmbeddedEngineProvider } from '@electron/platform/embedded-engine-provider'
 import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
 import { IcloudPdBackupAgent } from '@electron/modules/download/direct-backup-agent'
@@ -98,6 +103,8 @@ let fileLogger: FileLogger | null = null
 let isFlushingLogs = false
 let trayManager: TrayManager | null = null
 let directBackupManager: DirectBackupManager | null = null
+let embeddedEngine: EmbeddedEngineProcess | null = null
+let embeddedEngineClient: Promise<EmbeddedEngineClient> | null = null
 let trayState: TrayState = { task: null, account: null }
 
 function createWindow(): BrowserWindow {
@@ -640,6 +647,25 @@ class FakeKeychain implements Keychain {
 function bootstrap(window: BrowserWindow): void {
   const logger = createLogger()
 
+  if (app.isPackaged) {
+    try {
+      embeddedEngine = startEmbeddedEngine(resolveEmbeddedEnginePath({
+        isPackaged: true,
+        resourcesPath: process.resourcesPath,
+        platform: process.platform,
+        arch: process.arch,
+      }), join(app.getPath('userData'), 'embedded-media-engine'))
+      embeddedEngineClient = embeddedEngine.ready.then(({ port }) => new LoopbackEmbeddedEngineClient(port, embeddedEngine!.clientToken))
+      void embeddedEngine.ready.catch(error => logger.error('embedded media engine failed to start', {
+        message: error instanceof Error ? error.message : 'unknown error',
+      }))
+    } catch (error) {
+      logger.error('embedded media engine resource unavailable', {
+        message: error instanceof Error ? error.message : 'unknown error',
+      })
+    }
+  }
+
   // 数据库：fake 模式下使用测试隔离目录，避免污染用户数据。
   const dbPath = isFakeMode && process.env.ICLOUD_SYNC_FAKE_DB_DIR
     ? join(process.env.ICLOUD_SYNC_FAKE_DB_DIR, 'icloud-sync.db')
@@ -701,7 +727,9 @@ function bootstrap(window: BrowserWindow): void {
   } else {
     keychain = new SafeStorageKeychain(safeStorage, encryptedSecretRepo)
     const providerFactory = new ProviderFactory({ logger, keychain })
-    provider = providerFactory.create(process.platform)
+    provider = app.isPackaged && embeddedEngineClient
+      ? new EmbeddedEngineProvider(embeddedEngineClient)
+      : providerFactory.create(process.platform)
     auth = new AuthModule({ provider, keychain, logger })
     accountManager = new AccountManager({
       accountRepo,
@@ -858,6 +886,7 @@ function bootstrap(window: BrowserWindow): void {
   }
   trayManager.update(trayState)
 
+  const engineClient = embeddedEngineClient
   const deps: HandlerDeps = {
     auth,
     accountManager,
@@ -871,6 +900,19 @@ function bootstrap(window: BrowserWindow): void {
     downloadHistoryRepo,
     albumRepo,
     provider,
+    engine: engineClient ? {
+      async authorize(): Promise<void> {
+        const { authorizationUrl } = await (await engineClient).authorize()
+        await shell.openExternal(authorizationUrl)
+      },
+      async completeAuthorization(): Promise<AuthResult> {
+        const status = await (await engineClient).authorizationStatus()
+        if (!status.authenticated || !status.appleId || !status.displayName) return { status: 'not_authenticated', error: { code: 'auth:pending_browser', message: 'complete authorization in the browser first' } }
+        const result = accountManager.addAuthorizedAccount({ accountId: status.appleId, appleId: status.appleId, displayName: status.displayName })
+        if ((result.status === 'created' || result.status === 'exists') && result.account) await downloadEngine.recover(result.account.id)
+        return result.account ? { status: 'authenticated', userInfo: { accountId: result.account.id, appleId: result.account.appleId, displayName: result.account.displayName } } : { status: 'not_authenticated', error: result.error }
+      },
+    } : undefined,
     sendEvent,
   }
 
@@ -897,6 +939,7 @@ app.on('activate', () => {
 app.on('before-quit', (event) => {
   trayManager?.prepareToQuit()
   directBackupManager?.stopAll()
+  embeddedEngine?.stop()
   if (!fileLogger || isFlushingLogs) return
   event.preventDefault()
   isFlushingLogs = true

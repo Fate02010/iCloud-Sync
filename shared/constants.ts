@@ -35,6 +35,8 @@ export const IPC_CHANNELS = {
   AUTH_LOGIN: 'auth:login',
   AUTH_VERIFY_2FA: 'auth:verify-2fa',
   AUTH_LOGOUT: 'auth:logout',
+  ENGINE_AUTHORIZE: 'engine:authorize',
+  ENGINE_COMPLETE_AUTHORIZATION: 'engine:complete-authorization',
   // Auth: main -> renderer
   AUTH_STATUS_CHANGED: 'auth:status-changed',
 

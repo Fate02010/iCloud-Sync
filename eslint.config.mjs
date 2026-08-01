@@ -63,6 +63,13 @@ export default [
     },
   },
   {
-    ignores: ['dist/', 'dist-electron/', 'node_modules/'],
+    ignores: [
+      'dist/', 'dist-electron/', 'node_modules/', 'vendor/',
+      '.embedded-media-engine-venv/', '.embedded-media-engine-work/', '.embedded-media-engine-spec/',
+    ],
+  },
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node } },
   },
 ]

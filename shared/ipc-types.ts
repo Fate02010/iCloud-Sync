@@ -4,6 +4,10 @@ export interface ElectronAPI {
     verify2FA(code: string): Promise<AuthResult>
     logout(accountId: string): Promise<void>
   }
+  engine?: {
+    authorize(): Promise<void>
+    completeAuthorization(): Promise<AuthResult>
+  }
   account: {
     list(): Promise<AccountInfo[]>
     switch(accountId: string): Promise<SwitchResult>
