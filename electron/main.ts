@@ -50,7 +50,7 @@ import { resolveTrayIconPath } from '@electron/utils/tray-icon'
 import { resolveEmbeddedEnginePath } from '@electron/modules/engine/embedded-engine-path'
 import { startEmbeddedEngine, type EmbeddedEngineProcess } from '@electron/modules/engine/embedded-engine-process'
 import { LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
-import type { EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
+import type { EmbeddedAuthorizationFailure, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 import { EmbeddedEngineProvider } from '@electron/platform/embedded-engine-provider'
 import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
@@ -887,6 +887,7 @@ function bootstrap(window: BrowserWindow): void {
   trayManager.update(trayState)
 
   const engineClient = embeddedEngineClient
+  let lastBrowserAuthorizationFailure: EmbeddedAuthorizationFailure | undefined
   const deps: HandlerDeps = {
     auth,
     accountManager,
@@ -918,7 +919,21 @@ function bootstrap(window: BrowserWindow): void {
       },
       async completeAuthorization(): Promise<AuthResult> {
         const status = await (await engineClient).authorizationStatus()
-        if (!status.authenticated || !status.appleId || !status.displayName) return { status: 'not_authenticated', error: { code: 'auth:pending_browser', message: 'complete authorization in the browser first' } }
+        if (!status.authenticated || !status.appleId || !status.displayName) {
+          if (status.lastFailure && status.lastFailure !== lastBrowserAuthorizationFailure) {
+            lastBrowserAuthorizationFailure = status.lastFailure
+            logger.warn('browser authorization failed', {
+              module: 'embedded-engine', operation: 'browser-authorization', outcome: 'failed', errorCode: status.lastFailure,
+            })
+          }
+          return {
+            status: 'not_authenticated',
+            error: status.lastFailure
+              ? { code: `auth:${status.lastFailure}`, message: browserAuthorizationFailureMessage(status.lastFailure) }
+              : { code: 'auth:pending_browser', message: 'complete authorization in the browser first' },
+          }
+        }
+        lastBrowserAuthorizationFailure = undefined
         const result = accountManager.addAuthorizedAccount({ accountId: status.appleId, appleId: status.appleId, displayName: status.displayName })
         if ((result.status === 'created' || result.status === 'exists') && result.account) await downloadEngine.recover(result.account.id)
         return result.account ? { status: 'authenticated', userInfo: { accountId: result.account.id, appleId: result.account.appleId, displayName: result.account.displayName } } : { status: 'not_authenticated', error: result.error }
@@ -928,6 +943,19 @@ function bootstrap(window: BrowserWindow): void {
   }
 
   registerHandlers(deps)
+}
+
+function browserAuthorizationFailureMessage(failure: EmbeddedAuthorizationFailure): string {
+  const messages: Record<EmbeddedAuthorizationFailure, string> = {
+    authorization_failed: 'Apple 暂未接受本次授权请求，请稍后重试。',
+    credentials_rejected: 'Apple 未接受本次登录。请确认 Apple ID、密码及账户安全状态后重试。',
+    icloud_not_activated: '此 Apple ID 尚未启用所需的 iCloud 服务。',
+    legacy_two_step: '此账户使用旧版两步验证，暂不受支持。',
+    network_unavailable: '无法连接 Apple 服务。请检查网络、VPN 或代理设置后重试。',
+    region_mismatch: '所选 iCloud 服务区域与此账户不一致。请切换账号地区后重试。',
+    service_unavailable: 'Apple iCloud 服务暂时不可用，请稍后重试。',
+  }
+  return messages[failure]
 }
 
 app.whenReady().then(() => {

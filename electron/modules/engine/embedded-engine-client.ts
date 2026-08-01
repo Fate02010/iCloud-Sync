@@ -1,4 +1,4 @@
-import type { CloudAlbum, CloudFilters, CloudMedia, CloudMediaPage, EmbeddedEngineClient } from './engine-types'
+import type { CloudAlbum, CloudFilters, CloudMedia, CloudMediaPage, EmbeddedAuthorizationFailure, EmbeddedAuthorizationStatus, EmbeddedEngineClient } from './engine-types'
 
 type FetchLike = typeof fetch
 
@@ -20,10 +20,10 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
     return assertAuthorization(await response.json())
   }
 
-  async authorizationStatus(): Promise<{ authenticated: boolean; appleId?: string; displayName?: string }> {
+  async authorizationStatus(): Promise<EmbeddedAuthorizationStatus> {
     const value = await this.json('/auth/status')
     if (!isRecord(value) || typeof value.authenticated !== 'boolean') throw new EmbeddedEngineClientError('malformed authorization status')
-    if (!value.authenticated) return { authenticated: false }
+    if (!value.authenticated) return { authenticated: false, ...(value.lastFailure === undefined ? {} : { lastFailure: assertFailureCode(value.lastFailure) }) }
     if (typeof value.appleId !== 'string' || typeof value.displayName !== 'string') throw new EmbeddedEngineClientError('malformed authorization identity')
     return { authenticated: true, appleId: value.appleId, displayName: value.displayName }
   }
@@ -64,6 +64,12 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
     rejectSecretKeys(data)
     return data
   }
+}
+
+function assertFailureCode(value: unknown): EmbeddedAuthorizationFailure {
+  const codes = ['authorization_failed', 'credentials_rejected', 'icloud_not_activated', 'legacy_two_step', 'network_unavailable', 'region_mismatch', 'service_unavailable'] as const
+  if (!codes.includes(value as EmbeddedAuthorizationFailure)) throw new EmbeddedEngineClientError('malformed authorization failure')
+  return value as EmbeddedAuthorizationFailure
 }
 
 function assertAuthorization(value: unknown): { authorizationUrl: string } {

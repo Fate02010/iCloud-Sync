@@ -14,6 +14,7 @@ from typing import NoReturn
 from pyicloud_ipd.base import PyiCloudService
 from pyicloud_ipd.asset_version import AssetVersionSize
 
+from api.authorization_errors import classify_authorization_error
 from api.authorization_page import PageState, render_authorization_page
 
 
@@ -22,6 +23,8 @@ def serve(token: str) -> NoReturn:
         "icloud": None,
         "authorization_state": "not_authenticated",
         "browser_flow": None,
+        "selected_domain": "com",
+        "last_failure": None,
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -99,14 +102,20 @@ def serve(token: str) -> NoReturn:
         def _submit_credentials(self, fields: dict[str, list[str]]) -> None:
             apple_id = fields.get("apple_id", [""])[0]
             password = fields.get("password", [""])[0]
+            domain = fields.get("domain", ["com"])[0]
             if not apple_id or not password:
-                self._authorization_page("credentials", "请输入 Apple ID 和密码。")
+                self._authorization_page("credentials", "请输入 Apple ID 和密码。", domain)
                 return
+            if domain not in {"com", "cn"}:
+                self._authorization_page("credentials", "请选择有效的账号地区。")
+                return
+            state["selected_domain"] = domain
+            state["last_failure"] = None
             try:
                 cookie_directory = os.environ.get("ICLOUD_ENGINE_DATA_DIR")
                 if cookie_directory:
                     Path(cookie_directory).mkdir(mode=0o700, parents=True, exist_ok=True)
-                icloud = PyiCloudService("com", apple_id, lambda: password, cookie_directory=cookie_directory)
+                icloud = PyiCloudService(domain, apple_id, lambda: password, cookie_directory=cookie_directory)
                 state["icloud"] = icloud
                 if icloud.requires_2fa:
                     icloud.trigger_push_notification()
@@ -116,14 +125,18 @@ def serve(token: str) -> NoReturn:
                 if icloud.requires_2sa:
                     state["icloud"] = None
                     state["authorization_state"] = "not_authenticated"
+                    state["last_failure"] = "legacy_two_step"
                     self._authorization_page("error", "该 Apple ID 使用不受支持的旧版两步验证，请改用支持双重认证的账号。")
                     return
                 state["authorization_state"] = "authenticated"
+                state["last_failure"] = None
                 self._authorization_page("success")
-            except Exception:
+            except Exception as error:
                 state["icloud"] = None
                 state["authorization_state"] = "not_authenticated"
-                self._authorization_page("error", "无法完成授权，请检查账号信息和网络连接后重试。")
+                failure = classify_authorization_error(error)
+                state["last_failure"] = failure.code
+                self._authorization_page("error", failure.message, domain)
 
         def _verify_2fa(self, code: str) -> None:
             icloud = state.get("icloud")
@@ -142,12 +155,13 @@ def serve(token: str) -> NoReturn:
             except Exception:
                 self._authorization_page("two_factor", "暂时无法验证该验证码，请稍后重试。")
 
-        def _authorization_page(self, page_state: PageState = "credentials", message: str = "") -> None:
+        def _authorization_page(self, page_state: PageState = "credentials", message: str = "", domain: str | None = None) -> None:
             flow = state.get("browser_flow")
             if not isinstance(flow, str):
                 self._json(HTTPStatus.FORBIDDEN, {"error": "authorization_not_started"})
                 return
-            body = render_authorization_page(flow, page_state, message)
+            selected_domain = domain or state.get("selected_domain", "com")
+            body = render_authorization_page(flow, page_state, message, selected_domain if selected_domain in {"com", "cn"} else "com")
             self._html(HTTPStatus.OK, body)
 
         def _html(self, status: HTTPStatus, body: bytes) -> None:
@@ -245,6 +259,7 @@ def find_asset(icloud: object, media_id: str):
 def auth_status(state: dict[str, object]) -> dict[str, object]:
     icloud = state.get("icloud")
     if state.get("authorization_state") != "authenticated" or icloud is None:
-        return {"authenticated": False}
+        failure = state.get("last_failure")
+        return {"authenticated": False, **({"lastFailure": failure} if isinstance(failure, str) else {})}
     apple_id = getattr(icloud, "apple_id", "")
     return {"authenticated": True, "appleId": apple_id, "displayName": apple_id}

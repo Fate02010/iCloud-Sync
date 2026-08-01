@@ -8,12 +8,12 @@ from typing import Literal
 PageState = Literal["credentials", "two_factor", "success", "error"]
 
 
-def render_authorization_page(flow: str, state: PageState, message: str = "") -> bytes:
+def render_authorization_page(flow: str, state: PageState, message: str = "", domain: str = "com") -> bytes:
     """Render a self-contained, non-networked authorization page."""
     safe_flow = escape(flow, quote=True)
     safe_message = escape(message or default_message(state))
     state_name = "two-factor" if state == "two_factor" else state
-    form = render_form(safe_flow, state)
+    form = render_form(safe_flow, state, domain)
     notice_class = "notice error" if state == "error" else "notice"
     body = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -37,7 +37,7 @@ def default_message(state: PageState) -> str:
     return messages[state]
 
 
-def render_form(flow: str, state: PageState) -> str:
+def render_form(flow: str, state: PageState, domain: str = "com") -> str:
     if state == "success":
         return '<div class="success-mark" aria-hidden="true">✓</div><p class="success-copy">iCloud Sync 将自动检测此授权结果。</p>'
     if state == "two_factor":
@@ -45,10 +45,13 @@ def render_form(flow: str, state: PageState) -> str:
 <input name="flow" type="hidden" value="{flow}"><label for="verification-code">验证码</label>
 <input id="verification-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{{6}}" placeholder="输入 6 位验证码" required autofocus>
 <button type="submit" data-submit>验证并继续</button></form>"""
+    global_selected = " selected" if domain != "cn" else ""
+    china_selected = " selected" if domain == "cn" else ""
     return f"""<form method="post" class="auth-form"><input name="flow" type="hidden" value="{flow}">
 <label for="apple-id">Apple ID</label><input id="apple-id" name="apple_id" type="email" autocomplete="username" placeholder="name@example.com" required autofocus>
 <label for="password">密码</label><div class="password-field"><input id="password" name="password" type="password" autocomplete="current-password" placeholder="输入密码" required>
 <button type="button" class="password-toggle" data-password-toggle aria-label="显示密码" aria-pressed="false">显示</button></div>
+<label for="domain">账号地区</label><select id="domain" name="domain"><option value="com"{global_selected}>全球（默认）</option><option value="cn"{china_selected}>中国大陆</option></select>
 <button type="submit" data-submit>继续</button></form>"""
 
 
@@ -69,8 +72,8 @@ h1 { margin: 5px 0 12px; color: #1d1d1f; font-size: 34px; letter-spacing: -.04em
 .notice { min-height: 22px; margin: 0 0 20px; color: #3a3a3c; font-size: 14px; line-height: 1.5; text-align: center; }
 .notice.error { padding: 10px 12px; border-radius: 10px; color: #b42318; background: #fff2f0; text-align: left; }
 .auth-form { display: grid; gap: 9px; } label { margin-top: 4px; color: #3a3a3c; font-size: 13px; font-weight: 600; }
-input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid transparent; border-radius: 12px; outline: none; color: #1d1d1f; background: #f5f5f7; font: inherit; font-size: 16px; transition: border-color .15s, box-shadow .15s, background .15s; }
-input::placeholder { color: #86868b; } input:focus { border-color: #0071e3; background: #fff; box-shadow: 0 0 0 4px rgba(0,113,227,.14); }
+input, select { width: 100%; height: 48px; padding: 0 14px; border: 1px solid transparent; border-radius: 12px; outline: none; color: #1d1d1f; background: #f5f5f7; font: inherit; font-size: 16px; transition: border-color .15s, box-shadow .15s, background .15s; }
+input::placeholder { color: #86868b; } input:focus, select:focus { border-color: #0071e3; background: #fff; box-shadow: 0 0 0 4px rgba(0,113,227,.14); }
 .password-field { position: relative; } .password-field input { padding-right: 68px; }
 .password-toggle { position: absolute; top: 7px; right: 7px; width: auto; height: 34px; padding: 0 10px; color: #0071e3; background: transparent; font-size: 13px; font-weight: 600; }
 button { width: 100%; height: 50px; margin-top: 12px; border: 0; border-radius: 12px; color: #fff; background: #0071e3; cursor: pointer; font: inherit; font-size: 16px; font-weight: 650; transition: transform .15s, background .15s, opacity .15s; }

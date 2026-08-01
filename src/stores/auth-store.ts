@@ -73,7 +73,10 @@ export const useAuthStore = defineStore('auth', () => {
   async function checkBrowserAuthorization(): Promise<boolean> {
     if (!window.electronAPI.engine) throw new Error('embedded engine is unavailable')
     const result = await window.electronAPI.engine.completeAuthorization()
-    if (result.status !== 'authenticated') return false
+    if (result.status !== 'authenticated') {
+      if (result.error?.code !== 'auth:pending_browser') applyResult(result)
+      return false
+    }
     applyResult(result)
     return true
   }

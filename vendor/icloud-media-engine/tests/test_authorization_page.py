@@ -2,6 +2,13 @@ import unittest
 from pathlib import Path
 
 from api.authorization_page import render_authorization_page
+from api.authorization_errors import classify_authorization_error
+from pyicloud_ipd.exceptions import (
+    PyiCloudConnectionErrorException,
+    PyiCloudConnectionException,
+    PyiCloudFailedLoginException,
+    PyiCloudServiceUnavailableException,
+)
 
 
 class AuthorizationPageTests(unittest.TestCase):
@@ -14,8 +21,17 @@ class AuthorizationPageTests(unittest.TestCase):
         self.assertIn('name="password"', page)
         self.assertIn('type="password"', page)
         self.assertIn('data-password-toggle', page)
+        self.assertIn('name="domain"', page)
+        self.assertIn('value="com" selected', page)
+        self.assertIn('value="cn"', page)
         self.assertIn('name="flow" type="hidden"', page)
         self.assertNotIn("127.0.0.1", page)
+
+    def test_credential_page_keeps_the_selected_icloud_region(self) -> None:
+        page = render_authorization_page("a" * 43, "credentials", domain="cn").decode()
+
+        self.assertIn('value="cn" selected', page)
+        self.assertNotIn('value="com" selected', page)
 
     def test_two_factor_page_has_six_digit_autocomplete_input(self) -> None:
         page = render_authorization_page("a" * 43, "two_factor", "验证码已发送。").decode()
@@ -36,8 +52,14 @@ class AuthorizationPageTests(unittest.TestCase):
         server_source = Path("vendor/icloud-media-engine/api/server.py").read_text(encoding="utf-8")
 
         self.assertIn("from api.authorization_page import", server_source)
-        self.assertIn("render_authorization_page(flow, page_state, message)", server_source)
+        self.assertIn("render_authorization_page(flow, page_state, message, selected_domain", server_source)
         self.assertNotIn('<form method=\\"post\\">', server_source)
+
+    def test_authentication_failures_are_safe_and_actionable(self) -> None:
+        self.assertEqual(classify_authorization_error(PyiCloudFailedLoginException()).code, "credentials_rejected")
+        self.assertEqual(classify_authorization_error(PyiCloudConnectionErrorException()).code, "network_unavailable")
+        self.assertEqual(classify_authorization_error(PyiCloudServiceUnavailableException()).code, "service_unavailable")
+        self.assertEqual(classify_authorization_error(PyiCloudConnectionException()).code, "region_mismatch")
 
 
 if __name__ == "__main__":

@@ -23,9 +23,25 @@ export interface CloudAlbum {
   mediaCount: number
 }
 
+export type EmbeddedAuthorizationFailure =
+  | 'authorization_failed'
+  | 'credentials_rejected'
+  | 'icloud_not_activated'
+  | 'legacy_two_step'
+  | 'network_unavailable'
+  | 'region_mismatch'
+  | 'service_unavailable'
+
+export interface EmbeddedAuthorizationStatus {
+  authenticated: boolean
+  appleId?: string
+  displayName?: string
+  lastFailure?: EmbeddedAuthorizationFailure
+}
+
 export interface EmbeddedEngineClient {
   authorize(): Promise<{ authorizationUrl: string }>
-  authorizationStatus(): Promise<{ authenticated: boolean; appleId?: string; displayName?: string }>
+  authorizationStatus(): Promise<EmbeddedAuthorizationStatus>
   listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage>
   listAlbums(): Promise<CloudAlbum[]>
   thumbnail(mediaId: string, size: 256 | 512): Promise<Buffer>

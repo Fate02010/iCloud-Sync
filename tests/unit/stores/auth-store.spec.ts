@@ -137,6 +137,20 @@ describe('authStore', () => {
     expect(store.error).toEqual({ code: 'auth:browser_launch_failed', message: launchFailure.message })
   })
 
+  test('preserves a browser authorization failure for the login form to display', async () => {
+    window.electronAPI.engine = {
+      authorize: vi.fn(),
+      completeAuthorization: vi.fn().mockResolvedValue({
+        status: 'not_authenticated',
+        error: { code: 'auth:region_mismatch', message: '所选 iCloud 服务区域与此账户不一致。请切换账号地区后重试。' },
+      } satisfies AuthResult),
+    }
+
+    await expect(useAuthStore().checkBrowserAuthorization()).resolves.toBe(false)
+    expect(useAuthStore().status).toBe('not_authenticated')
+    expect(useAuthStore().error?.code).toBe('auth:region_mismatch')
+  })
+
   test('logout resets state to not_authenticated', async () => {
     ;(window.electronAPI.auth.login as ReturnType<typeof vi.fn>).mockResolvedValue({
       status: 'authenticated',
