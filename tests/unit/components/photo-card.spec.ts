@@ -1,0 +1,69 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createI18n } from 'vue-i18n'
+import PhotoCard from '@/components/photo/photo-card.vue'
+import zhCN from '@/locales/zh-CN.json'
+import enUS from '@/locales/en-US.json'
+import type { PhotoMetadata } from '@shared/ipc-types'
+
+const thumbnail = vi.fn<(photoId: string) => Promise<string>>()
+const observerCallbacks: Array<IntersectionObserverCallback> = []
+
+class FakeIntersectionObserver {
+  constructor(callback: IntersectionObserverCallback) {
+    observerCallbacks.push(callback)
+  }
+
+  observe(): void {}
+  disconnect(): void {}
+  unobserve(): void {}
+  takeRecords(): IntersectionObserverEntry[] { return [] }
+}
+
+const photo: PhotoMetadata = {
+  id: 'photo-1',
+  remoteId: 'remote-1',
+  filename: 'photo.jpg',
+  fileType: 'photo',
+  mimeType: 'image/jpeg',
+  fileSize: 100,
+  width: 10,
+  height: 10,
+  takenAt: '2026-08-01T00:00:00.000Z',
+  downloaded: false,
+}
+
+function makeI18n() {
+  return createI18n({
+    legacy: false,
+    locale: 'zh-CN',
+    messages: { 'zh-CN': zhCN, 'en-US': enUS },
+  })
+}
+
+afterEach(() => {
+  observerCallbacks.splice(0)
+  thumbnail.mockReset()
+})
+
+describe('PhotoCard', () => {
+  test('replaces a skeleton with an image after a thumbnail resolves', async () => {
+    const dataUrl = 'data:image/jpeg;base64,QQ=='
+    thumbnail.mockResolvedValue(dataUrl)
+    Object.assign(window, { electronAPI: { photo: { thumbnail } } })
+
+    const wrapper = mount(PhotoCard, {
+      props: { photo, accountId: 'account-a', selected: false },
+      global: { plugins: [makeI18n()] },
+    })
+    const callback = observerCallbacks[0]
+    callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(wrapper.find('img.thumb').attributes('src')).toBe(dataUrl)
+    expect(wrapper.find('.thumb.skeleton').exists()).toBe(false)
+  })
+})
+
+vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)

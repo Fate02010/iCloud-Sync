@@ -142,6 +142,7 @@ async function handleDownload(): Promise<void> {
       <VirtualScroller
         v-if="useVirtualMode"
         :photos="photoStore.photos"
+        :account-id="accountStore.currentAccount?.id ?? ''"
         :selected-ids="selection.selectedIds.value"
         @toggle-select="selection.toggleSelect($event)"
         @open="openDetail"
@@ -150,6 +151,7 @@ async function handleDownload(): Promise<void> {
       <PhotoGrid
         v-else
         :photos="photoStore.photos"
+        :account-id="accountStore.currentAccount?.id ?? ''"
         :selected-ids="selection.selectedIds.value"
         @toggle-select="selection.toggleSelect($event)"
         @open="openDetail"

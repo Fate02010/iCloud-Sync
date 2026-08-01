@@ -14,6 +14,7 @@ import PhotoCard from './photo-card.vue'
 
 const props = defineProps<{
   photos: PhotoMetadata[]
+  accountId: string
   selectedIds: Set<string>
 }>()
 
@@ -73,6 +74,7 @@ function monthLabel(m: number): string {
           v-for="photo in group.photos"
           :key="photo.id"
           :photo="photo"
+          :account-id="props.accountId"
           :selected="props.selectedIds.has(photo.id)"
           @toggle-select="$emit('toggle-select', photo.id)"
           @open="$emit('open', photo.id)"

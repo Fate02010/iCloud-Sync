@@ -4,15 +4,17 @@
  *
  * 设计要点（对齐 docs/详细功能设计文档.md §3.2）：
  * - 点击卡片主体打开详情；点击勾选按钮切换选择。
- * - 缩略图占位用基于 id 的稳定渐变色，待 thumbnailUrl 注入后切换。
+ * - 进入可见区后按队列请求 256px 云端缩略图，骨架屏完成后切换为图片。
  * - 视频卡片右下角显示播放图标徽章；已下载显示已下载徽章。
  */
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PhotoMetadata } from '@shared/ipc-types'
+import { useThumbnailQueue } from '@/composables/use-thumbnail-queue'
 
 const props = defineProps<{
   photo: PhotoMetadata
+  accountId: string
   selected: boolean
 }>()
 
@@ -22,20 +24,70 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
+const thumbnailQueue = useThumbnailQueue()
+const cardRef = ref<HTMLElement | null>(null)
+const isVisible = ref(false)
+const thumbnailState = computed(() => thumbnailQueue.stateFor(props.accountId, props.photo.id).value)
+const thumbnailSource = computed(() => thumbnailQueue.sourceFor(props.accountId, props.photo.id).value)
 
-const placeholderGradient = computed(() => {
-  const hue = props.photo.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) % 360
-  return `linear-gradient(135deg, hsl(${hue}, 70%, 65%), hsl(${(hue + 60) % 360}, 70%, 55%))`
+function enqueueThumbnail(): void {
+  thumbnailQueue.enqueue(props.accountId, props.photo.id, 0)
+}
+
+function retryThumbnail(): void {
+  thumbnailQueue.retry(props.accountId, props.photo.id)
+}
+
+let observer: IntersectionObserver | null = null
+
+onMounted(() => {
+  if (!cardRef.value || typeof IntersectionObserver === 'undefined') return
+  observer = new IntersectionObserver((entries) => {
+    const entry = entries[0]
+    isVisible.value = entry?.isIntersecting ?? false
+    if (isVisible.value) enqueueThumbnail()
+    else thumbnailQueue.cancel(props.accountId, props.photo.id)
+  }, { rootMargin: '100% 0px' })
+  observer.observe(cardRef.value)
+})
+
+watch(
+  () => [props.accountId, props.photo.id] as const,
+  ([accountId, photoId], [previousAccountId, previousPhotoId]) => {
+    thumbnailQueue.cancel(previousAccountId, previousPhotoId)
+    if (isVisible.value) thumbnailQueue.enqueue(accountId, photoId, 0)
+  },
+)
+
+onUnmounted(() => {
+  observer?.disconnect()
+  thumbnailQueue.cancel(props.accountId, props.photo.id)
 })
 </script>
 
 <template>
   <div
+    ref="cardRef"
     class="photo-card"
     :class="{ selected: props.selected }"
     @click="$emit('open')"
   >
-    <div class="thumb" :style="{ background: placeholderGradient }"></div>
+    <img
+      v-if="thumbnailState === 'ready' && thumbnailSource"
+      class="thumb"
+      :src="thumbnailSource"
+      :alt="props.photo.filename"
+    >
+    <div v-else class="thumb skeleton" aria-hidden="true"></div>
+
+    <button
+      v-if="thumbnailState === 'failed'"
+      class="thumbnail-retry"
+      type="button"
+      @click.stop="retryThumbnail"
+    >
+      {{ t('photos.retry') }}
+    </button>
 
     <button
       class="check"
@@ -79,6 +131,33 @@ const placeholderGradient = computed(() => {
 .thumb {
   width: 100%;
   height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.skeleton {
+  background: linear-gradient(100deg, var(--color-overlay) 25%, rgba(255, 255, 255, 0.72) 45%, var(--color-overlay) 65%);
+  background-size: 220% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.thumbnail-retry {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.58);
+  color: #fff;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+@keyframes shimmer {
+  to { background-position: -220% 0; }
 }
 
 .check {
