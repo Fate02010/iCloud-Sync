@@ -23,6 +23,11 @@ const api: ElectronAPI = {
     thumbnail: (photoId) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_THUMBNAIL, photoId),
     detail: (photoId) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_DETAIL, photoId),
   },
+  previewCache: {
+    getLimitMB: () => ipcRenderer.invoke(IPC_CHANNELS.PREVIEW_CACHE_GET_LIMIT),
+    setLimitMB: (value) => ipcRenderer.invoke(IPC_CHANNELS.PREVIEW_CACHE_SET_LIMIT, value),
+    clear: () => ipcRenderer.invoke(IPC_CHANNELS.PREVIEW_CACHE_CLEAR),
+  },
   download: {
     start: (fileIds, targetDir) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_START, fileIds, targetDir),
     pause: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_PAUSE, taskId),

@@ -23,6 +23,7 @@ import type {
   StorageInfo,
   AccountSettings,
   DirectBackupStatus,
+  PreviewCacheLimitMB,
 } from '@shared/ipc-types'
 import type { AuthModule } from '@electron/modules/auth/auth-module'
 import type { AccountManager } from '@electron/modules/account/account-manager'
@@ -45,6 +46,7 @@ import { registerSystemHandlers } from './handlers/system-handlers'
 import { registerSettingsHandlers } from './handlers/settings-handlers'
 import { registerHistoryHandlers } from './handlers/history-handlers'
 import { registerDirectBackupHandlers } from './handlers/direct-backup-handlers'
+import { registerPreviewCacheHandlers } from './handlers/preview-cache-handlers'
 
 /** 共享错误类型：handler 抛出此错误，由 wrapHandler 转为 { code, message } 透传到渲染进程。 */
 export class HandlerError extends Error {
@@ -108,6 +110,12 @@ export interface EngineApi {
   completeAuthorization(): Promise<AuthResult>
 }
 
+export interface PreviewCacheApi {
+  getLimitMB(): Promise<PreviewCacheLimitMB>
+  setLimitMB(value: PreviewCacheLimitMB): Promise<void>
+  clear(): Promise<void>
+}
+
 export interface HandlerDeps {
   auth: AuthApi
   accountManager: AccountApi
@@ -121,6 +129,7 @@ export interface HandlerDeps {
   downloadHistoryRepo: HistoryApi
   albumRepo: AlbumApi
   provider: ICloudProvider
+  previewCache: PreviewCacheApi
   engine?: EngineApi
   /** 向渲染进程推送事件；channel 必须在 MAIN_TO_RENDERER_CHANNELS 内。 */
   sendEvent: (channel: string, ...args: unknown[]) => void
@@ -192,6 +201,7 @@ export function registerHandlers(deps: HandlerDeps, ipc: IpcMain = ipcMain): voi
   })
   registerAccountHandlers(deps, register)
   registerPhotoHandlers(deps, register)
+  registerPreviewCacheHandlers(deps, register)
   registerDownloadHandlers(deps, register)
   registerDirectBackupHandlers(deps, register)
   registerSyncHandlers(deps, register)

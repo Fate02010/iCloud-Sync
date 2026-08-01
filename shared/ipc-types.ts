@@ -19,6 +19,11 @@ export interface ElectronAPI {
     thumbnail(photoId: string): Promise<string>
     detail(photoId: string): Promise<PhotoDetail>
   }
+  previewCache: {
+    getLimitMB(): Promise<PreviewCacheLimitMB>
+    setLimitMB(value: PreviewCacheLimitMB): Promise<void>
+    clear(): Promise<void>
+  }
   download: {
     start(fileIds: string[], targetDir: string): Promise<string>
     pause(taskId: string): Promise<void>
@@ -52,6 +57,8 @@ export interface ElectronAPI {
     detail(taskId: string): Promise<HistoryTaskDetail>
   }
 }
+
+export type PreviewCacheLimitMB = 512 | 1024 | 2048 | 5120
 
 export interface MainToRendererEvents {
   'auth:status-changed': (status: AuthStatus) => void

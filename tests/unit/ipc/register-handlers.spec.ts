@@ -6,6 +6,7 @@ import type {
   AuthResult,
   AuthStatus,
   DiskSpaceInfo,
+  PreviewCacheLimitMB,
 } from '@shared/ipc-types'
 import type { ICloudProvider } from '@electron/platform/icloud-provider'
 
@@ -152,6 +153,11 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
       free: 50,
     })),
   } as unknown as ICloudProvider
+  const previewCache = {
+    getLimitMB: vi.fn(async (): Promise<PreviewCacheLimitMB> => 2048),
+    setLimitMB: vi.fn(async () => undefined),
+    clear: vi.fn(async () => undefined),
+  }
   const sendEvent = vi.fn()
 
   return {
@@ -167,6 +173,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
     downloadHistoryRepo,
     albumRepo,
     provider,
+    previewCache,
     sendEvent,
     ...overloads,
   }
@@ -215,6 +222,18 @@ describe('registerHandlers recovery', () => {
     ).resolves.toMatchObject({ status: 'authenticated' })
 
     expect(deps.downloadEngine.recover).toHaveBeenCalledWith('acc-1')
+  })
+})
+
+describe('registerHandlers preview cache validation', () => {
+  test('accepts only documented cache limits through IPC', async () => {
+    const deps = makeDeps()
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.PREVIEW_CACHE_SET_LIMIT, 2048)).resolves.toBeUndefined()
+    expect(deps.previewCache.setLimitMB).toHaveBeenCalledWith(2048)
+    await expect(invoke(IPC_CHANNELS.PREVIEW_CACHE_SET_LIMIT, 300))
+      .rejects.toMatchObject({ code: 'preview-cache:invalid_limit' })
   })
 })
 

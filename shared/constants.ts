@@ -16,6 +16,7 @@ export const PROGRESS_THROTTLE_MS = 500
 export const THUMBNAIL_CACHE_MAX_MB = 500
 export const CLOUD_MEDIA_PAGE_SIZE = 50
 export const DEFAULT_PREVIEW_CACHE_MAX_MB = 2048
+export const PREVIEW_CACHE_LIMITS_MB = [512, 1024, 2048, 5120] as const
 export const DISK_SPACE_WARNING_DEFAULT_GB = 10
 
 export const LOCKOUT_DURATION_MS = 5 * 60 * 1000
@@ -54,6 +55,9 @@ export const IPC_CHANNELS = {
   PHOTO_ALBUMS: 'photo:albums',
   PHOTO_THUMBNAIL: 'photo:thumbnail',
   PHOTO_DETAIL: 'photo:detail',
+  PREVIEW_CACHE_GET_LIMIT: 'preview-cache:get-limit',
+  PREVIEW_CACHE_SET_LIMIT: 'preview-cache:set-limit',
+  PREVIEW_CACHE_CLEAR: 'preview-cache:clear',
 
   // Download: renderer -> main
   DOWNLOAD_START: 'download:start',

@@ -12,7 +12,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings-store'
-import type { AccountSettings, DirectBackupStatus } from '@shared/ipc-types'
+import type { AccountSettings, DirectBackupStatus, PreviewCacheLimitMB } from '@shared/ipc-types'
+import { PREVIEW_CACHE_LIMITS_MB } from '@shared/constants'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 
@@ -50,6 +51,8 @@ const directBackupError = ref('')
 let directBackupStatusTimer: ReturnType<typeof setInterval> | undefined
 
 const settings = computed<AccountSettings | null>(() => store.settings)
+const previewCacheLimit = computed(() => store.previewCacheLimitMB)
+const previewCacheLimits = PREVIEW_CACHE_LIMITS_MB
 
 function syncFromStore(): void {
   const s = settings.value
@@ -65,6 +68,7 @@ watch(settings, syncFromStore, { deep: true })
 
 onMounted(async () => {
   await store.load()
+  await store.loadPreviewCacheLimit()
   syncFromStore()
   store.applyTheme()
   locale.value = language.value
@@ -109,6 +113,15 @@ async function changeLanguage(value: AccountSettings['language']): Promise<void>
   language.value = value
   locale.value = value
   await store.update({ language: value })
+}
+
+async function changePreviewCacheLimit(value: PreviewCacheLimitMB): Promise<void> {
+  await store.setPreviewCacheLimit(value)
+}
+
+async function clearPreviewCache(): Promise<void> {
+  if (!window.confirm(t('settings.clearPreviewCacheConfirm'))) return
+  await store.clearPreviewCache()
 }
 
 async function refreshDirectBackupStatus(): Promise<void> {
@@ -210,6 +223,30 @@ function getDirectBackupErrorMessage(error: unknown): string {
                 {{ opt.label }}
               </option>
             </select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-content">
+              <div class="setting-label">{{ t('settings.thumbnailCache') }}</div>
+              <div class="setting-desc">{{ t('settings.previewCacheDescription') }}</div>
+            </div>
+            <select
+              class="setting-select"
+              :value="previewCacheLimit"
+              @change="changePreviewCacheLimit(Number(($event.target as HTMLSelectElement).value) as PreviewCacheLimitMB)"
+            >
+              <option v-for="limit in previewCacheLimits" :key="limit" :value="limit">
+                {{ t('settings.previewCacheSize', { size: limit >= 1024 ? `${limit / 1024} GiB` : `${limit} MiB` }) }}
+              </option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-content">
+              <div class="setting-label">{{ t('settings.clearPreviewCache') }}</div>
+              <div class="setting-desc">{{ t('settings.clearPreviewCacheDescription') }}</div>
+            </div>
+            <button class="clear-cache-btn" type="button" @click="clearPreviewCache">
+              {{ t('settings.clearCache') }}
+            </button>
           </div>
         </div>
       </section>
@@ -463,6 +500,24 @@ function getDirectBackupErrorMessage(error: unknown): string {
 }
 
 .path-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.clear-cache-btn {
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 32px;
+  padding: 0 12px;
+}
+
+.clear-cache-btn:hover {
   background: var(--color-surface-hover);
   color: var(--color-text-primary);
 }

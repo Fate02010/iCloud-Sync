@@ -22,6 +22,7 @@ import { openDatabase } from '@electron/database/connection'
 import { runMigrations } from '@electron/database/migrations/run-migrations'
 import { AccountRepository } from '@electron/database/repositories/account-repo'
 import { SettingsRepository } from '@electron/database/repositories/settings-repo'
+import { GlobalSettingsRepository } from '@electron/database/repositories/global-settings-repo'
 import { DownloadHistoryRepository } from '@electron/database/repositories/download-history-repo'
 import { AlbumRepository } from '@electron/database/repositories/album-repo'
 import { PhotoIndexRepository } from '@electron/database/repositories/photo-index-repo'
@@ -70,7 +71,12 @@ import type {
   DeleteApi,
 } from '@electron/ipc/register-handlers'
 import type { Keychain, Logger } from '@electron/modules/auth/auth-types'
-import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
+import {
+  DEFAULT_PREVIEW_CACHE_MAX_MB,
+  IPC_CHANNELS,
+  MAIN_TO_RENDERER_CHANNELS,
+  PREVIEW_CACHE_LIMITS_MB,
+} from '@shared/constants'
 import type {
   Album,
   AuthResult,
@@ -83,6 +89,7 @@ import type {
   PhotoMetadata,
   StorageInfo,
   SyncResult,
+  PreviewCacheLimitMB,
 } from '@shared/ipc-types'
 
 /** ESM 下 __dirname 不再自动注入；用 import.meta.url 推导。 */
@@ -677,6 +684,7 @@ function bootstrap(window: BrowserWindow): void {
   // 仓库
   const accountRepo = new AccountRepository(db)
   const settingsRepo = new SettingsRepository(db)
+  const globalSettingsRepo = new GlobalSettingsRepository(db)
   const downloadHistoryRepo = new DownloadHistoryRepository(db)
   const albumRepo = new AlbumRepository(db)
   const photoIndexRepo = new PhotoIndexRepository(db)
@@ -758,14 +766,28 @@ function bootstrap(window: BrowserWindow): void {
     updateTrayForEvent(channel, args)
   }
 
+  const previewCacheLimit = previewCacheLimitFromValue(globalSettingsRepo.get('preview_cache_max_mb'))
+  const previewCache = new DiskPreviewCache(join(app.getPath('userData'), 'preview-cache'))
+  void previewCache.setMaxBytes(previewCacheLimit * 1024 * 1024)
+  const previewCacheApi = {
+    async getLimitMB(): Promise<PreviewCacheLimitMB> {
+      return previewCacheLimitFromValue(globalSettingsRepo.get('preview_cache_max_mb'))
+    },
+    async setLimitMB(value: PreviewCacheLimitMB): Promise<void> {
+      await previewCache.setMaxBytes(value * 1024 * 1024)
+      globalSettingsRepo.set('preview_cache_max_mb', String(value))
+    },
+    async clear(): Promise<void> {
+      await previewCache.clear()
+    },
+  }
+
   // 业务模块
   let photoService: PhotoApi
   let downloadEngine: DownloadApi
   let directBackup: DirectBackupApi
   let syncManager: SyncApi
   let deleteManager: DeleteApi
-  const previewCache = new DiskPreviewCache(join(app.getPath('userData'), 'preview-cache'))
-
   if (isFakeMode && fakeProvider) {
     photoService = createFakePhotoService(fakeProvider)
     downloadEngine = createFakeDownloadEngine(fakeProvider, sendEvent)
@@ -925,6 +947,7 @@ function bootstrap(window: BrowserWindow): void {
     downloadHistoryRepo,
     albumRepo,
     provider,
+    previewCache: previewCacheApi,
     engine: engineClient ? {
       async authorize(): Promise<void> {
         const { authorizationUrl } = await (await engineClient).authorize()
@@ -980,6 +1003,13 @@ function browserAuthorizationFailureMessage(failure: EmbeddedAuthorizationFailur
     service_unavailable: 'Apple iCloud 服务暂时不可用，请稍后重试。',
   }
   return messages[failure]
+}
+
+function previewCacheLimitFromValue(value: string | undefined): PreviewCacheLimitMB {
+  const parsed = Number(value)
+  return PREVIEW_CACHE_LIMITS_MB.some((limit) => limit === parsed)
+    ? parsed as PreviewCacheLimitMB
+    : DEFAULT_PREVIEW_CACHE_MAX_MB
 }
 
 app.whenReady().then(() => {

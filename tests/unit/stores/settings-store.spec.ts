@@ -25,6 +25,7 @@ function mockElectronAPI(): ElectronAPI {
     auth: { login: vi.fn(), verify2FA: vi.fn(), logout: vi.fn() },
     account: { list: vi.fn(), switch: vi.fn(), remove: vi.fn() },
     photo: { list: vi.fn(), albums: vi.fn(), thumbnail: vi.fn(), detail: vi.fn() },
+    previewCache: { getLimitMB: vi.fn(), setLimitMB: vi.fn(), clear: vi.fn() },
     download: {
       start: vi.fn(),
       pause: vi.fn(),
@@ -105,5 +106,23 @@ describe('settingsStore', () => {
     expect(store.settings?.downloadDir).toBe('/photos/acc-2')
     expect(store.settings?.concurrency).toBe(2)
     expect(store.settings?.theme).toBe('light')
+  })
+
+  test('loads, changes and clears the global preview cache setting', async () => {
+    const previewCache = window.electronAPI.previewCache as {
+      getLimitMB: ReturnType<typeof vi.fn>
+      setLimitMB: ReturnType<typeof vi.fn>
+      clear: ReturnType<typeof vi.fn>
+    }
+    previewCache.getLimitMB.mockResolvedValue(1024)
+
+    const store = useSettingsStore()
+    await store.loadPreviewCacheLimit()
+    await store.setPreviewCacheLimit(512)
+    await store.clearPreviewCache()
+
+    expect(store.previewCacheLimitMB).toBe(512)
+    expect(previewCache.setLimitMB).toHaveBeenCalledWith(512)
+    expect(previewCache.clear).toHaveBeenCalled()
   })
 })

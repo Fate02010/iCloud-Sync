@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import { usePhotoStore, type PhotoFilter } from '@/stores/photo-store'
 import { useAccountStore } from '@/stores/account-store'
 import { usePhotoSelection } from '@/composables/use-photo-selection'
+import { useThumbnailQueue } from '@/composables/use-thumbnail-queue'
 import type { Album, PhotoMetadata } from '@shared/ipc-types'
 import FilterToolbar, { type FilterState } from '@/components/photo/filter-toolbar.vue'
 import VirtualScroller from '@/components/photo/virtual-scroller.vue'
@@ -26,6 +27,7 @@ const router = useRouter()
 const photoStore = usePhotoStore()
 const accountStore = useAccountStore()
 const selection = usePhotoSelection(() => photoStore.photos)
+const thumbnailQueue = useThumbnailQueue()
 
 const albums = ref<Album[]>([])
 const detailOpen = ref(false)
@@ -61,7 +63,8 @@ onMounted(async () => {
 
 watch(
   () => accountStore.currentAccount?.id,
-  () => {
+  (_accountId, previousAccountId) => {
+    if (previousAccountId) thumbnailQueue.invalidateAccount(previousAccountId)
     void ensureLoaded()
   },
 )
@@ -75,6 +78,7 @@ function applyFilter(state: FilterState): void {
   if (state.dateFrom) filter.dateFrom = state.dateFrom
   if (state.dateTo) filter.dateTo = state.dateTo
   if (!accountStore.currentAccount?.id) return
+  thumbnailQueue.invalidateAccount(accountStore.currentAccount.id)
   void photoStore.setFilter(filter)
 }
 

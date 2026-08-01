@@ -11,6 +11,14 @@ import FilterToolbar from '@/components/photo/filter-toolbar.vue'
 import zhCN from '@/locales/zh-CN.json'
 import enUS from '@/locales/en-US.json'
 
+const { invalidateAccount } = vi.hoisted(() => ({
+  invalidateAccount: vi.fn(),
+}))
+
+vi.mock('@/composables/use-thumbnail-queue', () => ({
+  useThumbnailQueue: () => ({ invalidateAccount }),
+}))
+
 function makeI18n() {
   return createI18n({
     legacy: false,
@@ -33,6 +41,28 @@ beforeEach(() => {
 })
 
 describe('PhotoLibraryView', () => {
+  test('clears queued thumbnails when the active account changes', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const accountStore = useAccountStore()
+    accountStore.currentAccount = {
+      id: 'account-a', appleId: 'a@example.com', displayName: 'A', status: 'online', isActive: true,
+    }
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+
+    mount(PhotoLibraryView, {
+      global: { plugins: [pinia, router, makeI18n()], stubs: { VirtualScroller: true, PhotoGrid: true, PhotoDetail: true } },
+    })
+    accountStore.currentAccount = {
+      id: 'account-b', appleId: 'b@example.com', displayName: 'B', status: 'online', isActive: true,
+    }
+    await Promise.resolve()
+
+    expect(invalidateAccount).toHaveBeenCalledWith('account-a')
+  })
+
   test('shows a retry state instead of leaving a failed cloud request loading forever', async () => {
     ;(window.electronAPI.photo.list as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('engine request failed: 503'))
     const pinia = createPinia()

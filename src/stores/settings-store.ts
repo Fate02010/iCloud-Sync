@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { AccountSettings } from '@shared/ipc-types'
+import type { AccountSettings, PreviewCacheLimitMB } from '@shared/ipc-types'
+import { DEFAULT_PREVIEW_CACHE_MAX_MB } from '@shared/constants'
 
 /**
  * settingsStore：渲染进程侧的账号设置状态镜像。
@@ -14,6 +15,7 @@ import type { AccountSettings } from '@shared/ipc-types'
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<AccountSettings | null>(null)
   const loading = ref(false)
+  const previewCacheLimitMB = ref<PreviewCacheLimitMB>(DEFAULT_PREVIEW_CACHE_MAX_MB)
 
   async function load(): Promise<void> {
     loading.value = true
@@ -31,6 +33,19 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  async function loadPreviewCacheLimit(): Promise<void> {
+    previewCacheLimitMB.value = await window.electronAPI.previewCache.getLimitMB()
+  }
+
+  async function setPreviewCacheLimit(value: PreviewCacheLimitMB): Promise<void> {
+    await window.electronAPI.previewCache.setLimitMB(value)
+    previewCacheLimitMB.value = value
+  }
+
+  async function clearPreviewCache(): Promise<void> {
+    await window.electronAPI.previewCache.clear()
+  }
+
   /** 将当前 theme 应用到 document.documentElement；store 无 settings 时无操作。 */
   function applyTheme(): void {
     const theme = settings.value?.theme
@@ -42,5 +57,15 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  return { settings, loading, load, update, applyTheme }
+  return {
+    settings,
+    loading,
+    previewCacheLimitMB,
+    load,
+    update,
+    loadPreviewCacheLimit,
+    setPreviewCacheLimit,
+    clearPreviewCache,
+    applyTheme,
+  }
 })
