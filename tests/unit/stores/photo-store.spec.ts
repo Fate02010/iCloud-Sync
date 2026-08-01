@@ -21,6 +21,17 @@ beforeEach(() => {
 })
 
 describe('photoStore filters', () => {
+  test('loads cloud metadata in pages of 50', async () => {
+    const store = usePhotoStore()
+
+    await store.loadPhotos('account-1')
+
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1,
+      pageSize: 50,
+    }))
+  })
+
   test('forwards date range filters to the typed photo IPC request', async () => {
     const store = usePhotoStore()
     await store.loadPhotos('account-1')

@@ -4,7 +4,7 @@
  * 设计要点（对齐 docs/详细功能设计文档.md §3.2 与 §4.1）：
  * - 通过 window.electronAPI.photo.* 与主进程通信；不直接持有 IPC 句柄。
  * - 切换账号或筛选变化时必须清空 photos 与 selectedIds，避免跨账号/筛选残留。
- * - 每页 200 条（与 PhotoService 默认页大小一致）。
+ * - 每页 50 条云端元数据，避免首次浏览枚举过多媒体。
  * - selectedIds 使用 Set，便于 O(1) 查询与切换；替换时整体替换 ref 以触发响应。
  */
 
@@ -15,6 +15,7 @@ import type {
   PhotoListOptions,
   PhotoMetadata,
 } from '@shared/ipc-types'
+import { CLOUD_MEDIA_PAGE_SIZE } from '@shared/constants'
 
 /** 照片筛选条件；与主进程 PhotoListOptions 的非分页字段对齐。 */
 export interface PhotoFilter {
@@ -26,7 +27,7 @@ export interface PhotoFilter {
   dateTo?: string
 }
 
-const PAGE_SIZE = 200
+const PAGE_SIZE = CLOUD_MEDIA_PAGE_SIZE
 
 export const usePhotoStore = defineStore('photo', () => {
   const photos = ref<PhotoMetadata[]>([])
