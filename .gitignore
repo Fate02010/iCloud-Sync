@@ -39,7 +39,7 @@ test-results/
 # Native addon build
 native/target/
 native/swift/.build/
-.embedded-media-engine-venv/
+.embedded-media-engine-venv*/
 .embedded-media-engine-work/
 .embedded-media-engine-spec/
 build/embedded-media-engine/

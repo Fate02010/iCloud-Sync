@@ -13,7 +13,7 @@ if (targetPlatform !== platform) throw new Error('Build each standalone engine o
 
 const projectRoot = resolve(import.meta.dirname, '..')
 const engineRoot = resolve(projectRoot, 'vendor/icloud-media-engine')
-const venvRoot = resolve(projectRoot, '.embedded-media-engine-venv')
+let venvRoot = resolve(projectRoot, '.embedded-media-engine-venv')
 const platformName = `${targetPlatform}-${arch === 'x64' ? 'x64' : 'arm64'}`
 const outputDirectory = resolve(projectRoot, 'build/embedded-media-engine')
 const platformDirectory = resolve(outputDirectory, platformName)
@@ -29,15 +29,16 @@ function supportsBuildPython(candidate) {
   const result = spawnSync(candidate, ['-c', 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'], { encoding: 'utf8' })
   if (result.status !== 0) return false
   const [major, minor] = result.stdout.trim().split('.').map(Number)
-  return major === 3 && minor >= 10
+  return major === 3 && minor >= 10 && minor < 14
 }
 
 function venvPython() {
   return targetPlatform === 'win32' ? resolve(venvRoot, 'Scripts/python.exe') : resolve(venvRoot, 'bin/python')
 }
 
-if (!python) python = ['python3.14', 'python3.13', 'python3.12', 'python3.11', 'python3.10', 'python3'].find(supportsBuildPython) ?? ''
-if (!python || !supportsBuildPython(python)) throw new Error('Python 3.10 or newer is required to build the embedded media engine.')
+if (!python) python = ['python3.13', 'python3.12', 'python3.11', 'python3.10', 'python3'].find(supportsBuildPython) ?? ''
+if (!python || !supportsBuildPython(python)) throw new Error('Python 3.10 through 3.13 is required to build the embedded media engine.')
+venvRoot = resolve(projectRoot, `.embedded-media-engine-venv-${python.replace(/[^a-zA-Z0-9]/g, '-')}`)
 run(python, ['-m', 'venv', venvRoot])
 run(venvPython(), ['-m', 'pip', 'install', '--upgrade', 'pip>=25.1'])
 run(venvPython(), ['-m', 'pip', 'install', '-e', engineRoot, 'PyInstaller==6.14.0'])

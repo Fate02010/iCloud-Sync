@@ -26,7 +26,7 @@ describe('embedded media engine packaging', () => {
     expect(buildScript).toContain("'darwin'")
     expect(buildScript).toContain("'win32'")
     expect(buildScript).toContain('PyInstaller')
-    expect(buildScript).toContain('Python 3.10 or newer')
+    expect(buildScript).toContain('Python 3.10 through 3.13')
   })
 
   test('ships the packaged engine as an Electron extra resource', () => {
