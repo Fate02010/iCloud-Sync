@@ -43,6 +43,7 @@ native/swift/.build/
 .embedded-media-engine-work/
 .embedded-media-engine-spec/
 build/embedded-media-engine/
+vendor/icloud-media-engine/upstream/*.egg-info/
 *.node
 
 # Electron builder cache
