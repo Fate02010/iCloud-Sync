@@ -7,6 +7,7 @@ import enUS from '@/locales/en-US.json'
 import type { PhotoMetadata } from '@shared/ipc-types'
 
 const thumbnail = vi.fn<(photoId: string) => Promise<string>>()
+const downloadStart = vi.fn()
 const observerCallbacks: Array<IntersectionObserverCallback> = []
 
 class FakeIntersectionObserver {
@@ -44,13 +45,19 @@ function makeI18n() {
 afterEach(() => {
   observerCallbacks.splice(0)
   thumbnail.mockReset()
+  downloadStart.mockReset()
 })
 
 describe('PhotoCard', () => {
   test('replaces a skeleton with an image after a thumbnail resolves', async () => {
     const dataUrl = 'data:image/jpeg;base64,QQ=='
     thumbnail.mockResolvedValue(dataUrl)
-    Object.assign(window, { electronAPI: { photo: { thumbnail } } })
+    Object.assign(window, {
+      electronAPI: {
+        photo: { thumbnail },
+        download: { start: downloadStart },
+      },
+    })
 
     const wrapper = mount(PhotoCard, {
       props: { photo, accountId: 'account-a', selected: false },
@@ -63,6 +70,7 @@ describe('PhotoCard', () => {
 
     expect(wrapper.find('img.thumb').attributes('src')).toBe(dataUrl)
     expect(wrapper.find('.thumb.skeleton').exists()).toBe(false)
+    expect(downloadStart).not.toHaveBeenCalled()
   })
 })
 

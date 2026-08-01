@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
+import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
 
 const root = process.cwd()
 const preloadSource = readFileSync(join(root, 'electron/preload.ts'), 'utf8')
@@ -14,10 +14,11 @@ describe('IPC security review', () => {
       .filter((line) => line.startsWith('  ') && line.endsWith(': {'))
       .map((line) => line.trim().slice(0, -3))
     expect(apiDomainKeys).toEqual([
-      'auth', 'engine', 'account', 'photo', 'download', 'directBackup', 'sync', 'delete', 'system', 'settings', 'history',
+      'auth', 'engine', 'account', 'photo', 'previewCache', 'download', 'directBackup', 'sync', 'delete', 'system', 'settings', 'history',
     ])
     expect(preloadSource).not.toMatch(/ipcRenderer\.(send|sendSync)\(/)
     expect(preloadSource).not.toMatch(/ipcRenderer\.invoke\([^I]/)
+    expect(IPC_CHANNELS.PREVIEW_CACHE_SET_LIMIT).toBe('preview-cache:set-limit')
     expect(MAIN_TO_RENDERER_CHANNELS).toContain('download:progress')
   })
 
