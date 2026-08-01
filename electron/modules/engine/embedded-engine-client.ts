@@ -1,4 +1,4 @@
-import type { CloudAlbum, CloudFilters, CloudMediaPage, EmbeddedEngineClient } from './engine-types'
+import type { CloudAlbum, CloudFilters, CloudMedia, CloudMediaPage, EmbeddedEngineClient } from './engine-types'
 
 type FetchLike = typeof fetch
 
@@ -13,16 +13,16 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
   }
 
   async authorize(): Promise<{ authorizationUrl: string }> {
-    return this.json('/authorize', { method: 'POST' })
+    return assertAuthorization(await this.json('/authorize', { method: 'POST' }))
   }
 
   async listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage> {
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 100) throw new EmbeddedEngineClientError('invalid media limit')
-    return this.json('/media', { method: 'POST', body: JSON.stringify(input) })
+    return assertMediaPage(await this.json('/media', { method: 'POST', body: JSON.stringify(input) }))
   }
 
   async listAlbums(): Promise<CloudAlbum[]> {
-    return this.json('/albums')
+    return assertAlbums(await this.json('/albums'))
   }
 
   async thumbnail(mediaId: string, size: 256 | 512): Promise<Buffer> {
@@ -34,15 +34,49 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
     return Buffer.from(await response.arrayBuffer())
   }
 
-  private async json<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async json(path: string, init: RequestInit = {}): Promise<unknown> {
     const response = await this.request(`${this.baseUrl}${path}`, {
       ...init, redirect: 'error', headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json', ...init.headers },
     })
     if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
     const data: unknown = await response.json()
     rejectSecretKeys(data)
-    return data as T
+    return data
   }
+}
+
+function assertAuthorization(value: unknown): { authorizationUrl: string } {
+  if (!isRecord(value) || typeof value.authorizationUrl !== 'string' || !value.authorizationUrl.startsWith('https://')) {
+    throw new EmbeddedEngineClientError('malformed authorization response')
+  }
+  return { authorizationUrl: value.authorizationUrl }
+}
+
+function assertMediaPage(value: unknown): CloudMediaPage {
+  if (!isRecord(value) || !Array.isArray(value.items) || (value.nextCursor !== undefined && typeof value.nextCursor !== 'string')) {
+    throw new EmbeddedEngineClientError('malformed media response')
+  }
+  return { items: value.items.map(assertMedia), ...(value.nextCursor ? { nextCursor: value.nextCursor } : {}) }
+}
+
+function assertAlbums(value: unknown): CloudAlbum[] {
+  if (!Array.isArray(value)) throw new EmbeddedEngineClientError('malformed albums response')
+  return value.map(item => {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string' || typeof item.mediaCount !== 'number' || !Number.isInteger(item.mediaCount)) {
+      throw new EmbeddedEngineClientError('malformed album response')
+    }
+    return { id: item.id, name: item.name, mediaCount: item.mediaCount }
+  })
+}
+
+function assertMedia(value: unknown): CloudMedia {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.filename !== 'string' || typeof value.createdAt !== 'string'
+    || (value.mediaType !== 'photo' && value.mediaType !== 'video')) throw new EmbeddedEngineClientError('malformed media item')
+  return { id: value.id, filename: value.filename, mediaType: value.mediaType, createdAt: value.createdAt }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function rejectSecretKeys(value: unknown): void {

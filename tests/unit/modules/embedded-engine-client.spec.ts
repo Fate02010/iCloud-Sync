@@ -18,4 +18,11 @@ describe('LoopbackEmbeddedEngineClient', () => {
 
     await expect(client.listMedia({ limit: 1, filters: {} })).rejects.toThrow('secret')
   })
+
+  test('rejects malformed engine payloads', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: 'not-an-array' }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.listMedia({ limit: 1, filters: {} })).rejects.toThrow('malformed')
+  })
 })
