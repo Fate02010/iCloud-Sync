@@ -121,7 +121,7 @@ function createMocks(options: {
   const provider = new FakeProvider({
     photos: options.photos ?? [],
     albums: options.albums ?? [],
-    thumbnailBuffer: Buffer.from('fake-thumbnail-bytes'),
+    thumbnailBuffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
   })
   const previewCache = {
     get: vi.fn<PreviewCache['get']>(),
@@ -295,7 +295,7 @@ describe('PhotoService.getPhotoList', () => {
 describe('PhotoService.getThumbnail', () => {
   test('returns a persisted preview before calling the cloud provider', async () => {
     const mocks = createMocks()
-    const dataUrl = 'data:image/jpeg;base64,ZmFrZS10aHVtYm5haWw='
+    const dataUrl = 'data:image/jpeg;base64,/9j/2Q=='
     mocks.previewCache.get.mockResolvedValue(dataUrl)
 
     const spy = vi.spyOn(mocks.provider, 'getThumbnail')
@@ -305,6 +305,15 @@ describe('PhotoService.getThumbnail', () => {
     expect(result).toBe(dataUrl)
     expect(mocks.previewCache.get).toHaveBeenCalledWith(ACCOUNT_ID, PHOTO_ID, 256)
     expect(spy).not.toHaveBeenCalled()
+  })
+
+  test('does not render a cached non-JPEG response as a thumbnail', async () => {
+    const mocks = createMocks()
+    mocks.previewCache.get.mockResolvedValue('data:image/jpeg;base64,bm90LWFuLWltYWdl')
+    const providerSpy = vi.spyOn(mocks.provider, 'getThumbnail')
+
+    await expect(mocks.service.getThumbnail(ACCOUNT_ID, PHOTO_ID)).resolves.toMatch(/^data:image\/jpeg;base64,/)
+    expect(providerSpy).toHaveBeenCalledWith(PHOTO_ID)
   })
 
   test('stores a preview without calling downloadOriginal', async () => {
@@ -324,6 +333,15 @@ describe('PhotoService.getThumbnail', () => {
       expect.stringMatching(/^data:image\/jpeg;base64,/),
     )
     expect(originalSpy).not.toHaveBeenCalled()
+  })
+
+  test('rejects a non-JPEG thumbnail instead of caching a broken image', async () => {
+    const mocks = createMocks()
+    mocks.previewCache.get.mockResolvedValue(undefined)
+    vi.spyOn(mocks.provider, 'getThumbnail').mockResolvedValue(Buffer.from('not-an-image'))
+
+    await expect(mocks.service.getThumbnail(ACCOUNT_ID, PHOTO_ID)).rejects.toThrow('thumbnail response is not a JPEG')
+    expect(mocks.previewCache.set).not.toHaveBeenCalled()
   })
 })
 

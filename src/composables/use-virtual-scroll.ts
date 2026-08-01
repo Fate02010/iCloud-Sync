@@ -4,12 +4,13 @@
  * 设计要点（对齐 docs/详细功能设计文档.md §3.3）：
  * - 行高动态计算：rowHeight = floor(containerWidth / columns)。
  * - 可视窗口：仅渲染 [startIndex, endIndex] 行，上下各多渲染 bufferSize 行（默认 2）。
- * - 预加载阈值：当剩余条目数 <= preloadThreshold（默认 50）时，needsMore=true，
+ * - 预加载阈值：当剩余条目数 <= preloadThreshold（默认 30）时，needsMore=true，
  *   供调用方触发下一页加载。
  * - startIndex/endIndex 自动 clamp：startIndex >= 0，endIndex <= totalRows-1。
  */
 
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
+import { CLOUD_MEDIA_PAGE_SIZE } from '@shared/constants'
 
 export interface UseVirtualScrollOptions {
   /** 总条目数（非行数）。 */
@@ -24,7 +25,7 @@ export interface UseVirtualScrollOptions {
   scrollTop: MaybeRefOrGetter<number>
   /** 上下缓冲行数，默认 2。 */
   bufferSize?: MaybeRefOrGetter<number>
-  /** 预加载阈值（条目数），默认 50。 */
+  /** 预加载阈值（条目数），默认 30。 */
   preloadThreshold?: MaybeRefOrGetter<number>
 }
 
@@ -46,7 +47,7 @@ export interface UseVirtualScrollReturn {
 }
 
 const DEFAULT_BUFFER_SIZE = 2
-const DEFAULT_PRELOAD_THRESHOLD = 50
+const DEFAULT_PRELOAD_THRESHOLD = CLOUD_MEDIA_PAGE_SIZE
 
 export function useVirtualScroll(options: UseVirtualScrollOptions): UseVirtualScrollReturn {
   const rowHeight = computed(() => {

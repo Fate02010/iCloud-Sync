@@ -2,15 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (- [ ]) syntax for tracking.
 
-**Goal:** 在不下载或缓存原图的前提下，为云端图库提供每页 50 项、256px、可见区域优先的缩略图预览。
+**Goal:** 在不下载或缓存原图的前提下，为云端图库提供每页 30 项、256px、可见区域优先的缩略图预览。
 
-**Architecture:** 主进程以账号隔离的磁盘缓存包装现有引擎 thumbnail(256) 调用，缓存文件以媒体 ID 哈希命名并执行 2 GiB LRU 淘汰。渲染进程使用四并发队列和 IntersectionObserver 调度可见卡片；照片页只读取 50 条元数据。
+**Architecture:** 主进程以账号隔离的磁盘缓存包装现有引擎 thumbnail(256) 调用，缓存文件以媒体 ID 哈希命名并执行 2 GiB LRU 淘汰。渲染进程使用四并发队列和 IntersectionObserver 调度可见卡片；照片页只读取 30 条元数据。
 
 **Tech Stack:** Electron 主进程 Node.js fs/promises、Vue 3 Composition API、Pinia、Vitest、Python unittest、内置 iCloud 媒体引擎。
 
 ## Global Constraints
 
-- 元数据分页固定为 50 项，顺序为云端按拍摄时间倒序；不得全量枚举图库。
+- 元数据分页固定为 30 项，顺序为云端按拍摄时间倒序；不得全量枚举图库。
 - 缩略图固定请求 256px；不得调用原图下载接口或写入任何原图临时文件。
 - 缩略图任务最大并发为 4；仅可视区和一个屏幕缓冲区的项目可入队。
 - 预览缓存按账号隔离，默认总上限 2 GiB，允许设置为 512 MiB、1 GiB、2 GiB 或 5 GiB；按 LRU 淘汰。
@@ -30,23 +30,23 @@
 - Modify: src/views/settings-view.vue, src/stores/settings-store.ts, src/locales/*.json — 缓存容量与清理入口。
 - Test: tests/unit/utils/preview-cache.spec.ts, tests/unit/composables/thumbnail-queue.spec.ts, tests/unit/components/photo-card.spec.ts, tests/unit/modules/photo-service.spec.ts, tests/unit/views/photo-library-view.spec.ts; create: tests/unit/ipc/photo-handlers.spec.ts。
 
-### Task 1: 固定元数据分页为 50 项
+### Task 1: 固定元数据分页为 30 项
 
 **Files:**
 - Modify: shared/constants.ts
 - Modify: src/stores/photo-store.ts
 - Test: tests/unit/stores/photo-store.spec.ts
 
-**Interfaces:** Produces CLOUD_MEDIA_PAGE_SIZE = 50 for all renderer photo-list requests.
+**Interfaces:** Produces CLOUD_MEDIA_PAGE_SIZE = 30 for all renderer photo-list requests.
 
 - [ ] **Step 1: Write the failing test**
 
 ~~~ts
-test('loads cloud metadata in pages of 50', async () => {
+test('loads cloud metadata in pages of 30', async () => {
   const store = usePhotoStore()
   await store.loadPhotos('account-1')
   expect(window.electronAPI.photo.list).toHaveBeenCalledWith(
-    expect.objectContaining({ page: 1, pageSize: 50 }),
+    expect.objectContaining({ page: 1, pageSize: 30 }),
   )
 })
 ~~~
@@ -60,7 +60,7 @@ Expected: FAIL because the request currently contains pageSize: 200.
 - [ ] **Step 3: Write minimal implementation**
 
 ~~~ts
-export const CLOUD_MEDIA_PAGE_SIZE = 50
+export const CLOUD_MEDIA_PAGE_SIZE = 30
 // src/stores/photo-store.ts
 const PAGE_SIZE = CLOUD_MEDIA_PAGE_SIZE
 ~~~

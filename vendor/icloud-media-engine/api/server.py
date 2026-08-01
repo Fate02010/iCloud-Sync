@@ -12,11 +12,29 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from typing import NoReturn
 
+from requests import RequestException
 from pyicloud_ipd.base import PyiCloudService
 from pyicloud_ipd.asset_version import AssetVersionSize
 
 from api.authorization_errors import classify_authorization_error
 from api.authorization_page import PageState, render_authorization_page
+
+
+def is_jpeg(content: bytes) -> bool:
+    return len(content) >= 3 and content[:3] == b"\xff\xd8\xff"
+
+
+def select_thumbnail_version(versions: dict[object, object], requested_size: int) -> object | None:
+    if requested_size == 256:
+        return versions.get(AssetVersionSize.THUMB)
+    if requested_size == 512:
+        return versions.get(AssetVersionSize.MEDIUM) or versions.get(AssetVersionSize.THUMB)
+    return None
+
+
+def requested_thumbnail_size(path: str) -> int | None:
+    value = parse_qs(urlparse(path).query).get("size", [""])[0]
+    return int(value) if value in {"256", "512"} else None
 
 
 def serve(token: str) -> NoReturn:
@@ -177,17 +195,29 @@ def serve(token: str) -> NoReturn:
             if asset is None:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
-            versions = asset.versions
-            version = versions.get(AssetVersionSize.THUMB) or versions.get(AssetVersionSize.MEDIUM)
+            requested_size = requested_thumbnail_size(self.path)
+            if requested_size is None:
+                self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid_thumbnail_size"})
+                return
+            version = select_thumbnail_version(asset.versions, requested_size)
             if version is None:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "thumbnail_unavailable"})
                 return
-            response = asset.download(icloud.session, version.url)
+            try:
+                response = asset.download(icloud.session, version.url)
+                response.raise_for_status()
+            except RequestException:
+                self._json(HTTPStatus.GATEWAY_TIMEOUT, {"error": "thumbnail_unavailable"})
+                return
+            content = response.content
+            if not is_jpeg(content):
+                self._json(HTTPStatus.BAD_GATEWAY, {"error": "thumbnail_invalid"})
+                return
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "image/jpeg")
-            self.send_header("Content-Length", str(len(response.content)))
+            self.send_header("Content-Length", str(len(content)))
             self.end_headers()
-            self.wfile.write(response.content)
+            self.wfile.write(content)
 
         def _original(self, icloud: object) -> None:
             asset = find_asset(icloud, self.path.split("/", 2)[2].split("?", 1)[0])

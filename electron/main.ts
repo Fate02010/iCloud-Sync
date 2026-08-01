@@ -50,7 +50,7 @@ import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
 import { resolveTrayIconPath } from '@electron/utils/tray-icon'
 import { resolveEmbeddedEnginePath } from '@electron/modules/engine/embedded-engine-path'
 import { startEmbeddedEngine, type EmbeddedEngineProcess } from '@electron/modules/engine/embedded-engine-process'
-import { LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
+import { EmbeddedEngineClientError, LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
 import type { EmbeddedAuthorizationFailure, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 import { EmbeddedEngineProvider } from '@electron/platform/embedded-engine-provider'
 import { PhotoService } from '@electron/modules/photo/photo-service'
@@ -835,7 +835,7 @@ function bootstrap(window: BrowserWindow): void {
         } catch (error) {
           logger.warn('cloud thumbnail failed to load', {
             module: 'photos', operation: 'thumbnail', outcome: 'failed',
-            errorCode: error instanceof Error ? error.name : 'unknown', duration: Date.now() - startedAt,
+            errorCode: error instanceof EmbeddedEngineClientError ? error.code : error instanceof Error ? error.name : 'unknown', duration: Date.now() - startedAt,
           })
           throw error
         }

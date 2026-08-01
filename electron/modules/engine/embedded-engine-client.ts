@@ -2,7 +2,14 @@ import type { CloudAlbum, CloudFilters, CloudMedia, CloudMediaPage, EmbeddedAuth
 
 type FetchLike = typeof fetch
 
-export class EmbeddedEngineClientError extends Error {}
+const THUMBNAIL_REQUEST_TIMEOUT_MS = 30_000
+
+export class EmbeddedEngineClientError extends Error {
+  constructor(message: string, readonly code = 'engine_request_failed') {
+    super(message)
+    this.name = 'EmbeddedEngineClientError'
+  }
+}
 
 export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
   private readonly baseUrl: string
@@ -38,12 +45,8 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
   }
 
   async thumbnail(mediaId: string, size: 256 | 512): Promise<Buffer> {
-    if (!mediaId || (size !== 256 && size !== 512)) throw new EmbeddedEngineClientError('invalid thumbnail request')
-    const response = await this.request(`${this.baseUrl}/thumbnail/${encodeURIComponent(mediaId)}?size=${size}`, {
-      redirect: 'error', headers: { Authorization: `Bearer ${this.token}` },
-    })
-    if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
-    return Buffer.from(await response.arrayBuffer())
+    if (!mediaId || (size !== 256 && size !== 512)) throw new EmbeddedEngineClientError('invalid thumbnail request', 'thumbnail_invalid_request')
+    return await this.thumbnailRequest(`/thumbnail/${encodeURIComponent(mediaId)}?size=${size}`)
   }
 
   async original(mediaId: string): Promise<Buffer> {
@@ -63,6 +66,24 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
     const data: unknown = await response.json()
     rejectSecretKeys(data)
     return data
+  }
+
+  private async thumbnailRequest(path: string): Promise<Buffer> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), THUMBNAIL_REQUEST_TIMEOUT_MS)
+    try {
+      const response = await this.request(`${this.baseUrl}${path}`, {
+        redirect: 'error', headers: { Authorization: `Bearer ${this.token}` }, signal: controller.signal,
+      })
+      if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`, 'thumbnail_request_failed')
+      return Buffer.from(await response.arrayBuffer())
+    } catch (error) {
+      if (controller.signal.aborted) throw new EmbeddedEngineClientError('thumbnail request timed out', 'thumbnail_timeout')
+      if (error instanceof EmbeddedEngineClientError) throw error
+      throw new EmbeddedEngineClientError('thumbnail request unavailable', 'thumbnail_unavailable')
+    } finally {
+      clearTimeout(timer)
+    }
   }
 }
 

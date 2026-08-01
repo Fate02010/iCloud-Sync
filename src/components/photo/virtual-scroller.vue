@@ -47,7 +47,7 @@ const vs = useVirtualScroll({
   viewportHeight,
   scrollTop,
   bufferSize: computed(() => props.bufferSize ?? 2),
-  preloadThreshold: computed(() => props.preloadThreshold ?? 50),
+  preloadThreshold: computed(() => props.preloadThreshold ?? 30),
 })
 
 const visiblePhotos = computed<PhotoMetadata[]>(() => {

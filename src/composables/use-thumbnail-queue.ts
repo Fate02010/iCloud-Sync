@@ -22,6 +22,7 @@ export function useThumbnailQueue(): {
   sourceFor(accountId: string, mediaId: string): Ref<string | undefined>
   enqueue(accountId: string, mediaId: string, priority: number): void
   cancel(accountId: string, mediaId: string): void
+  fail(accountId: string, mediaId: string): void
   retry(accountId: string, mediaId: string): void
   invalidateAccount(accountId: string): void
 } {
@@ -30,6 +31,7 @@ export function useThumbnailQueue(): {
     sourceFor: (accountId, mediaId) => entryFor(accountId, mediaId).source,
     enqueue,
     cancel,
+    fail,
     retry,
     invalidateAccount,
   }
@@ -61,6 +63,14 @@ function retry(accountId: string, mediaId: string): void {
   const entry = entryFor(accountId, mediaId)
   if (entry.state.value !== 'failed') return
   enqueue(accountId, mediaId, entry.priority)
+}
+
+function fail(accountId: string, mediaId: string): void {
+  const entry = entries.get(keyFor(accountId, mediaId))
+  if (!entry || entry.state.value !== 'ready') return
+  entry.generation++
+  entry.source.value = undefined
+  entry.state.value = 'failed'
 }
 
 function invalidateAccount(accountId: string): void {
@@ -111,6 +121,8 @@ async function load(entry: ThumbnailEntry): Promise<void> {
     if (entry.generation === generation && isImageDataUrl(source)) {
       entry.source.value = source
       entry.state.value = 'ready'
+    } else if (entry.generation === generation) {
+      entry.state.value = 'failed'
     }
   } catch {
     if (entry.generation === generation) entry.state.value = 'failed'

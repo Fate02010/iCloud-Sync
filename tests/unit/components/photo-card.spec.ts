@@ -72,6 +72,28 @@ describe('PhotoCard', () => {
     expect(wrapper.find('.thumb.skeleton').exists()).toBe(false)
     expect(downloadStart).not.toHaveBeenCalled()
   })
+
+  test('offers a retry when the browser cannot decode a thumbnail', async () => {
+    thumbnail.mockResolvedValue('data:image/jpeg;base64,QQ==')
+    Object.assign(window, {
+      electronAPI: {
+        photo: { thumbnail },
+        download: { start: downloadStart },
+      },
+    })
+
+    const wrapper = mount(PhotoCard, {
+      props: { photo, accountId: 'account-a', selected: false },
+      global: { plugins: [makeI18n()] },
+    })
+    observerCallbacks[0]([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    await wrapper.find('img.thumb').trigger('error')
+
+    expect(wrapper.find('.thumbnail-retry').exists()).toBe(true)
+  })
 })
 
 vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)

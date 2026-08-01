@@ -111,6 +111,8 @@ def filename_with_fallback(asset_id: str, item_type_extension: str) -> Callable[
 
 logger = logging.getLogger(__name__)
 
+DOWNLOAD_TIMEOUT_SECONDS = (10, 30)
+
 
 def download_asset(session: Session, url: str, start: int = 0) -> Response:
     """
@@ -125,7 +127,7 @@ def download_asset(session: Session, url: str, start: int = 0) -> Response:
         The HTTP response for the download request
     """
     headers = {"Range": f"bytes={start}-"}
-    return session.get(url, headers=headers, stream=True)
+    return session.get(url, headers=headers, stream=True, timeout=DOWNLOAD_TIMEOUT_SECONDS)
 
 
 def apply_raw_policy(

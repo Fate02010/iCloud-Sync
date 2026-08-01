@@ -1,5 +1,9 @@
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('LoopbackEmbeddedEngineClient', () => {
   test('uses loopback bearer requests for media metadata', async () => {
@@ -47,5 +51,19 @@ describe('LoopbackEmbeddedEngineClient', () => {
     const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
 
     await expect(client.listMedia({ limit: 1, filters: {} })).rejects.toThrow('malformed')
+  })
+
+  test('fails a stalled thumbnail request after the bounded wait', async () => {
+    vi.useFakeTimers()
+    const request: typeof fetch = (_url, init) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    })
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    const result = client.thumbnail('media-1', 256)
+    const expectation = expect(result).rejects.toMatchObject({ code: 'thumbnail_timeout' })
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    await expectation
   })
 })

@@ -50,4 +50,16 @@ describe('useThumbnailQueue', () => {
 
     expect(queue.stateFor('account-a', 'media-a').value).toBe('placeholder')
   })
+
+  test('releases the queue after an invalid thumbnail response', async () => {
+    const queue = useThumbnailQueue()
+    thumbnail.mockResolvedValueOnce('not-an-image').mockResolvedValueOnce('data:image/jpeg;base64,QQ==')
+
+    queue.enqueue('account-a', 'invalid-media', 0)
+    queue.enqueue('account-a', 'next-media', 0)
+    await flushQueue()
+
+    expect(queue.stateFor('account-a', 'invalid-media').value).toBe('failed')
+    expect(queue.stateFor('account-a', 'next-media').value).toBe('ready')
+  })
 })

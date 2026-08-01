@@ -88,9 +88,10 @@ export class PhotoService {
    */
   async getThumbnail(accountId: string, photoId: string): Promise<string> {
     const cached = await this.options.previewCache.get(accountId, photoId, 256)
-    if (cached !== undefined) return cached
+    if (cached !== undefined && isJpegDataUrl(cached)) return cached
 
     const buffer = await this.options.provider.getThumbnail(photoId)
+    if (!isJpeg(buffer)) throw new Error('thumbnail response is not a JPEG')
     const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`
     await this.options.previewCache.set(accountId, photoId, 256, dataUrl)
     return dataUrl
@@ -161,4 +162,14 @@ export class PhotoService {
       totalPages: row.totalPages,
     }
   }
+}
+
+function isJpeg(buffer: Buffer): boolean {
+  return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
+}
+
+function isJpegDataUrl(value: string): boolean {
+  const prefix = 'data:image/jpeg;base64,'
+  if (!value.startsWith(prefix)) return false
+  return isJpeg(Buffer.from(value.slice(prefix.length), 'base64'))
 }

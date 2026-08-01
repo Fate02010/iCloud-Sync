@@ -38,6 +38,10 @@ function retryThumbnail(): void {
   thumbnailQueue.retry(props.accountId, props.photo.id)
 }
 
+function handleThumbnailError(): void {
+  thumbnailQueue.fail(props.accountId, props.photo.id)
+}
+
 let observer: IntersectionObserver | null = null
 
 onMounted(() => {
@@ -77,6 +81,7 @@ onUnmounted(() => {
       class="thumb"
       :src="thumbnailSource"
       :alt="props.photo.filename"
+      @error="handleThumbnailError"
     >
     <div v-else class="thumb skeleton" aria-hidden="true"></div>
 
