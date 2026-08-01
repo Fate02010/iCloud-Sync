@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from api.authorization_page import render_authorization_page
 
@@ -30,6 +31,13 @@ class AuthorizationPageTests(unittest.TestCase):
         self.assertNotIn("<script>alert(1)</script>", page)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
         self.assertIn('value="&lt;flow&gt;"', page)
+
+    def test_server_delegates_browser_markup_to_the_page_renderer(self) -> None:
+        server_source = Path("vendor/icloud-media-engine/api/server.py").read_text(encoding="utf-8")
+
+        self.assertIn("from api.authorization_page import", server_source)
+        self.assertIn("render_authorization_page(flow, page_state, message)", server_source)
+        self.assertNotIn('<form method=\\"post\\">', server_source)
 
 
 if __name__ == "__main__":

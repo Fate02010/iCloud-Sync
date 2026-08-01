@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import secrets
-from html import escape
 from pathlib import Path
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,6 +13,8 @@ from typing import NoReturn
 
 from pyicloud_ipd.base import PyiCloudService
 from pyicloud_ipd.asset_version import AssetVersionSize
+
+from api.authorization_page import PageState, render_authorization_page
 
 
 def serve(token: str) -> NoReturn:
@@ -99,7 +100,7 @@ def serve(token: str) -> NoReturn:
             apple_id = fields.get("apple_id", [""])[0]
             password = fields.get("password", [""])[0]
             if not apple_id or not password:
-                self._authorization_page("Apple ID and password are required.")
+                self._authorization_page("credentials", "请输入 Apple ID 和密码。")
                 return
             try:
                 cookie_directory = os.environ.get("ICLOUD_ENGINE_DATA_DIR")
@@ -110,49 +111,47 @@ def serve(token: str) -> NoReturn:
                 if icloud.requires_2fa:
                     icloud.trigger_push_notification()
                     state["authorization_state"] = "waiting_2fa"
-                    self._authorization_page("Enter the verification code sent to your trusted Apple device.", requires_2fa=True)
+                    self._authorization_page("two_factor", "验证码已发送到你的受信任 Apple 设备。")
                     return
                 if icloud.requires_2sa:
                     state["icloud"] = None
                     state["authorization_state"] = "not_authenticated"
-                    self._authorization_page("This Apple ID requires legacy two-step verification, which is not supported by this authorization page.")
+                    self._authorization_page("error", "该 Apple ID 使用不受支持的旧版两步验证，请改用支持双重认证的账号。")
                     return
                 state["authorization_state"] = "authenticated"
-                self._authorization_page("Authorization completed. You can return to iCloud Sync.")
+                self._authorization_page("success")
             except Exception:
                 state["icloud"] = None
                 state["authorization_state"] = "not_authenticated"
-                self._authorization_page("Apple authorization could not be completed. Check your account settings and try again.")
+                self._authorization_page("error", "无法完成授权，请检查账号信息和网络连接后重试。")
 
         def _verify_2fa(self, code: str) -> None:
             icloud = state.get("icloud")
             if state.get("authorization_state") != "waiting_2fa" or icloud is None:
-                self._authorization_page("Start the Apple ID authorization again.")
+                self._authorization_page("error", "授权已过期，请重新输入 Apple ID 和密码。")
                 return
             if not code.isdigit() or len(code) != 6:
-                self._authorization_page("Enter the six-digit verification code.", requires_2fa=True)
+                self._authorization_page("two_factor", "请输入 6 位验证码。")
                 return
             try:
                 if not icloud.validate_2fa_code(code):
-                    self._authorization_page("The verification code was not accepted. Try again.", requires_2fa=True)
+                    self._authorization_page("two_factor", "验证码无效，请重新输入。")
                     return
                 state["authorization_state"] = "authenticated"
-                self._authorization_page("Authorization completed. You can return to iCloud Sync.")
+                self._authorization_page("success")
             except Exception:
-                self._authorization_page("The verification code could not be checked. Try again.", requires_2fa=True)
+                self._authorization_page("two_factor", "暂时无法验证该验证码，请稍后重试。")
 
-        def _authorization_page(self, message: str = "Sign in directly with Apple in this local authorization page.", requires_2fa: bool = False) -> None:
+        def _authorization_page(self, page_state: PageState = "credentials", message: str = "") -> None:
             flow = state.get("browser_flow")
             if not isinstance(flow, str):
                 self._json(HTTPStatus.FORBIDDEN, {"error": "authorization_not_started"})
                 return
-            escaped_message = escape(message)
-            if requires_2fa:
-                form = """<form method=\"post\"><input name=\"action\" type=\"hidden\" value=\"verify_2fa\"><input name=\"flow\" type=\"hidden\" value=\"{flow}\"><label>Verification code <input name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"6\"></label><button type=\"submit\">Verify</button></form>"""
-            else:
-                form = """<form method=\"post\"><input name=\"flow\" type=\"hidden\" value=\"{flow}\"><label>Apple ID <input name=\"apple_id\" autocomplete=\"username\"></label><label>Password <input name=\"password\" type=\"password\" autocomplete=\"current-password\"></label><button type=\"submit\">Continue</button></form>"""
-            body = f"<!doctype html><html><body><h1>iCloud Sync</h1><p>{escaped_message}</p>{form.format(flow=escape(flow))}</body></html>".encode("utf-8")
-            self.send_response(HTTPStatus.OK)
+            body = render_authorization_page(flow, page_state, message)
+            self._html(HTTPStatus.OK, body)
+
+        def _html(self, status: HTTPStatus, body: bytes) -> None:
+            self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
