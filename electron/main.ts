@@ -49,6 +49,9 @@ import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
 import { resolveTrayIconPath } from '@electron/utils/tray-icon'
 import { resolveEmbeddedEnginePath } from '@electron/modules/engine/embedded-engine-path'
 import { startEmbeddedEngine, type EmbeddedEngineProcess } from '@electron/modules/engine/embedded-engine-process'
+import { LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
+import type { EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
+import { EmbeddedEngineProvider } from '@electron/platform/embedded-engine-provider'
 import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
 import { IcloudPdBackupAgent } from '@electron/modules/download/direct-backup-agent'
@@ -101,6 +104,7 @@ let isFlushingLogs = false
 let trayManager: TrayManager | null = null
 let directBackupManager: DirectBackupManager | null = null
 let embeddedEngine: EmbeddedEngineProcess | null = null
+let embeddedEngineClient: Promise<EmbeddedEngineClient> | null = null
 let trayState: TrayState = { task: null, account: null }
 
 function createWindow(): BrowserWindow {
@@ -651,6 +655,7 @@ function bootstrap(window: BrowserWindow): void {
         platform: process.platform,
         arch: process.arch,
       }), join(app.getPath('userData'), 'embedded-media-engine'))
+      embeddedEngineClient = embeddedEngine.ready.then(({ port }) => new LoopbackEmbeddedEngineClient(port, embeddedEngine!.clientToken))
       void embeddedEngine.ready.catch(error => logger.error('embedded media engine failed to start', {
         message: error instanceof Error ? error.message : 'unknown error',
       }))
@@ -722,7 +727,9 @@ function bootstrap(window: BrowserWindow): void {
   } else {
     keychain = new SafeStorageKeychain(safeStorage, encryptedSecretRepo)
     const providerFactory = new ProviderFactory({ logger, keychain })
-    provider = providerFactory.create(process.platform)
+    provider = app.isPackaged && embeddedEngineClient
+      ? new EmbeddedEngineProvider(embeddedEngineClient)
+      : providerFactory.create(process.platform)
     auth = new AuthModule({ provider, keychain, logger })
     accountManager = new AccountManager({
       accountRepo,

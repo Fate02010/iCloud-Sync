@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { AccountInfo, AccountStatus } from '@shared/ipc-types'
+import type { AccountInfo, AccountStatus, UserInfo } from '@shared/ipc-types'
 import type { AccountRow } from '@electron/database/repositories/account-repo'
 import type { DownloadTaskRow } from '@electron/database/repositories/download-history-repo'
 import { AuthModule } from '@electron/modules/auth/auth-module'
@@ -96,6 +96,11 @@ export class AccountManager {
   async verify2FA(code: string): Promise<AddAccountResult> {
     const authResult = await this.options.auth.verify2FA(code)
     return this.completeAuthentication(authResult)
+  }
+
+  /** Browser authorization has already handled credentials; persist only identity metadata. */
+  addAuthorizedAccount(userInfo: UserInfo): AddAccountResult {
+    return this.completeAuthentication({ status: 'authenticated', userInfo })
   }
 
   private completeAuthentication(authResult: Awaited<ReturnType<AuthModule['login']>>, pendingAppleId?: string): AddAccountResult {

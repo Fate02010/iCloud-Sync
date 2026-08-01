@@ -16,6 +16,14 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
     return assertAuthorization(await this.json('/authorize', { method: 'POST' }))
   }
 
+  async authorizationStatus(): Promise<{ authenticated: boolean; appleId?: string; displayName?: string }> {
+    const value = await this.json('/auth/status')
+    if (!isRecord(value) || typeof value.authenticated !== 'boolean') throw new EmbeddedEngineClientError('malformed authorization status')
+    if (!value.authenticated) return { authenticated: false }
+    if (typeof value.appleId !== 'string' || typeof value.displayName !== 'string') throw new EmbeddedEngineClientError('malformed authorization identity')
+    return { authenticated: true, appleId: value.appleId, displayName: value.displayName }
+  }
+
   async listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage> {
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 100) throw new EmbeddedEngineClientError('invalid media limit')
     return assertMediaPage(await this.json('/media', { method: 'POST', body: JSON.stringify(input) }))

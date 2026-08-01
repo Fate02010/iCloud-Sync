@@ -25,6 +25,7 @@ export interface CloudAlbum {
 
 export interface EmbeddedEngineClient {
   authorize(): Promise<{ authorizationUrl: string }>
+  authorizationStatus(): Promise<{ authenticated: boolean; appleId?: string; displayName?: string }>
   listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage>
   listAlbums(): Promise<CloudAlbum[]>
   thumbnail(mediaId: string, size: 256 | 512): Promise<Buffer>

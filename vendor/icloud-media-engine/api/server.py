@@ -24,6 +24,9 @@ def serve(token: str) -> NoReturn:
             if self.path == "/albums":
                 self._json(HTTPStatus.OK, albums(state["icloud"]))
                 return
+            if self.path == "/auth/status":
+                self._json(HTTPStatus.OK, auth_status(state["icloud"]))
+                return
             if self.path.startswith("/thumbnail/"):
                 self._thumbnail(state["icloud"])
                 return
@@ -150,3 +153,10 @@ def find_asset(icloud: object, media_id: str):
         if asset.id == media_id:
             return asset
     return None
+
+
+def auth_status(icloud: object) -> dict[str, object]:
+    if icloud is None:
+        return {"authenticated": False}
+    apple_id = getattr(icloud, "apple_id", "")
+    return {"authenticated": True, "appleId": apple_id, "displayName": apple_id}
