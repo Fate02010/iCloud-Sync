@@ -75,7 +75,9 @@
     "lastYear": "去年",
     "all": "全部",
     "empty": "暂无照片",
-    "loading": "加载中..."
+    "loading": "加载中...",
+    "loadFailed": "暂时无法加载云端照片，请检查网络后重试。",
+    "retry": "重试"
   },
   "photoCard": {
     "downloaded": "已下载"

@@ -32,7 +32,7 @@ const detailOpen = ref(false)
 const detailPhoto = ref<PhotoMetadata | null>(null)
 
 const downloadDisabled = computed(() => selection.selectedCount.value === 0)
-const useVirtualMode = computed(() => photoStore.photos.length > 200)
+const useVirtualMode = computed(() => photoStore.photos.length > 200 || photoStore.total > photoStore.photos.length)
 
 async function loadAlbums(): Promise<void> {
   try {
@@ -47,6 +47,11 @@ async function ensureLoaded(): Promise<void> {
   if (!accountId) return
   if (photoStore.currentAccountId === accountId && photoStore.photos.length > 0) return
   await photoStore.loadPhotos(accountId)
+}
+
+async function retryLoad(): Promise<void> {
+  const accountId = accountStore.currentAccount?.id
+  if (accountId) await photoStore.loadPhotos(accountId)
 }
 
 onMounted(async () => {
@@ -122,6 +127,11 @@ async function handleDownload(): Promise<void> {
 
     <div v-if="photoStore.loading && photoStore.photos.length === 0" class="empty-state">
       {{ t('photos.loading') }}
+    </div>
+
+    <div v-else-if="photoStore.error" class="empty-state load-error" data-testid="photo-load-error">
+      <p>{{ t('photos.loadFailed') }}</p>
+      <button type="button" class="retry-button" @click="retryLoad">{{ t('photos.retry') }}</button>
     </div>
 
     <div v-else-if="photoStore.photos.length === 0" class="empty-state">
@@ -213,5 +223,28 @@ async function handleDownload(): Promise<void> {
   justify-content: center;
   color: var(--color-text-tertiary);
   font-size: 14px;
+}
+
+.load-error {
+  flex-direction: column;
+  gap: 12px;
+  color: var(--color-text-secondary);
+}
+
+.load-error p {
+  margin: 0;
+}
+
+.retry-button {
+  min-width: 88px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: #fff;
+  background: var(--color-blue);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
 }
 </style>

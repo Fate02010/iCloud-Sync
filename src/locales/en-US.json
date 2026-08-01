@@ -75,7 +75,9 @@
     "lastYear": "Last year",
     "all": "All",
     "empty": "No photos",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "loadFailed": "Unable to load cloud photos. Check your network and try again.",
+    "retry": "Retry"
   },
   "photoCard": {
     "downloaded": "Downloaded"

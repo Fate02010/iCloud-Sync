@@ -129,6 +129,20 @@ function createMocks(options: {
 }
 
 describe('PhotoService.getPhotoList', () => {
+  test('returns a cloud page immediately instead of indexing the whole library', async () => {
+    const first = makePhoto({ id: 'first', remoteId: 'remote-first' })
+    const mocks = createMocks()
+    const getPhotoPage = vi.fn().mockResolvedValue({ items: [first], hasMore: true })
+    Object.assign(mocks.provider, { getPhotoPage })
+
+    const result = await mocks.service.getPhotoList(ACCOUNT_ID, { page: 1, pageSize: 200 })
+
+    expect(getPhotoPage).toHaveBeenCalledWith(ACCOUNT_ID, { page: 1, pageSize: 200 })
+    expect(mocks.photoRepo.list).not.toHaveBeenCalled()
+    expect(mocks.photoRepo.upsert).toHaveBeenCalledWith(ACCOUNT_ID, expect.objectContaining({ id: 'first' }))
+    expect(result).toMatchObject({ items: [first], page: 1, pageSize: 200, total: 201, totalPages: 2 })
+  })
+
   test('fetches from provider and upserts when local index is empty', async () => {
     const photo = makePhoto({ id: 'p1', remoteId: 'r1' })
     const localEmpty = emptyPage()

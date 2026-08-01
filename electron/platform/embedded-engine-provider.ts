@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream'
 import type { Album, AuthResult, PhotoListOptions, PhotoMetadata, StorageInfo } from '@shared/ipc-types'
-import type { ICloudProvider } from './icloud-provider'
+import type { ICloudProvider, RemotePhotoPage } from './icloud-provider'
 import type { EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 
 export class EmbeddedEngineProvider implements ICloudProvider {
@@ -11,8 +11,14 @@ export class EmbeddedEngineProvider implements ICloudProvider {
   }
   async verify2FA(): Promise<AuthResult> { return this.authenticate() }
   async getPhotoList(_accountId: string, options: PhotoListOptions): Promise<PhotoMetadata[]> {
+    return (await this.getPhotoPage(_accountId, options)).items
+  }
+  async getPhotoPage(_accountId: string, options: PhotoListOptions): Promise<RemotePhotoPage> {
     const page = await (await this.client).listMedia({ cursor: String((options.page - 1) * options.pageSize), limit: options.pageSize, filters: { albumId: options.albumId, mediaType: options.type === 'all' ? undefined : options.type } })
-    return page.items.map(item => ({ id: item.id, remoteId: item.id, filename: item.filename, fileType: item.mediaType, mimeType: item.mediaType === 'video' ? 'video/quicktime' : 'image/jpeg', fileSize: 0, width: 0, height: 0, takenAt: item.createdAt, albumId: options.albumId, downloaded: false }))
+    return {
+      items: page.items.map(item => ({ id: item.id, remoteId: item.id, filename: item.filename, fileType: item.mediaType, mimeType: item.mediaType === 'video' ? 'video/quicktime' : 'image/jpeg', fileSize: 0, width: 0, height: 0, takenAt: item.createdAt, albumId: options.albumId, downloaded: false })),
+      hasMore: Boolean(page.nextCursor),
+    }
   }
   async getAlbumList(): Promise<Album[]> { return (await (await this.client).listAlbums()).map(item => ({ id: item.id, remoteId: item.id, name: item.name, photoCount: item.mediaCount, source: 'user' })) }
   async getThumbnail(photoId: string): Promise<Buffer> { return (await this.client).thumbnail(photoId, 512) }

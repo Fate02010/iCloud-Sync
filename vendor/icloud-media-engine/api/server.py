@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+from itertools import islice
 from pathlib import Path
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -237,13 +238,14 @@ def media_page(icloud: object, body: bytes) -> dict[str, object]:
     cursor = max(int(request.get("cursor") or 0), 0)
     album_id = request.get("filters", {}).get("albumId")
     album = photo_library.albums.get(album_id) if album_id else photo_library.all
+    assets = list(islice(album, cursor, cursor + limit + 1))
+    has_more = len(assets) > limit
     items = []
-    all_assets = list(album)
-    for asset in all_assets[cursor:cursor + limit]:
+    for asset in assets[:limit]:
         media_type = "video" if str(asset.item_type).endswith("MOVIE") else "photo"
         items.append({"id": asset.id, "filename": asset.filename, "mediaType": media_type, "createdAt": asset.created.isoformat()})
     next_cursor = cursor + limit
-    return {"items": items, **({"nextCursor": str(next_cursor)} if next_cursor < len(all_assets) else {})}
+    return {"items": items, **({"nextCursor": str(next_cursor)} if has_more else {})}
 
 
 def find_asset(icloud: object, media_id: str):

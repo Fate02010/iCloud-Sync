@@ -6,6 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import PhotoLibraryView from '@/views/photo-library-view.vue'
 import { createAppRouter, isAuthenticated } from '@/router'
 import { usePhotoStore } from '@/stores/photo-store'
+import { useAccountStore } from '@/stores/account-store'
 import FilterToolbar from '@/components/photo/filter-toolbar.vue'
 import zhCN from '@/locales/zh-CN.json'
 import enUS from '@/locales/en-US.json'
@@ -32,6 +33,25 @@ beforeEach(() => {
 })
 
 describe('PhotoLibraryView', () => {
+  test('shows a retry state instead of leaving a failed cloud request loading forever', async () => {
+    ;(window.electronAPI.photo.list as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('engine request failed: 503'))
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAccountStore().currentAccount = {
+      id: 'account-1', appleId: 'test@example.com', displayName: 'Test', status: 'online', isActive: true,
+    }
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(PhotoLibraryView, {
+      global: { plugins: [pinia, router, makeI18n()], stubs: { VirtualScroller: true, PhotoGrid: true, PhotoDetail: true } },
+    })
+
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="photo-load-error"]').text()).toContain('暂时无法加载云端照片'))
+    expect(wrapper.get('[data-testid="photo-load-error"]').text()).not.toContain('503')
+  })
+
   test('routes selected photos to the download confirmation page', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)

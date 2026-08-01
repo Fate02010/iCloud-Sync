@@ -53,6 +53,10 @@ export class PhotoService {
       dateTo: options.dateTo,
     }
 
+    if (this.options.provider.getPhotoPage) {
+      return await this.getRemotePage(accountId, options)
+    }
+
     const local = this.options.photoRepo.list(accountId, listOptions)
     if (local.total === 0) {
       await this.refreshIndex(accountId)
@@ -127,6 +131,23 @@ export class PhotoService {
       }
       if (photos.length < DEFAULT_PAGE_SIZE || added === 0) return
       page++
+    }
+  }
+
+  private async getRemotePage(accountId: string, options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>> {
+    const remotePage = await this.options.provider.getPhotoPage!(accountId, options)
+    for (const photo of remotePage.items) {
+      this.options.photoRepo.upsert(accountId, toPhotoIndexInput(photo))
+    }
+    const total = remotePage.hasMore
+      ? options.page * options.pageSize + 1
+      : (options.page - 1) * options.pageSize + remotePage.items.length
+    return {
+      items: remotePage.items,
+      total,
+      page: options.page,
+      pageSize: options.pageSize,
+      totalPages: Math.max(1, Math.ceil(total / options.pageSize)),
     }
   }
 

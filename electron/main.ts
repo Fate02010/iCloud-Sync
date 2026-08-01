@@ -788,7 +788,17 @@ function bootstrap(window: BrowserWindow): void {
       onError: (error) => sendEvent(IPC_CHANNELS.DOWNLOAD_ERROR, error),
     })
     photoService = {
-      list: (accountId, options) => photos.getPhotoList(accountId, options),
+      async list(accountId, options): Promise<PaginatedResult<PhotoMetadata>> {
+        try {
+          return await photos.getPhotoList(accountId, options)
+        } catch (error) {
+          logger.warn('cloud photo page failed to load', {
+            module: 'photos', operation: 'load-cloud-page', outcome: 'failed',
+            errorCode: error instanceof Error ? error.name : 'unknown',
+          })
+          throw error
+        }
+      },
       albums: (accountId) => photos.getAlbums(accountId),
       thumbnail: async (accountId, photoId) => {
         const dataUrl = await photos.getThumbnail(accountId, photoId)

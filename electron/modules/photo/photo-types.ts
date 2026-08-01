@@ -37,7 +37,7 @@ export interface PhotoFilter {
 export interface PhotoServiceOptions {
   photoRepo: Pick<PhotoIndexRepository, 'upsert' | 'list' | 'findById' | 'findByRemoteId'>
   albumRepo: Pick<AlbumRepository, 'upsert' | 'list'>
-  provider: Pick<ICloudProvider, 'getPhotoList' | 'getAlbumList' | 'getThumbnail'>
+  provider: Pick<ICloudProvider, 'getPhotoList' | 'getPhotoPage' | 'getAlbumList' | 'getThumbnail'>
   thumbnailCache: ThumbnailCache
 }
 
