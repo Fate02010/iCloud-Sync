@@ -12,12 +12,14 @@ export interface EmbeddedEngineProcess {
 
 export type EngineSpawner = (command: string, args: string[], options: Omit<SpawnOptionsWithoutStdio, 'stdio'> & { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }) => ChildProcess
 
-export function startEmbeddedEngine(enginePath: string, spawnProcess: EngineSpawner = spawn as EngineSpawner): EmbeddedEngineProcess {
+export function startEmbeddedEngine(enginePath: string, dataDirectoryOrSpawner?: string | EngineSpawner, spawnProcess: EngineSpawner = spawn as EngineSpawner): EmbeddedEngineProcess {
+  const dataDirectory = typeof dataDirectoryOrSpawner === 'string' ? dataDirectoryOrSpawner : undefined
+  const spawnEngine = typeof dataDirectoryOrSpawner === 'function' ? dataDirectoryOrSpawner : spawnProcess
   const clientToken = randomBytes(32).toString('base64url')
-  const child = spawnProcess(enginePath, [], {
+  const child = spawnEngine(enginePath, [], {
     shell: false,
     stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
-    env: { ...process.env, ICLOUD_ENGINE_TOKEN: clientToken, ICLOUD_ENGINE_READY_FD: '3' },
+    env: { ...process.env, ICLOUD_ENGINE_TOKEN: clientToken, ICLOUD_ENGINE_READY_FD: '3', ...(dataDirectory ? { ICLOUD_ENGINE_DATA_DIR: dataDirectory } : {}) },
   })
   const readiness = child.stdio?.[3] as Readable | undefined
   if (!readiness) throw new Error('embedded engine did not expose readiness descriptor')

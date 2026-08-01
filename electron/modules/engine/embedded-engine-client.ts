@@ -46,10 +46,19 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
 }
 
 function assertAuthorization(value: unknown): { authorizationUrl: string } {
-  if (!isRecord(value) || typeof value.authorizationUrl !== 'string' || !value.authorizationUrl.startsWith('https://')) {
+  if (!isRecord(value) || typeof value.authorizationUrl !== 'string' || !isAuthorizationUrl(value.authorizationUrl)) {
     throw new EmbeddedEngineClientError('malformed authorization response')
   }
   return { authorizationUrl: value.authorizationUrl }
+}
+
+function isAuthorizationUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1')
+  } catch {
+    return false
+  }
 }
 
 function assertMediaPage(value: unknown): CloudMediaPage {

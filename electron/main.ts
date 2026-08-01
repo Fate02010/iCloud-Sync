@@ -650,7 +650,7 @@ function bootstrap(window: BrowserWindow): void {
         resourcesPath: process.resourcesPath,
         platform: process.platform,
         arch: process.arch,
-      }))
+      }), join(app.getPath('userData'), 'embedded-media-engine'))
       void embeddedEngine.ready.catch(error => logger.error('embedded media engine failed to start', {
         message: error instanceof Error ? error.message : 'unknown error',
       }))
