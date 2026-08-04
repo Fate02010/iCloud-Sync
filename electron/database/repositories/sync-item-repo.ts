@@ -137,6 +137,13 @@ export class SyncItemRepository {
     return rows.map(mapItem)
   }
 
+  listRelativePaths(accountId: string): string[] {
+    const rows = this.db
+      .prepare('SELECT relative_path FROM sync_items WHERE account_id = ?')
+      .all(accountId) as Array<{ relative_path: string }>
+    return rows.map(row => row.relative_path)
+  }
+
   markCompleted(accountId: string, remoteId: string, completedAt: string): void {
     this.db
       .prepare(

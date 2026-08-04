@@ -18,6 +18,11 @@ import type {
 import type { SettingsRepository } from '@electron/database/repositories/settings-repo'
 import type { DownloadDirectoryStructure } from '@electron/database/repositories/settings-repo'
 import type { SyncPreview, PhotoMetadata } from '@shared/ipc-types'
+import type { AccountRepository } from '@electron/database/repositories/account-repo'
+import type { SyncItemRepository } from '@electron/database/repositories/sync-item-repo'
+import type { SyncProfileRepository } from '@electron/database/repositories/sync-profile-repo'
+import type { SyncRunRepository } from '@electron/database/repositories/sync-run-repo'
+import type { SystemService } from '@electron/modules/system/system-service'
 
 export type SyncMode = 'initial' | 'incremental' | 'overwrite'
 export type SyncRunStatus =
@@ -76,9 +81,66 @@ export interface SyncManagerDeps {
   photoSource: SyncPhotoSource
   settingsRepo: Pick<SettingsRepository, 'get' | 'upsert'>
   downloadEngine: SyncDownloadEngine
-  provider: Pick<ICloudProvider, 'getPhotoList'>
+  provider: Pick<ICloudProvider, 'getPhotoList' | 'getCursorPage'>
   /** 推送事件到渲染进程；channel 必须在 MAIN_TO_RENDERER_CHANNELS 内。 */
   sendEvent: (channel: string, ...args: unknown[]) => void
   /** 可注入的当前时间函数，默认 new Date()；测试用于锁定下次同步时间。 */
+  now?: () => Date
+  /** New full-library sync persistence and target-volume ports. */
+  profileRepo?: SyncProfileRepository
+  runRepo?: SyncRunRepository
+  itemRepo?: SyncItemRepository
+  systemService?: Pick<SystemService, 'assertWritable' | 'getDiskSpace' | 'getVolumeIdentity'>
+  accountRepo?: Pick<AccountRepository, 'findById'>
+  appleIdForAccount?: (accountId: string) => string
+}
+
+export interface SyncCursorMediaItem {
+  id: string
+  remoteId: string
+  filename: string
+  fileType: 'photo' | 'video'
+  fileSize: number
+  takenAt: string
+}
+
+export interface SyncCursorMediaPage {
+  items: SyncCursorMediaItem[]
+  nextCursor?: string
+}
+
+export interface SyncPreparation {
+  runId: string
+  mode: SyncMode
+  status: 'awaiting_confirmation'
+  scannedFiles: number
+  candidateFiles: number
+  candidatePhotos: number
+  candidateVideos: number
+  estimatedBytes: number
+  targetFreeBytes: number
+  reserveBytes: number
+  overwriteExtraBytes: number
+}
+
+export class SyncDomainError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message)
+    this.name = 'SyncDomainError'
+  }
+}
+
+export interface SyncScannerDeps {
+  profileRepo: Pick<SyncProfileRepository, 'get'>
+  runRepo: Pick<SyncRunRepository, 'create' | 'updateCounters' | 'updateStatus' | 'get'>
+  itemRepo: Pick<SyncItemRepository, 'get' | 'upsertScanned'> & {
+    listRelativePaths?: (accountId: string) => string[]
+  }
+  provider: Pick<ICloudProvider, 'getCursorPage'>
+  systemService: Pick<SystemService, 'assertWritable' | 'getDiskSpace' | 'getVolumeIdentity'>
+  appleIdForAccount: (accountId: string) => string
+  exists?: (path: string) => Promise<boolean>
+  fileSize?: (path: string) => Promise<number | undefined>
+  sendEvent?: (channel: string, ...args: unknown[]) => void
   now?: () => Date
 }

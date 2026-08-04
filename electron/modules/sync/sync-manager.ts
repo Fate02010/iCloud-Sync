@@ -17,6 +17,8 @@ import type { SyncPreview, SyncResult, PhotoMetadata } from '@shared/ipc-types'
 import type { SettingsRow } from '@electron/database/repositories/settings-repo'
 import { toPhotoIndexInput } from '@electron/modules/photo/photo-types'
 import type { SyncManagerDeps, SyncScanResult } from './sync-types'
+import type { SyncMode, SyncPreparation } from './sync-types'
+import { SyncScanner } from './sync-scanner'
 import {
   SYNC_PREVIEW_LIMIT,
   SYNC_FETCH_PAGE_SIZE,
@@ -26,6 +28,7 @@ import {
 export class SyncManager {
   private readonly deps: SyncManagerDeps
   private readonly now: () => Date
+  private readonly scanner?: SyncScanner
 
   /** 各账号待确认的扫描结果（start 后、confirm 前保存）。 */
   private readonly pendingScans = new Map<string, SyncScanResult>()
@@ -37,6 +40,28 @@ export class SyncManager {
   constructor(deps: SyncManagerDeps) {
     this.deps = deps
     this.now = deps.now ?? (() => new Date())
+    if (deps.profileRepo && deps.runRepo && deps.itemRepo && deps.systemService) {
+      this.scanner = new SyncScanner({
+        profileRepo: deps.profileRepo,
+        runRepo: deps.runRepo,
+        itemRepo: deps.itemRepo,
+        provider: deps.provider,
+        systemService: deps.systemService,
+        appleIdForAccount: deps.appleIdForAccount ?? ((accountId) => deps.accountRepo?.findById(accountId)?.appleId ?? accountId),
+        sendEvent: deps.sendEvent,
+        now: deps.now,
+      })
+    }
+  }
+
+  /** 扫描完整云端图库并把候选项持久化到等待确认的运行记录。 */
+  async prepare(accountId: string, mode?: SyncMode): Promise<SyncPreparation> {
+    if (!this.scanner) {
+      throw new Error('full-library sync is not configured')
+    }
+    const profile = this.deps.profileRepo?.get(accountId)
+    const selectedMode = mode ?? (profile?.initialSyncCompleted ? 'incremental' : 'initial')
+    return this.scanner.prepare(accountId, selectedMode)
   }
 
   /**
