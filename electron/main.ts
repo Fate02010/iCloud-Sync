@@ -985,7 +985,10 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
     })
     syncManager = {
       start: async (accountId) => { await sync.start(accountId) },
-      confirm: (accountId) => sync.confirm(accountId),
+      confirm: async (accountId) => {
+        const result = await sync.confirm(accountId)
+        return typeof result === 'string' ? result : result.id
+      },
     }
     deleteManager = new DeleteManager({
       photoSource: photoIndexRepo,

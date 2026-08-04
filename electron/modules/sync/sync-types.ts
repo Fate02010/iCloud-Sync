@@ -22,7 +22,9 @@ import type { AccountRepository } from '@electron/database/repositories/account-
 import type { SyncItemRepository } from '@electron/database/repositories/sync-item-repo'
 import type { SyncProfileRepository } from '@electron/database/repositories/sync-profile-repo'
 import type { SyncRunRepository } from '@electron/database/repositories/sync-run-repo'
+import type { SyncRunRow } from '@electron/database/repositories/sync-run-repo'
 import type { SystemService } from '@electron/modules/system/system-service'
+import type { FileWriter } from '@electron/modules/download/file-writer'
 
 export type SyncMode = 'initial' | 'incremental' | 'overwrite'
 export type SyncRunStatus =
@@ -82,6 +84,7 @@ export interface SyncManagerDeps {
   settingsRepo: Pick<SettingsRepository, 'get' | 'upsert'>
   downloadEngine: SyncDownloadEngine
   provider: Pick<ICloudProvider, 'getPhotoList' | 'getCursorPage'>
+    & Partial<Pick<ICloudProvider, 'downloadOriginal' | 'getSessionStatus'>>
   /** 推送事件到渲染进程；channel 必须在 MAIN_TO_RENDERER_CHANNELS 内。 */
   sendEvent: (channel: string, ...args: unknown[]) => void
   /** 可注入的当前时间函数，默认 new Date()；测试用于锁定下次同步时间。 */
@@ -93,6 +96,7 @@ export interface SyncManagerDeps {
   systemService?: Pick<SystemService, 'assertWritable' | 'getDiskSpace' | 'getVolumeIdentity'>
   accountRepo?: Pick<AccountRepository, 'findById'>
   appleIdForAccount?: (accountId: string) => string
+  fileWriter?: Pick<FileWriter, 'write'>
 }
 
 export interface SyncCursorMediaItem {
@@ -143,4 +147,41 @@ export interface SyncScannerDeps {
   fileSize?: (path: string) => Promise<number | undefined>
   sendEvent?: (channel: string, ...args: unknown[]) => void
   now?: () => Date
+}
+
+export type SyncPauseReason =
+  | 'user'
+  | 'network'
+  | 'session_expired'
+  | 'target_unavailable'
+  | 'insufficient_space'
+
+export interface SyncRunSnapshot {
+  id: string
+  accountId: string
+  mode: SyncMode
+  status: SyncRunStatus
+  pauseReason?: SyncPauseReason
+  scannedFiles: number
+  candidateFiles: number
+  completedFiles: number
+  failedFiles: number
+  estimatedBytes: number
+  downloadedBytes: number
+  speed: number
+  eta: number
+  currentFilename?: string
+}
+
+export interface SyncTransferRunnerDeps {
+  profileRepo: Pick<SyncProfileRepository, 'markInitialSyncCompleted'>
+  runRepo: Pick<SyncRunRepository, 'get' | 'updateStatus' | 'updateCounters' | 'listRecoverable'>
+  itemRepo: Pick<SyncItemRepository, 'listPendingByRemoteIds' | 'markCompleted' | 'markFailed' | 'resetFailed'>
+  provider: Pick<ICloudProvider, 'getCursorPage' | 'downloadOriginal' | 'getSessionStatus'>
+  fileWriter: Pick<FileWriter, 'write'>
+  systemService: Pick<SystemService, 'assertWritable' | 'getDiskSpace' | 'getVolumeIdentity'>
+  sendEvent?: (channel: string, ...args: unknown[]) => void
+  now?: () => Date
+  sleep?: (milliseconds: number) => Promise<void>
+  resolveRun?: (runId: string) => SyncRunRow | undefined
 }

@@ -16,9 +16,10 @@ import { IPC_CHANNELS } from '@shared/constants'
 import type { SyncPreview, SyncResult, PhotoMetadata } from '@shared/ipc-types'
 import type { SettingsRow } from '@electron/database/repositories/settings-repo'
 import { toPhotoIndexInput } from '@electron/modules/photo/photo-types'
-import type { SyncManagerDeps, SyncScanResult } from './sync-types'
+import type { SyncManagerDeps, SyncScanResult, SyncRunSnapshot } from './sync-types'
 import type { SyncMode, SyncPreparation } from './sync-types'
 import { SyncScanner } from './sync-scanner'
+import { SyncTransferRunner } from './sync-transfer-runner'
 import {
   SYNC_PREVIEW_LIMIT,
   SYNC_FETCH_PAGE_SIZE,
@@ -29,6 +30,8 @@ export class SyncManager {
   private readonly deps: SyncManagerDeps
   private readonly now: () => Date
   private readonly scanner?: SyncScanner
+  private readonly transferRunner?: SyncTransferRunner
+  private readonly preparedRuns = new Map<string, string>()
 
   /** 各账号待确认的扫描结果（start 后、confirm 前保存）。 */
   private readonly pendingScans = new Map<string, SyncScanResult>()
@@ -52,6 +55,23 @@ export class SyncManager {
         now: deps.now,
       })
     }
+    if (deps.profileRepo && deps.runRepo && deps.itemRepo && deps.systemService && deps.fileWriter
+      && deps.provider.downloadOriginal && deps.provider.getSessionStatus) {
+      this.transferRunner = new SyncTransferRunner({
+        profileRepo: deps.profileRepo,
+        runRepo: deps.runRepo,
+        itemRepo: deps.itemRepo,
+        provider: {
+          getCursorPage: deps.provider.getCursorPage,
+          downloadOriginal: deps.provider.downloadOriginal,
+          getSessionStatus: deps.provider.getSessionStatus,
+        },
+        fileWriter: deps.fileWriter,
+        systemService: deps.systemService,
+        sendEvent: deps.sendEvent,
+        now: deps.now,
+      })
+    }
   }
 
   /** 扫描完整云端图库并把候选项持久化到等待确认的运行记录。 */
@@ -61,7 +81,46 @@ export class SyncManager {
     }
     const profile = this.deps.profileRepo?.get(accountId)
     const selectedMode = mode ?? (profile?.initialSyncCompleted ? 'incremental' : 'initial')
-    return this.scanner.prepare(accountId, selectedMode)
+    const result = await this.scanner.prepare(accountId, selectedMode)
+    this.preparedRuns.set(result.runId, accountId)
+    return result
+  }
+
+  /** 确认一次已扫描运行并开始流式传输；旧版 accountId 确认路径仍由下方兼容逻辑处理。 */
+  async confirmRun(runId: string): Promise<SyncRunSnapshot> {
+    if (!this.transferRunner) throw new Error('full-library sync transfer is not configured')
+    const accountId = this.preparedRuns.get(runId)
+    if (!accountId) throw new Error(`sync run ${runId} is not awaiting confirmation`)
+    return (await this.transferRunner.run(runId, accountId)) as SyncRunSnapshot
+  }
+
+  async pause(accountId: string, runId: string): Promise<void> {
+    if (!this.transferRunner) throw new Error('full-library sync transfer is not configured')
+    await this.transferRunner.pause(accountId, runId)
+  }
+
+  async resume(accountId: string, runId: string): Promise<SyncRunSnapshot | undefined> {
+    if (!this.transferRunner) throw new Error('full-library sync transfer is not configured')
+    return this.transferRunner.resume(accountId, runId)
+  }
+
+  async cancel(accountId: string, runId: string): Promise<void> {
+    if (!this.transferRunner) throw new Error('full-library sync transfer is not configured')
+    await this.transferRunner.cancel(accountId, runId)
+  }
+
+  async retryFailed(accountId: string, runId: string): Promise<SyncRunSnapshot | undefined> {
+    if (!this.transferRunner) throw new Error('full-library sync transfer is not configured')
+    return this.transferRunner.retryFailed(accountId, runId)
+  }
+
+  status(accountId: string, runId: string): SyncRunSnapshot | undefined {
+    return this.transferRunner?.status(accountId, runId)
+  }
+
+  async recover(accountId: string): Promise<string[]> {
+    if (!this.transferRunner) return []
+    return this.transferRunner.recover(accountId)
   }
 
   /**
@@ -119,7 +178,10 @@ export class SyncManager {
    * 用户确认同步：upsert 索引并调用 DownloadEngine.createTask。
    * 没有待确认的扫描结果时抛错。
    */
-  async confirm(accountId: string): Promise<string> {
+  async confirm(accountId: string): Promise<string | SyncRunSnapshot> {
+    if (!this.pendingScans.has(accountId) && this.preparedRuns.has(accountId)) {
+      return this.confirmRun(accountId)
+    }
     const scan = this.pendingScans.get(accountId)
     if (!scan) {
       throw new Error(`no pending sync to confirm for account ${accountId}`)
