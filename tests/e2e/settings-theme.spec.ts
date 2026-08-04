@@ -48,7 +48,7 @@ test.describe('设置页面', () => {
       await page.click('a[href="#/settings"]')
       await page.waitForURL(/#\/settings$/, { timeout: 5000 })
 
-      await expect(page.getByTestId('sync-frequency-setting')).toContainText('同步频率')
+      await expect(page.getByTestId('sync-frequency-setting')).toContainText('自动同步')
       await expect(page.getByTestId('direct-backup')).toHaveCount(0)
     } finally {
       await handle.cleanup()
@@ -96,7 +96,7 @@ test.describe('设置页面', () => {
       await page.waitForSelector('.setting-select', { timeout: 10000 })
 
       // 切换语言为 en-US（第二个 option）
-      const languageSelect = page.locator('.setting-select').nth(1)
+      const languageSelect = page.getByTestId('language-select')
       await languageSelect.selectOption('en-US')
 
       // 等待设置保存

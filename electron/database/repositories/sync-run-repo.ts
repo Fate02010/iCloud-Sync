@@ -184,7 +184,6 @@ export class SyncRunRepository {
       fields.push("finished_at = COALESCE(@finished_at, datetime('now'))")
       params.finished_at = update.finishedAt
     }
-    fields.push("updated_at = datetime('now')")
     this.db
       .prepare(`UPDATE sync_runs SET ${fields.join(', ')} WHERE account_id = @account_id AND id = @run_id`)
       .run(params)
@@ -212,7 +211,6 @@ export class SyncRunRepository {
       }
     }
     if (fields.length === 0) return
-    fields.push("updated_at = datetime('now')")
     this.db
       .prepare(`UPDATE sync_runs SET ${fields.join(', ')} WHERE account_id = @account_id AND id = @run_id`)
       .run(params)

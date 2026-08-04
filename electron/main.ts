@@ -15,7 +15,7 @@
 
 import { app, BrowserWindow, nativeImage, Notification, safeStorage, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { accessSync, constants, mkdirSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openDatabase } from '@electron/database/connection'
@@ -102,6 +102,7 @@ import type {
   SyncPreparation,
   SyncRunSnapshot,
   SyncFrequency,
+  SyncMode,
   PreviewCacheLimitMB,
   NetworkMode,
 } from '@shared/ipc-types'
@@ -109,11 +110,16 @@ import type {
 /** ESM 下 __dirname 不再自动注入；用 import.meta.url 推导。 */
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
-// Persist credentials and user data outside the install bundle on both macOS and Windows.
-app.setPath('userData', resolveUserDataPath(app.getPath('appData')))
-
 /** 是否启用 fake provider 模式；仅允许未打包的显式测试运行启用。 */
 const isFakeMode = isFakeProviderEnabled(app.isPackaged, process.env.ICLOUD_SYNC_FAKE_PROVIDER)
+
+// Persist credentials and user data outside the install bundle on both macOS and Windows.
+// Fake E2E runs use an isolated user-data root so Electron's single-instance lock
+// cannot leak between parallel test databases or a previous crashed test process.
+const fakeUserDataRoot = isFakeMode && process.env.ICLOUD_SYNC_FAKE_DB_DIR
+  ? join(process.env.ICLOUD_SYNC_FAKE_DB_DIR, 'user-data')
+  : null
+app.setPath('userData', fakeUserDataRoot ?? resolveUserDataPath(app.getPath('appData')))
 
 // Fake 模式（E2E 测试）下 GPU 沙箱在受控环境无法初始化，会导致 GPU 进程反复崩溃并使
 // 整个应用 FATAL 退出。提前关闭硬件加速以避免启动 GPU 进程；必须在 app ready 前调用。
@@ -725,9 +731,13 @@ function createFakeDownloadEngine(
 /** Fake SyncManager：兼容旧版选中下载同步，并提供完整同步中心的确定性 fixture。 */
 function createFakeSyncManager(
   sendEvent: (channel: string, ...args: unknown[]) => void,
+  profileRepo?: SyncProfileRepository,
+  runRepo?: SyncRunRepository,
 ): SyncApi {
   const profiles = new Map<string, SyncProfile>()
   const runs = new Map<string, SyncRunSnapshot>()
+  const targetDirsByRun = new Map<string, string>()
+  const candidateFilesByRun = new Map<string, PhotoMetadata[]>()
   const now = new Date().toISOString()
   return {
     async start(_accountId: string): Promise<void> {
@@ -753,10 +763,10 @@ function createFakeSyncManager(
       return taskId
     },
     async profile(accountId: string): Promise<SyncProfile | null> {
-      return profiles.get(accountId) ?? null
+      return profileRepo?.get(accountId) ?? profiles.get(accountId) ?? null
     },
     async configureTarget(accountId: string, targetDir: string): Promise<SyncProfile> {
-      const existing = profiles.get(accountId)
+      const existing = profileRepo?.get(accountId) ?? profiles.get(accountId)
       const profile: SyncProfile = {
         accountId,
         targetDir,
@@ -767,27 +777,36 @@ function createFakeSyncManager(
         createdAt: existing?.createdAt ?? now,
         updatedAt: new Date().toISOString(),
       }
-      profiles.set(accountId, profile)
+      if (profileRepo) {
+        profileRepo.upsert(accountId, profile)
+      } else {
+        profiles.set(accountId, profile)
+      }
       return profile
     },
     async setFrequency(accountId: string, frequency: SyncFrequency): Promise<SyncProfile> {
-      const profile = profiles.get(accountId)
+      const profile = profileRepo?.get(accountId) ?? profiles.get(accountId)
       if (!profile) throw new Error('sync target is not configured')
       const updated = { ...profile, syncFrequency: frequency, updatedAt: new Date().toISOString() }
-      profiles.set(accountId, updated)
+      if (profileRepo) {
+        profileRepo.updateFrequency(accountId, frequency)
+      } else {
+        profiles.set(accountId, updated)
+      }
       return updated
     },
     async getFrequency(accountId: string): Promise<SyncFrequency> {
-      return profiles.get(accountId)?.syncFrequency ?? 'manual'
+      return (profileRepo?.get(accountId) ?? profiles.get(accountId))?.syncFrequency ?? 'manual'
     },
     async prepare(accountId: string, mode = 'initial'): Promise<SyncPreparation> {
-      const profile = profiles.get(accountId)
+      const profile = profileRepo?.get(accountId) ?? profiles.get(accountId)
       if (!profile) throw new Error('sync target is not configured')
       const runId = randomUUID()
-      const candidateFiles = FAKE_PHOTOS.length
-      const candidatePhotos = FAKE_PHOTOS.filter(photo => photo.fileType === 'photo').length
-      const candidateVideos = FAKE_PHOTOS.filter(photo => photo.fileType === 'video').length
-      const estimatedBytes = FAKE_PHOTOS.reduce((total, photo) => total + photo.fileSize, 0)
+      const candidatePhotosList = selectFakeCandidates(profile.targetDir, mode)
+      const candidateFiles = candidatePhotosList.length
+      const candidatePhotos = candidatePhotosList.filter(photo => photo.fileType === 'photo').length
+      const candidateVideos = candidatePhotosList.filter(photo => photo.fileType === 'video').length
+      const estimatedBytes = candidatePhotosList.reduce((total, photo) => total + photo.fileSize, 0)
       const snapshot: SyncRunSnapshot = {
         id: runId,
         accountId,
@@ -803,6 +822,21 @@ function createFakeSyncManager(
         eta: 0,
       }
       runs.set(runId, snapshot)
+      candidateFilesByRun.set(runId, candidatePhotosList)
+      targetDirsByRun.set(runId, profile.targetDir)
+      runRepo?.create({
+        id: runId,
+        accountId,
+        mode,
+        status: 'awaiting_confirmation',
+        targetDir: profile.targetDir,
+        targetVolumeIdentity: profile.targetVolumeIdentity,
+        scannedFiles: FAKE_PHOTOS.length,
+        candidateFiles,
+        candidatePhotos,
+        candidateVideos,
+        estimatedBytes,
+      })
       sendEvent(IPC_CHANNELS.SYNC_PROGRESS, { accountId, runId, phase: 'scanning', progress: 1, detail: 'scanned' })
       return {
         runId,
@@ -819,16 +853,33 @@ function createFakeSyncManager(
       }
     },
     async confirmRun(accountId: string, runId: string): Promise<SyncRunSnapshot> {
-      const run = runs.get(runId)
+      const run = runs.get(runId) ?? snapshotFromRun(runRepo?.get(accountId, runId))
       if (!run || run.accountId !== accountId) throw new Error('sync run was not found')
       const syncing = { ...run, status: 'syncing' as const }
       runs.set(runId, syncing)
+      runRepo?.updateStatus(accountId, runId, 'syncing')
       sendEvent(IPC_CHANNELS.SYNC_PROGRESS, { ...syncing, phase: 'downloading', progress: 0, detail: 'syncing' })
+      const targetDir = runTargetDir(run.id, profileRepo, accountId)
+      if (!targetDir) throw new Error('sync target is not configured')
+      mkdirSync(targetDir, { recursive: true })
+      // The candidate list is an in-memory optimization only. Rebuild it from
+      // the persisted run mode after an application restart so a resumable run
+      // never silently completes without transferring its remaining files.
+      const candidates = candidateFilesByRun.get(runId) ?? selectFakeCandidates(targetDir, run.mode)
+      for (const photo of candidates) {
+        writeFileSync(join(targetDir, photo.filename), Buffer.from(`fake-original:${photo.remoteId}`))
+      }
       const completed = { ...syncing, status: 'completed' as const, completedFiles: syncing.candidateFiles, downloadedBytes: syncing.estimatedBytes }
       runs.set(runId, completed)
+      runRepo?.updateCounters(accountId, runId, { completedFiles: completed.completedFiles, downloadedBytes: completed.downloadedBytes })
+      runRepo?.updateStatus(accountId, runId, 'completed', { finishedAt: new Date().toISOString() })
       sendEvent(IPC_CHANNELS.SYNC_COMPLETE, { runId, status: completed.status, newFiles: completed.completedFiles, totalSize: completed.downloadedBytes, duration: 0, errors: 0 })
-      const profile = profiles.get(accountId)
-      if (profile) profiles.set(accountId, { ...profile, initialSyncCompleted: true, lastSuccessAt: new Date().toISOString() })
+      const profile = profileRepo?.get(accountId) ?? profiles.get(accountId)
+      if (profile) {
+        const completedAt = new Date().toISOString()
+        if (profileRepo) profileRepo.markInitialSyncCompleted(accountId, completedAt)
+        else profiles.set(accountId, { ...profile, initialSyncCompleted: true, lastSuccessAt: completedAt })
+      }
       return completed
     },
     async pause(accountId: string, runId: string): Promise<SyncRunSnapshot> {
@@ -844,18 +895,47 @@ function createFakeSyncManager(
       return updateFakeRun(accountId, runId, 'completed')
     },
     async status(accountId: string, runId: string): Promise<SyncRunSnapshot | null> {
-      const run = runs.get(runId)
+      const run = runs.get(runId) ?? snapshotFromRun(runRepo?.get(accountId, runId))
       return run?.accountId === accountId ? run : null
     },
   }
 
   function updateFakeRun(accountId: string, runId: string, status: SyncRunSnapshot['status']): SyncRunSnapshot {
-    const run = runs.get(runId)
+    const run = runs.get(runId) ?? snapshotFromRun(runRepo?.get(accountId, runId))
     if (!run || run.accountId !== accountId) throw new Error('sync run was not found')
     const updated = { ...run, status }
     runs.set(runId, updated)
+    runRepo?.updateStatus(accountId, runId, status, { userPaused: status === 'paused' })
     sendEvent(IPC_CHANNELS.SYNC_PROGRESS, { ...updated, phase: 'downloading', progress: updated.completedFiles / Math.max(updated.candidateFiles, 1), detail: status })
     return updated
+  }
+
+  function selectFakeCandidates(targetDir: string, mode: SyncMode): PhotoMetadata[] {
+    if (mode === 'initial' || mode === 'overwrite') return [...FAKE_PHOTOS]
+    return FAKE_PHOTOS.filter(photo => !existsSync(join(targetDir, photo.filename)))
+  }
+
+  function runTargetDir(runId: string, repo: SyncProfileRepository | undefined, accountId: string): string | undefined {
+    return repo?.get(accountId)?.targetDir ?? targetDirsByRun.get(runId)
+  }
+
+  function snapshotFromRun(row: ReturnType<SyncRunRepository['get']> | undefined): SyncRunSnapshot | undefined {
+    if (!row) return undefined
+    return {
+      id: row.id,
+      accountId: row.accountId,
+      mode: row.mode,
+      status: row.status,
+      ...(row.pauseReason ? { pauseReason: row.pauseReason as SyncRunSnapshot['pauseReason'] } : {}),
+      scannedFiles: row.scannedFiles,
+      candidateFiles: row.candidateFiles,
+      completedFiles: row.completedFiles,
+      failedFiles: row.failedFiles,
+      estimatedBytes: row.estimatedBytes,
+      downloadedBytes: row.downloadedBytes,
+      speed: 0,
+      eta: 0,
+    }
   }
 }
 
@@ -1042,7 +1122,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   if (isFakeMode && fakeProvider) {
     photoService = createFakePhotoService(fakeProvider)
     downloadEngine = createFakeDownloadEngine(fakeProvider, sendEvent)
-    syncManager = createFakeSyncManager(sendEvent)
+    syncManager = createFakeSyncManager(sendEvent, syncProfileRepo, syncRunRepo)
     deleteManager = createFakeDeleteManager(fakeProvider, sendEvent)
   } else {
     const photos = new PhotoService({

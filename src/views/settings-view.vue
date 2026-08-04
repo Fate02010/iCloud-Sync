@@ -344,6 +344,7 @@ async function clearPreviewCache(): Promise<void> {
             </div>
             <select
               class="setting-select"
+              data-testid="language-select"
               :value="language"
               @change="changeLanguage(($event.target as HTMLSelectElement).value as AccountSettings['language'])"
             >

@@ -63,6 +63,21 @@ describe('sync repositories', () => {
     expect(runs.get(ACCOUNT_B, 'run-a')).toBeUndefined()
   })
 
+  test('updates run status and counters using the current sync schema', () => {
+    runs.create({ id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', status: 'scanning', targetDir: '/a', targetVolumeIdentity: 'a' })
+
+    runs.updateCounters(ACCOUNT_A, 'run-a', { scannedFiles: 4, candidateFiles: 2, estimatedBytes: 128 })
+    runs.updateStatus(ACCOUNT_A, 'run-a', 'completed', { finishedAt: '2026-08-04T00:00:00.000Z' })
+
+    expect(runs.get(ACCOUNT_A, 'run-a')).toMatchObject({
+      status: 'completed',
+      scannedFiles: 4,
+      candidateFiles: 2,
+      estimatedBytes: 128,
+      finishedAt: '2026-08-04T00:00:00.000Z',
+    })
+  })
+
   test('sync item lookup cannot return another account item with the same remote id', () => {
     runs.create({ id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', status: 'scanning', targetDir: '/a', targetVolumeIdentity: 'a' })
     runs.create({ id: 'run-b', accountId: ACCOUNT_B, mode: 'initial', status: 'scanning', targetDir: '/b', targetVolumeIdentity: 'b' })

@@ -38,6 +38,13 @@ export const TEST_PASSWORD = 'test-password-not-real'
 /** 默认 2FA 验证码；FakeProvider 不校验具体值，只在 twoFAMode=success 时通过。 */
 export const TEST_2FA_CODE = '123456'
 
+/** Fake 同步测试使用的确定性目标卷标识和目标目录构造器。 */
+export const FAKE_TARGET_VOLUME_IDENTITY = 'fake-volume'
+
+export function fakeSyncTargetDir(dbDir: string): string {
+  return join(dbDir, 'sync-target')
+}
+
 /** 第二个测试账号，用于账户切换与数据隔离验证。 */
 export const TEST_APPLE_ID_2 = 'second@example.invalid'
 

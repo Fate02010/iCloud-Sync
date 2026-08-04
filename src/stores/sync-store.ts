@@ -200,6 +200,9 @@ export const useSyncStore = defineStore('sync', () => {
 
   function applyProgress(payload: SyncProgress): void {
     progress.value = payload
+    // Scanner progress can arrive just after prepare() resolves through IPC.
+    // It must not move an already rendered confirmation card back to scanning.
+    if (payload.phase === 'scanning' && uiState.value === 'awaiting-confirmation') return
     if (payload.snapshot) {
       run.value = payload.snapshot
       applyRunState(payload.snapshot)
@@ -226,6 +229,7 @@ export const useSyncStore = defineStore('sync', () => {
 
   function applyRunState(snapshot: SyncRunSnapshot): void {
     switch (snapshot.status) {
+      case 'scanning': uiState.value = 'scanning'; break
       case 'paused': uiState.value = 'paused'; break
       case 'completed': uiState.value = 'completed'; break
       case 'partial_failed': uiState.value = 'partial-failed'; break

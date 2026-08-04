@@ -140,8 +140,8 @@ test.describe('认证与账号路径', () => {
       })
       expect((accounts as unknown[]).length).toBe(1)
 
-      // 退出登录以回到登录页（通过侧边栏登录链接）
-      await page.click('a[href="#/login"]')
+      // 退出登录以回到登录页（已登录状态显示退出按钮）
+      await page.getByTestId('sign-out').click()
 
       // 第二个账号登录
       await page.waitForSelector('[data-testid="login-form"]', { timeout: 10000 })
