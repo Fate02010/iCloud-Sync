@@ -17,6 +17,21 @@ describe('EmbeddedEngineProvider', () => {
     expect(firstClient.listMedia).not.toHaveBeenCalled()
   })
 
+  test('exposes cursor pages and maps the original file size', async () => {
+    const client = {
+      listMedia: vi.fn(async () => ({
+        items: [{ id: 'm1', filename: 'a.jpg', mediaType: 'photo', createdAt: '2026-08-01T00:00:00Z', fileSize: 4096 }],
+        nextCursor: 'next',
+      })),
+    }
+    const provider = new EmbeddedEngineProvider(async () => client as never)
+
+    await expect(provider.getCursorPage?.('account', undefined, 100)).resolves.toMatchObject({
+      items: [{ remoteId: 'm1', fileSize: 4096 }],
+      nextCursor: 'next',
+    })
+  })
+
   test('forwards media, album, and UTC date filters to the embedded engine', async () => {
     const client = {
       listMedia: vi.fn(async () => ({ items: [], nextCursor: undefined })),

@@ -1,6 +1,5 @@
-import { Readable } from 'node:stream'
 import type { Album, AuthResult, PhotoListOptions, PhotoMetadata, StorageInfo } from '@shared/ipc-types'
-import type { ICloudProvider, RemotePhotoPage } from './icloud-provider'
+import type { ICloudProvider, RemoteCursorPage, RemotePhotoPage } from './icloud-provider'
 import type { CloudFilters, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 
 export class EmbeddedEngineProvider implements ICloudProvider {
@@ -20,17 +19,40 @@ export class EmbeddedEngineProvider implements ICloudProvider {
       filters: toCloudFilters(options),
     })
     return {
-      items: page.items.map(item => ({ id: item.id, remoteId: item.id, filename: item.filename, fileType: item.mediaType, mimeType: item.mediaType === 'video' ? 'video/quicktime' : 'image/jpeg', fileSize: 0, width: 0, height: 0, takenAt: item.createdAt, albumId: options.albumId, downloaded: false })),
+      items: page.items.map(item => toPhotoMetadata(item, options.albumId)),
       hasMore: Boolean(page.nextCursor),
+    }
+  }
+  async getCursorPage(_accountId: string, cursor: string | undefined, limit: number): Promise<RemoteCursorPage> {
+    const page = await (await this.getClient()).listMedia({ cursor, limit, filters: {} })
+    return {
+      items: page.items.map(item => toPhotoMetadata(item)),
+      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
     }
   }
   async getAlbumList(): Promise<Album[]> { return (await (await this.getClient()).listAlbums()).map(item => ({ id: item.id, remoteId: item.id, name: item.name, photoCount: item.mediaCount, source: 'user' })) }
   async getThumbnail(photoId: string): Promise<Buffer> { return (await this.getClient()).thumbnail(photoId, 256) }
-  async downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream> { return Readable.from(await (await this.getClient()).original(photoId)) }
+  async downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream> { return (await this.getClient()).original(photoId) }
   async deletePhotos(): Promise<{ deleted: number; failed: number }> { throw new Error('deleting cloud media is not supported') }
   async getStorageInfo(): Promise<StorageInfo> { return { total: 0, used: 0, photos: 0, videos: 0, other: 0, free: 0 } }
   async getSessionStatus(): Promise<{ valid: boolean; expiresSoon: boolean }> { return { valid: (await (await this.getClient()).authorizationStatus()).authenticated, expiresSoon: false } }
   async refreshSession(): Promise<AuthResult> { return this.authenticate() }
+}
+
+function toPhotoMetadata(item: { id: string; filename: string; mediaType: 'photo' | 'video'; fileSize: number; createdAt: string }, albumId?: string): PhotoMetadata {
+  return {
+    id: item.id,
+    remoteId: item.id,
+    filename: item.filename,
+    fileType: item.mediaType,
+    mimeType: item.mediaType === 'video' ? 'video/quicktime' : 'image/jpeg',
+    fileSize: item.fileSize,
+    width: 0,
+    height: 0,
+    takenAt: item.createdAt,
+    ...(albumId ? { albumId } : {}),
+    downloaded: false,
+  }
 }
 
 function toCloudFilters(options: PhotoListOptions): CloudFilters {

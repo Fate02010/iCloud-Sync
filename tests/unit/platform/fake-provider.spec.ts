@@ -116,6 +116,18 @@ describe('FakeProvider data operations', () => {
     expect(photos.map(photo => photo.id)).toEqual(['p1'])
   })
 
+  test('getCursorPage returns bounded pages with an opaque next cursor', async () => {
+    const provider = new FakeProvider({ photos: samplePhotos })
+
+    await expect(provider.getCursorPage?.('acc1', undefined, 1)).resolves.toEqual({
+      items: [samplePhotos[0]],
+      nextCursor: '1',
+    })
+    await expect(provider.getCursorPage?.('acc1', '1', 1)).resolves.toEqual({
+      items: [samplePhotos[1]],
+    })
+  })
+
   test('getAlbumList returns fixture albums', async () => {
     const provider = new FakeProvider({ albums: sampleAlbums })
     const result = await provider.getAlbumList('acc1')

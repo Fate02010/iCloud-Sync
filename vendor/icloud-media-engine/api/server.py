@@ -279,6 +279,30 @@ def classify_thumbnail_failure(error: Exception) -> tuple[HTTPStatus, str]:
     return HTTPStatus.BAD_GATEWAY, "thumbnail_unavailable"
 
 
+def classify_media_failure(error: Exception) -> tuple[HTTPStatus, str]:
+    """Convert upstream media failures into a stable, non-sensitive contract."""
+    if isinstance(error, PyiCloudConnectionErrorException):
+        return HTTPStatus.GATEWAY_TIMEOUT, "engine_network_unavailable"
+    if isinstance(error, PyiCloudServiceUnavailableException):
+        return HTTPStatus.SERVICE_UNAVAILABLE, "engine_service_unavailable"
+    if isinstance(error, HTTPError) and error.response is not None:
+        if error.response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+            return HTTPStatus.TOO_MANY_REQUESTS, "engine_throttled"
+        return HTTPStatus.BAD_GATEWAY, "engine_media_unavailable"
+    if isinstance(error, RequestException):
+        return HTTPStatus.GATEWAY_TIMEOUT, "engine_network_unavailable"
+    if isinstance(error, PyiCloudException):
+        return HTTPStatus.BAD_GATEWAY, "engine_media_unavailable"
+    return HTTPStatus.BAD_GATEWAY, "engine_request_failed"
+
+
+def original_file_size(asset: object) -> int:
+    versions = getattr(asset, "versions", {})
+    version = versions.get(AssetVersionSize.ORIGINAL) if isinstance(versions, dict) else None
+    size = getattr(version, "size", 0)
+    return size if isinstance(size, int) and size >= 0 else 0
+
+
 def serve(token: str) -> NoReturn:
     data_directory = os.environ.get("ICLOUD_ENGINE_DATA_DIR")
     network_mode = network_mode_from_environment(os.environ)
@@ -334,6 +358,10 @@ def serve(token: str) -> NoReturn:
                     )
                 except ValueError:
                     self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid_media_filter"})
+                    return
+                except Exception as error:
+                    status, code = classify_media_failure(error)
+                    self._json(status, {"error": code})
                     return
                 self._json(HTTPStatus.OK, page)
                 return
@@ -517,7 +545,12 @@ def serve(token: str) -> NoReturn:
             self.wfile.write(content)
 
         def _original(self, icloud: object) -> None:
-            asset = find_asset(icloud, self.path.split("/", 2)[2].split("?", 1)[0], state["media_assets"])
+            encoded_media_id = self.path.split("/", 2)[2].split("?", 1)[0]
+            media_id = decode_media_id(encoded_media_id)
+            if media_id is None:
+                self._json(HTTPStatus.BAD_REQUEST, {"error": "engine_request_failed"})
+                return
+            asset = find_asset(icloud, media_id, state["media_assets"])
             if asset is None:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
@@ -525,12 +558,22 @@ def serve(token: str) -> NoReturn:
             if version is None:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "original_unavailable"})
                 return
-            response = asset.download(icloud.session, version.url)
+            try:
+                response = asset.download(icloud.session, version.url)
+                response.raise_for_status()
+            except Exception as error:
+                status, code = classify_media_failure(error)
+                self._json(status, {"error": code})
+                return
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(len(response.content)))
+            size = original_file_size(asset)
+            if size:
+                self.send_header("Content-Length", str(size))
             self.end_headers()
-            self.wfile.write(response.content)
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if chunk:
+                    self.wfile.write(chunk)
 
         def _start_thumbnail_pool(self) -> None:
             self._close_thumbnail_pool()
@@ -598,7 +641,7 @@ def media_page(
         if thumbnail_cache is not None:
             thumbnail_cache.put(asset)
         media_type = media_type_for_asset(asset)
-        items.append({"id": asset.id, "filename": asset.filename, "mediaType": media_type, "createdAt": asset.created.isoformat()})
+        items.append({"id": asset.id, "filename": asset.filename, "mediaType": media_type, "createdAt": asset.created.isoformat(), "fileSize": original_file_size(asset)})
     next_cursor = cursor + limit
     return {"items": items, **({"nextCursor": str(next_cursor)} if has_more else {})}
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
+import { EmbeddedEngineClientError, LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
+import { Readable } from 'node:stream'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -14,6 +15,31 @@ describe('LoopbackEmbeddedEngineClient', () => {
     expect(request).toHaveBeenCalledWith('http://127.0.0.1:43001/media', expect.objectContaining({
       headers: expect.objectContaining({ Authorization: 'Bearer test-token' }), redirect: 'error',
     }))
+  })
+
+  test('maps a structured loopback failure without exposing fetch implementation errors', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'engine_service_unavailable' }), { status: 503 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.listMedia({ limit: 20, filters: {} })).rejects.toMatchObject({
+      code: 'engine_service_unavailable',
+      status: 503,
+    })
+  })
+
+  test('returns a readable original stream without buffering through arrayBuffer', async () => {
+    const response = new Response(new Uint8Array([1, 2, 3]), { status: 200 })
+    const arrayBuffer = vi.spyOn(response, 'arrayBuffer')
+    const request = vi.fn().mockResolvedValue(response)
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    const stream = await client.original('remote-1')
+    expect(stream).toBeInstanceOf(Readable)
+    const chunks: Buffer[] = []
+    for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+
+    expect(Buffer.concat(chunks)).toEqual(Buffer.from([1, 2, 3]))
+    expect(arrayBuffer).not.toHaveBeenCalled()
   })
 
   test('rejects a browser authorization URL without a per-flow nonce', async () => {

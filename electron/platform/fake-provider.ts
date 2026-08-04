@@ -6,7 +6,7 @@ import type {
   StorageInfo,
   PhotoListOptions,
 } from '@shared/ipc-types'
-import type { ICloudProvider } from './icloud-provider'
+import type { ICloudProvider, RemoteCursorPage } from './icloud-provider'
 
 /**
  * 测试用 Provider：仅从注入的 fixture 读取数据，不接触真实 Apple endpoint、cookie 或凭证。
@@ -137,6 +137,20 @@ export class FakeProvider implements ICloudProvider {
   ): Promise<PhotoMetadata[]> {
     this.assertNoNetworkError()
     return this.photos.filter(photo => matchesPhotoOptions(photo, options))
+  }
+
+  async getCursorPage(_accountId: string, cursor: string | undefined, limit: number): Promise<RemoteCursorPage> {
+    this.assertNoNetworkError()
+    const offset = cursor ? Number.parseInt(cursor, 10) : 0
+    if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1) {
+      throw new Error('fake: invalid cursor page')
+    }
+    const items = this.photos.slice(offset, offset + limit)
+    const nextOffset = offset + items.length
+    return {
+      items: [...items],
+      ...(nextOffset < this.photos.length ? { nextCursor: String(nextOffset) } : {}),
+    }
   }
 
   async getAlbumList(_accountId: string): Promise<Album[]> {

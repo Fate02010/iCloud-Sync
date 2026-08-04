@@ -1,8 +1,22 @@
+import { Readable } from 'node:stream'
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import type { CloudAlbum, CloudFilters, CloudMedia, CloudMediaPage, EmbeddedAuthorizationFailure, EmbeddedAuthorizationStatus, EmbeddedEngineClient } from './engine-types'
 
 type FetchLike = typeof fetch
 
 const THUMBNAIL_REQUEST_TIMEOUT_MS = 25_000
+
+const SAFE_ENGINE_FAILURE_CODES = [
+  'engine_network_unavailable',
+  'engine_service_unavailable',
+  'engine_throttled',
+  'engine_media_unavailable',
+  'engine_request_failed',
+  'engine_session_unavailable',
+  'engine_unavailable',
+] as const
+
+type EngineFailureCode = (typeof SAFE_ENGINE_FAILURE_CODES)[number]
 
 const SAFE_THUMBNAIL_FAILURE_CODES = [
   'thumbnail_network_unavailable',
@@ -38,10 +52,9 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
   }
 
   async authorize(): Promise<{ authorizationUrl: string }> {
-    const response = await this.request(`${this.baseUrl}/authorize`, {
+    const response = await this.safeRequest(`${this.baseUrl}/authorize`, {
       method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
     })
-    if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
     return assertAuthorization(await response.json())
   }
 
@@ -54,10 +67,9 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
   }
 
   async logout(): Promise<void> {
-    const response = await this.request(`${this.baseUrl}/auth/logout`, {
+    await this.safeRequest(`${this.baseUrl}/auth/logout`, {
       method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${this.token}` },
     })
-    if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
   }
 
   async listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage> {
@@ -74,23 +86,33 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
     return await this.thumbnailRequest(`/thumbnail/${encodeURIComponent(mediaId)}?size=${size}`)
   }
 
-  async original(mediaId: string): Promise<Buffer> {
+  async original(mediaId: string): Promise<NodeJS.ReadableStream> {
     if (!mediaId) throw new EmbeddedEngineClientError('invalid original request')
-    const response = await this.request(`${this.baseUrl}/download/${encodeURIComponent(mediaId)}`, {
+    const response = await this.safeRequest(`${this.baseUrl}/download/${encodeURIComponent(mediaId)}`, {
       redirect: 'error', headers: { Authorization: `Bearer ${this.token}` },
     })
-    if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
-    return Buffer.from(await response.arrayBuffer())
+    if (!response.body) throw new EmbeddedEngineClientError('engine response had no body', 'engine_media_unavailable')
+    return Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>)
   }
 
   private async json(path: string, init: RequestInit = {}): Promise<unknown> {
-    const response = await this.request(`${this.baseUrl}${path}`, {
+    const response = await this.safeRequest(`${this.baseUrl}${path}`, {
       ...init, redirect: 'error', headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json', ...init.headers },
     })
-    if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
     const data: unknown = await response.json()
     rejectSecretKeys(data)
     return data
+  }
+
+  private async safeRequest(input: string, init: RequestInit): Promise<Response> {
+    let response: Response
+    try {
+      response = await this.request(input, init)
+    } catch {
+      throw new EmbeddedEngineClientError('engine network unavailable', 'engine_network_unavailable')
+    }
+    if (response.ok) return response
+    throw await errorFromResponse(response)
   }
 
   private async thumbnailRequest(path: string): Promise<Buffer> {
@@ -170,8 +192,36 @@ function assertAlbums(value: unknown): CloudAlbum[] {
 
 function assertMedia(value: unknown): CloudMedia {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.filename !== 'string' || typeof value.createdAt !== 'string'
-    || (value.mediaType !== 'photo' && value.mediaType !== 'video')) throw new EmbeddedEngineClientError('malformed media item')
-  return { id: value.id, filename: value.filename, mediaType: value.mediaType, createdAt: value.createdAt }
+    || (value.mediaType !== 'photo' && value.mediaType !== 'video')
+    || (value.fileSize !== undefined && (typeof value.fileSize !== 'number' || !Number.isInteger(value.fileSize) || value.fileSize < 0))) {
+    throw new EmbeddedEngineClientError('malformed media item')
+  }
+  return {
+    id: value.id,
+    filename: value.filename,
+    mediaType: value.mediaType,
+    createdAt: value.createdAt,
+    fileSize: value.fileSize ?? 0,
+  }
+}
+
+async function errorFromResponse(response: Response): Promise<EmbeddedEngineClientError> {
+  let code: EngineFailureCode | undefined
+  try {
+    const value: unknown = await response.clone().json()
+    if (isRecord(value) && typeof value.error === 'string' && SAFE_ENGINE_FAILURE_CODES.includes(value.error as EngineFailureCode)) {
+      code = value.error as EngineFailureCode
+    }
+  } catch {
+    // Use only the status family when the local engine cannot return JSON.
+  }
+  if (!code) {
+    if (response.status === 401 || response.status === 403) code = 'engine_session_unavailable'
+    else if (response.status === 429) code = 'engine_throttled'
+    else if (response.status >= 500) code = 'engine_service_unavailable'
+    else code = 'engine_request_failed'
+  }
+  return new EmbeddedEngineClientError('engine request failed', code, response.status)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

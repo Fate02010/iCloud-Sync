@@ -4,7 +4,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from api.server import MediaAssetCache, auth_status, find_asset, load_saved_session, media_page
+from api.server import MediaAssetCache, auth_status, classify_media_failure, find_asset, load_saved_session, media_page
+from pyicloud_ipd.asset_version import AssetVersion
+from pyicloud_ipd.asset_version import AssetVersionSize
+from pyicloud_ipd.exceptions import PyiCloudConnectionErrorException
 
 
 class FakeAsset:
@@ -13,6 +16,9 @@ class FakeAsset:
         self.filename = f"{identifier}.jpg"
         self.item_type = "PHOTO"
         self.created = datetime(2026, 8, 1, tzinfo=timezone.utc)
+        self.versions = {
+            AssetVersionSize.ORIGINAL: AssetVersion(0, "https://example.invalid/original", "public.jpeg", "checksum"),
+        }
 
 
 class FakePhotos:
@@ -102,6 +108,25 @@ class AuthorizationServerContractTests(unittest.TestCase):
 
         self.assertEqual([item["id"] for item in page["items"]], ["0", "1"])
         self.assertEqual(page["nextCursor"], "2")
+
+    def test_media_page_includes_original_file_size(self) -> None:
+        asset = FakeAsset("sized")
+        asset.versions[AssetVersionSize.ORIGINAL] = AssetVersion(4096, "original", "public.jpeg", "checksum")
+
+        page = media_page(StaticICloud([asset]), b'{"cursor":"0","limit":20,"filters":{}}')
+
+        self.assertEqual(page["items"], [{
+            "id": "sized",
+            "filename": "sized.jpg",
+            "mediaType": "photo",
+            "createdAt": "2026-08-01T00:00:00+00:00",
+            "fileSize": 4096,
+        }])
+
+    def test_media_failure_is_classified_without_exposing_upstream_message(self) -> None:
+        status, code = classify_media_failure(PyiCloudConnectionErrorException("private endpoint"))
+
+        self.assertEqual((status, code), (504, "engine_network_unavailable"))
 
     def test_thumbnail_lookup_reuses_the_asset_loaded_for_the_current_page(self) -> None:
         cache = MediaAssetCache()

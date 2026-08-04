@@ -10,6 +10,7 @@ export interface CloudMedia {
   filename: string
   mediaType: 'photo' | 'video'
   createdAt: string
+  fileSize: number
 }
 
 export interface CloudMediaPage {
@@ -46,7 +47,7 @@ export interface EmbeddedEngineClient {
   listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage>
   listAlbums(): Promise<CloudAlbum[]>
   thumbnail(mediaId: string, size: 256 | 512): Promise<Buffer>
-  original(mediaId: string): Promise<Buffer>
+  original(mediaId: string): Promise<NodeJS.ReadableStream>
 }
 
 export interface EmbeddedEngineReady {

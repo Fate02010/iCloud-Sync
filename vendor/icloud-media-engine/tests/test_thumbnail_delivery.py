@@ -11,6 +11,7 @@ from api.server import (
     ThumbnailRequestGate,
     cached_thumbnail_version,
     classify_thumbnail_failure,
+    classify_media_failure,
     decode_media_id,
     is_jpeg,
     select_thumbnail_version,
@@ -187,6 +188,15 @@ class ThumbnailDeliveryTests(unittest.TestCase):
 
         self.assertEqual(status, 503)
         self.assertEqual(code, "thumbnail_service_unavailable")
+
+    def test_classifies_media_throttling_with_a_safe_code(self) -> None:
+        response = Mock(status_code=429)
+        error = HTTPError(response=response)
+
+        status, code = classify_media_failure(error)
+
+        self.assertEqual(status, 429)
+        self.assertEqual(code, "engine_throttled")
 
 if __name__ == "__main__":
     unittest.main()
