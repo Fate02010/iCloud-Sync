@@ -9,11 +9,11 @@
  * - 当前阶段不接入账号管理、缓存清理等非核心功能；保留占位 UI 待后续迭代。
  */
 
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useAccountStore } from '@/stores/account-store'
-import type { AccountSettings, DirectBackupStatus, NetworkMode, PreviewCacheLimitMB } from '@shared/ipc-types'
+import type { AccountSettings, NetworkMode, PreviewCacheLimitMB, SyncFrequency } from '@shared/ipc-types'
 import { PREVIEW_CACHE_LIMITS_MB } from '@shared/constants'
 
 const { t, locale } = useI18n({ useScope: 'global' })
@@ -47,10 +47,7 @@ const downloadDir = ref('')
 const directoryStructure = ref<AccountSettings['directoryStructure']>('year-month')
 const theme = ref<AccountSettings['theme']>('system')
 const language = ref<AccountSettings['language']>('zh-CN')
-const directBackupExecutable = ref('icloudpd')
-const directBackupStatus = ref<DirectBackupStatus['state']>('idle')
-const directBackupError = ref('')
-let directBackupStatusTimer: ReturnType<typeof setInterval> | undefined
+const syncFrequency = ref<SyncFrequency>('manual')
 
 const settings = computed<AccountSettings | null>(() => store.settings)
 const hasActiveAccount = computed(() => Boolean(accountStore.currentAccount))
@@ -73,18 +70,11 @@ onMounted(async () => {
   await store.loadNetworkMode()
   if (!hasActiveAccount.value) return
   await store.load()
+  await loadSyncProfile()
   await store.loadPreviewCacheLimit()
   syncFromStore()
   store.applyTheme()
   locale.value = language.value
-  await refreshDirectBackupStatus().catch(() => undefined)
-  directBackupStatusTimer = setInterval(() => {
-    void refreshDirectBackupStatus().catch(() => undefined)
-  }, 30_000)
-})
-
-onUnmounted(() => {
-  if (directBackupStatusTimer !== undefined) clearInterval(directBackupStatusTimer)
 })
 
 async function selectDirectory(): Promise<void> {
@@ -92,6 +82,16 @@ async function selectDirectory(): Promise<void> {
   if (picked === null) return
   downloadDir.value = picked
   await store.update({ downloadDir: picked })
+}
+
+async function loadSyncProfile(): Promise<void> {
+  const profile = await window.electronAPI.sync.profile().catch(() => null)
+  if (profile) syncFrequency.value = profile.syncFrequency
+}
+
+async function changeSyncFrequency(value: SyncFrequency): Promise<void> {
+  syncFrequency.value = value
+  await window.electronAPI.sync.setFrequency(value)
 }
 
 async function stepConcurrency(delta: number): Promise<void> {
@@ -133,42 +133,6 @@ async function clearPreviewCache(): Promise<void> {
   await store.clearPreviewCache()
 }
 
-async function refreshDirectBackupStatus(): Promise<void> {
-  const status = await window.electronAPI.directBackup.status()
-  directBackupStatus.value = status.state
-}
-
-async function startDirectBackup(): Promise<void> {
-  if (!downloadDir.value) {
-    directBackupError.value = t('settings.directBackupDirRequired')
-    return
-  }
-  directBackupError.value = ''
-  try {
-    const status = await window.electronAPI.directBackup.start(
-      directBackupExecutable.value,
-      downloadDir.value,
-    )
-    directBackupStatus.value = status.state
-  } catch (error) {
-    directBackupStatus.value = 'failed'
-    directBackupError.value = getDirectBackupErrorMessage(error)
-  }
-}
-
-async function stopDirectBackup(): Promise<void> {
-  await window.electronAPI.directBackup.stop()
-  directBackupStatus.value = 'stopped'
-}
-
-function getDirectBackupErrorMessage(error: unknown): string {
-  const code = typeof error === 'object' && error !== null && 'code' in error
-    ? String(error.code)
-    : ''
-  if (code === 'download:insufficient_space') return t('settings.directBackupInsufficientSpace')
-  if (code === 'download:target_volume_changed') return t('settings.directBackupTargetChanged')
-  return t('settings.directBackupStartFailed')
-}
 </script>
 
 <template>
@@ -298,49 +262,24 @@ function getDirectBackupErrorMessage(error: unknown): string {
         </div>
       </section>
 
-      <section class="settings-group" data-testid="direct-backup">
-        <h2 class="group-title">{{ t('settings.directBackup') }}</h2>
+      <section class="settings-group" data-testid="sync-frequency-setting">
+        <h2 class="group-title">{{ t('sync.title') }}</h2>
         <div class="settings-card">
-          <div class="setting-row setting-row-stack">
-            <div class="setting-content">
-              <div class="setting-label">{{ t('settings.directBackup') }}</div>
-              <div class="setting-desc">{{ t('settings.directBackupDescription') }}</div>
-            </div>
-            <div class="setting-desc direct-backup-warning">{{ t('settings.directBackupWarning') }}</div>
-          </div>
           <div class="setting-row">
             <div class="setting-content">
-              <div class="setting-label">{{ t('settings.directBackupExecutable') }}</div>
+              <div class="setting-label">{{ t('sync.frequency') }}</div>
+              <div class="setting-desc">{{ t('sync.targetDescription') }}</div>
             </div>
-            <input
-              v-model="directBackupExecutable"
-              class="path-input"
-              type="text"
-              :aria-label="t('settings.directBackupExecutable')"
-            />
-          </div>
-          <div class="setting-row">
-            <div class="setting-content">
-              <div class="setting-label">{{ t('settings.directBackupStatus') }}</div>
-              <div class="setting-desc">{{ t(`settings.directBackupState_${directBackupStatus}`) }}</div>
-              <div v-if="directBackupError" class="error-message">{{ directBackupError }}</div>
-            </div>
-            <button
-              v-if="directBackupStatus === 'running'"
-              class="path-btn direct-backup-btn"
-              type="button"
-              @click="stopDirectBackup"
+            <select
+              class="setting-select"
+              data-testid="sync-frequency"
+              :value="syncFrequency"
+              @change="changeSyncFrequency(($event.target as HTMLSelectElement).value as SyncFrequency)"
             >
-              {{ t('settings.directBackupStop') }}
-            </button>
-            <button
-              v-else
-              class="path-btn direct-backup-btn"
-              type="button"
-              @click="startDirectBackup"
-            >
-              {{ t('settings.directBackupStart') }}
-            </button>
+              <option value="manual" data-testid="sync-frequency-manual">{{ t('sync.manual') }}</option>
+              <option value="daily" data-testid="sync-frequency-daily">{{ t('sync.daily') }}</option>
+              <option value="weekly" data-testid="sync-frequency-weekly">{{ t('sync.weekly') }}</option>
+            </select>
           </div>
         </div>
       </section>
@@ -521,14 +460,6 @@ function getDirectBackupErrorMessage(error: unknown): string {
   color: var(--color-text-tertiary);
   font-size: 12px;
   line-height: 1.35;
-}
-
-.direct-backup-warning {
-  color: var(--color-text-tertiary);
-}
-
-.direct-backup-btn {
-  min-width: 92px;
 }
 
 .setting-label {

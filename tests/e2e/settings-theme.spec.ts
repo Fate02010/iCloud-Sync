@@ -40,7 +40,7 @@ test.describe('设置页面', () => {
     }
   })
 
-  test('显示不经 PhotoKit 落盘的高级独立备份说明', async () => {
+  test('显示同步频率设置且不要求安装外部 icloudpd', async () => {
     const handle = await launchFakeApp({ authMode: 'immediate' })
     try {
       const { page } = handle
@@ -48,8 +48,8 @@ test.describe('设置页面', () => {
       await page.click('a[href="#/settings"]')
       await page.waitForURL(/#\/settings$/, { timeout: 5000 })
 
-      await expect(page.getByTestId('direct-backup')).toContainText('不经由 Photos 图库')
-      await expect(page.getByTestId('direct-backup')).toContainText('不会保存 Apple ID 密码')
+      await expect(page.getByTestId('sync-frequency-setting')).toContainText('同步频率')
+      await expect(page.getByTestId('direct-backup')).toHaveCount(0)
     } finally {
       await handle.cleanup()
     }
