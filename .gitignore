@@ -36,6 +36,11 @@ coverage/
 # Playwright test results
 test-results/
 
+# Local agent plans and validation handoffs
+docs/superpowers/
+docs/provider-validation/
+docs/handoffs/
+
 # Native addon build
 native/target/
 native/swift/.build/
