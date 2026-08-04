@@ -1,0 +1,169 @@
+import type Database from 'better-sqlite3'
+import type { SyncItemState } from '@electron/modules/sync/sync-types'
+
+export interface SyncItemRow {
+  accountId: string
+  remoteId: string
+  filename: string
+  fileType: 'photo' | 'video'
+  fileSize: number
+  takenAt: string | null
+  relativePath: string
+  state: SyncItemState
+  candidateRunId: string | null
+  completedAt: string | null
+  lastErrorCode: string | null
+  retryCount: number
+}
+
+export interface SyncItemInput {
+  remoteId: string
+  filename: string
+  fileType: 'photo' | 'video'
+  fileSize?: number
+  takenAt?: string | null
+  relativePath: string
+  state?: SyncItemState | null
+  candidateRunId?: string | null
+}
+
+interface SyncItemDbRow {
+  account_id: string
+  remote_id: string
+  filename: string
+  file_type: 'photo' | 'video'
+  file_size: number
+  taken_at: string | null
+  relative_path: string
+  state: string
+  candidate_run_id: string | null
+  completed_at: string | null
+  last_error_code: string | null
+  retry_count: number
+}
+
+function mapItem(row: SyncItemDbRow): SyncItemRow {
+  return {
+    accountId: row.account_id,
+    remoteId: row.remote_id,
+    filename: row.filename,
+    fileType: row.file_type,
+    fileSize: row.file_size,
+    takenAt: row.taken_at,
+    relativePath: row.relative_path,
+    state: row.state as SyncItemState,
+    candidateRunId: row.candidate_run_id,
+    completedAt: row.completed_at,
+    lastErrorCode: row.last_error_code,
+    retryCount: row.retry_count,
+  }
+}
+
+export class SyncItemRepository {
+  constructor(private readonly db: Database.Database) {}
+
+  get(accountId: string, remoteId: string): SyncItemRow | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM sync_items WHERE account_id = ? AND remote_id = ?')
+      .get(accountId, remoteId) as SyncItemDbRow | undefined
+    return row ? mapItem(row) : undefined
+  }
+
+  upsertScanned(accountId: string, item: SyncItemInput): void {
+    if (item.candidateRunId) {
+      const run = this.db
+        .prepare('SELECT 1 FROM sync_runs WHERE account_id = ? AND id = ?')
+        .get(accountId, item.candidateRunId)
+      if (!run) {
+        throw new Error(`Sync run ${item.candidateRunId} does not belong to account ${accountId}`)
+      }
+    }
+    this.db
+      .prepare(
+        `INSERT INTO sync_items (
+          account_id, remote_id, filename, file_type, file_size, taken_at,
+          relative_path, state, candidate_run_id
+        ) VALUES (
+          @account_id, @remote_id, @filename, @file_type, @file_size, @taken_at,
+          @relative_path, @state, @candidate_run_id
+        )
+        ON CONFLICT(account_id, remote_id) DO UPDATE SET
+          filename = excluded.filename,
+          file_type = excluded.file_type,
+          file_size = excluded.file_size,
+          taken_at = excluded.taken_at,
+          relative_path = excluded.relative_path,
+          state = CASE WHEN @state IS NULL THEN sync_items.state ELSE excluded.state END,
+          candidate_run_id = excluded.candidate_run_id,
+          completed_at = CASE WHEN @state = 'pending' THEN NULL ELSE sync_items.completed_at END,
+          last_error_code = CASE WHEN @state = 'pending' THEN NULL ELSE sync_items.last_error_code END,
+          retry_count = CASE WHEN @state = 'pending' THEN 0 ELSE sync_items.retry_count END`,
+      )
+      .run({
+        account_id: accountId,
+        remote_id: item.remoteId,
+        filename: item.filename,
+        file_type: item.fileType,
+        file_size: item.fileSize ?? 0,
+        taken_at: item.takenAt ?? null,
+        relative_path: item.relativePath,
+        state: item.state ?? null,
+        candidate_run_id: item.candidateRunId ?? null,
+      })
+  }
+
+  listForRun(accountId: string, runId: string): SyncItemRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sync_items
+         WHERE account_id = ? AND candidate_run_id = ?
+         ORDER BY relative_path, remote_id`,
+      )
+      .all(accountId, runId) as SyncItemDbRow[]
+    return rows.map(mapItem)
+  }
+
+  listPendingByRemoteIds(accountId: string, runId: string, remoteIds: string[]): SyncItemRow[] {
+    if (remoteIds.length === 0) return []
+    const placeholders = remoteIds.map(() => '?').join(', ')
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sync_items
+         WHERE account_id = ? AND candidate_run_id = ?
+           AND state = 'pending' AND remote_id IN (${placeholders})
+         ORDER BY relative_path, remote_id`,
+      )
+      .all(accountId, runId, ...remoteIds) as SyncItemDbRow[]
+    return rows.map(mapItem)
+  }
+
+  markCompleted(accountId: string, remoteId: string, completedAt: string): void {
+    this.db
+      .prepare(
+        `UPDATE sync_items
+         SET state = 'completed', completed_at = ?, last_error_code = NULL
+         WHERE account_id = ? AND remote_id = ?`,
+      )
+      .run(completedAt, accountId, remoteId)
+  }
+
+  markFailed(accountId: string, remoteId: string, errorCode: string, retryCount: number): void {
+    this.db
+      .prepare(
+        `UPDATE sync_items
+         SET state = 'failed', last_error_code = ?, retry_count = ?, completed_at = NULL
+         WHERE account_id = ? AND remote_id = ?`,
+      )
+      .run(errorCode, retryCount, accountId, remoteId)
+  }
+
+  resetFailed(accountId: string, runId: string): void {
+    this.db
+      .prepare(
+        `UPDATE sync_items
+         SET state = 'pending', last_error_code = NULL, retry_count = 0
+         WHERE account_id = ? AND candidate_run_id = ? AND state = 'failed'`,
+      )
+      .run(accountId, runId)
+  }
+}

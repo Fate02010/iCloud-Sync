@@ -19,6 +19,17 @@ import type { SettingsRepository } from '@electron/database/repositories/setting
 import type { DownloadDirectoryStructure } from '@electron/database/repositories/settings-repo'
 import type { SyncPreview, PhotoMetadata } from '@shared/ipc-types'
 
+export type SyncMode = 'initial' | 'incremental' | 'overwrite'
+export type SyncRunStatus =
+  | 'scanning'
+  | 'awaiting_confirmation'
+  | 'syncing'
+  | 'paused'
+  | 'completed'
+  | 'partial_failed'
+  | 'cancelled'
+export type SyncItemState = 'pending' | 'completed' | 'failed'
+
 /** 预览样本数量上限；UI 只展示前 20 项，总数另计。 */
 export const SYNC_PREVIEW_LIMIT = 20
 

@@ -1,0 +1,111 @@
+import { describe, expect, test, beforeEach, afterEach } from 'vitest'
+import Database from 'better-sqlite3'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { runMigrations } from '@electron/database/migrations/run-migrations'
+import { AccountRepository } from '@electron/database/repositories/account-repo'
+import { SyncProfileRepository } from '@electron/database/repositories/sync-profile-repo'
+import { SyncRunRepository } from '@electron/database/repositories/sync-run-repo'
+import { SyncItemRepository } from '@electron/database/repositories/sync-item-repo'
+
+const ACCOUNT_A = 'account-a'
+const ACCOUNT_B = 'account-b'
+
+describe('sync repositories', () => {
+  let directory: string
+  let db: Database.Database
+  let profiles: SyncProfileRepository
+  let runs: SyncRunRepository
+  let items: SyncItemRepository
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'icloud-sync-repositories-'))
+    db = new Database(join(directory, 'test.db'))
+    db.pragma('foreign_keys = ON')
+    runMigrations(db)
+    const accounts = new AccountRepository(db)
+    accounts.insert({ id: ACCOUNT_A, appleId: 'a@icloud.com', displayName: 'A', status: 1 })
+    accounts.insert({ id: ACCOUNT_B, appleId: 'b@icloud.com', displayName: 'B', status: 1 })
+    profiles = new SyncProfileRepository(db)
+    runs = new SyncRunRepository(db)
+    items = new SyncItemRepository(db)
+  })
+
+  afterEach(() => {
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+
+  test('stores profiles and runs within the account boundary', () => {
+    profiles.upsert(ACCOUNT_A, {
+      targetDir: '/Volumes/backup-a',
+      targetVolumeIdentity: 'dev:1',
+      syncFrequency: 'daily',
+    })
+    expect(profiles.get(ACCOUNT_A)).toMatchObject({
+      accountId: ACCOUNT_A,
+      targetDir: '/Volumes/backup-a',
+      syncFrequency: 'daily',
+      initialSyncCompleted: false,
+    })
+    expect(profiles.get(ACCOUNT_B)).toBeUndefined()
+
+    runs.create({
+      id: 'run-a',
+      accountId: ACCOUNT_A,
+      mode: 'initial',
+      status: 'scanning',
+      targetDir: '/Volumes/backup-a',
+      targetVolumeIdentity: 'dev:1',
+    })
+    expect(runs.get(ACCOUNT_A, 'run-a')?.accountId).toBe(ACCOUNT_A)
+    expect(runs.get(ACCOUNT_B, 'run-a')).toBeUndefined()
+  })
+
+  test('sync item lookup cannot return another account item with the same remote id', () => {
+    runs.create({ id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', status: 'scanning', targetDir: '/a', targetVolumeIdentity: 'a' })
+    runs.create({ id: 'run-b', accountId: ACCOUNT_B, mode: 'initial', status: 'scanning', targetDir: '/b', targetVolumeIdentity: 'b' })
+    items.upsertScanned(ACCOUNT_A, {
+      remoteId: 'remote-1',
+      filename: 'a.jpg',
+      fileType: 'photo',
+      fileSize: 10,
+      relativePath: '2026/08/a.jpg',
+      state: 'pending',
+      candidateRunId: 'run-a',
+    })
+    items.upsertScanned(ACCOUNT_B, {
+      remoteId: 'remote-1',
+      filename: 'b.jpg',
+      fileType: 'photo',
+      fileSize: 20,
+      relativePath: '2026/08/b.jpg',
+      state: 'pending',
+      candidateRunId: 'run-b',
+    })
+
+    expect(items.get(ACCOUNT_A, 'remote-1')?.accountId).toBe(ACCOUNT_A)
+    expect(items.get(ACCOUNT_B, 'remote-1')?.accountId).toBe(ACCOUNT_B)
+    expect(items.listForRun(ACCOUNT_B, 'run-a')).toEqual([])
+  })
+
+  test('lists only pending items for the requested account and run', () => {
+    runs.create({ id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', status: 'scanning', targetDir: '/a', targetVolumeIdentity: 'a' })
+    runs.create({ id: 'run-b', accountId: ACCOUNT_B, mode: 'initial', status: 'scanning', targetDir: '/b', targetVolumeIdentity: 'b' })
+    items.upsertScanned(ACCOUNT_A, { remoteId: 'a-pending', filename: 'a.jpg', fileType: 'photo', relativePath: 'a.jpg', state: 'pending', candidateRunId: 'run-a' })
+    items.upsertScanned(ACCOUNT_A, { remoteId: 'a-complete', filename: 'b.jpg', fileType: 'photo', relativePath: 'b.jpg', state: 'completed', candidateRunId: 'run-a' })
+    items.upsertScanned(ACCOUNT_B, { remoteId: 'b-pending', filename: 'c.jpg', fileType: 'photo', relativePath: 'c.jpg', state: 'pending', candidateRunId: 'run-b' })
+
+    expect(items.listPendingByRemoteIds(ACCOUNT_A, 'run-a', ['a-pending', 'a-complete', 'b-pending']).map(item => item.remoteId)).toEqual(['a-pending'])
+    expect(items.listForRun(ACCOUNT_A, 'run-a').map(item => item.remoteId)).toEqual(['a-pending', 'a-complete'])
+  })
+
+  test('marks completion and failure without crossing accounts', () => {
+    items.upsertScanned(ACCOUNT_A, { remoteId: 'remote-1', filename: 'a.jpg', fileType: 'photo', relativePath: 'a.jpg', state: 'pending' })
+    items.markCompleted(ACCOUNT_B, 'remote-1', '2026-08-04T00:00:00.000Z')
+    expect(items.get(ACCOUNT_A, 'remote-1')?.state).toBe('pending')
+    items.markFailed(ACCOUNT_A, 'remote-1', 'engine_network_unavailable', 3)
+    expect(items.get(ACCOUNT_A, 'remote-1')).toMatchObject({ state: 'failed', lastErrorCode: 'engine_network_unavailable', retryCount: 3 })
+  })
+})
