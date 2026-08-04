@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { EmbeddedEngineClientError, LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
+import { LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
 import { Readable } from 'node:stream'
 
 afterEach(() => {

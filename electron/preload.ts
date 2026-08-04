@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
 import type { ElectronAPI, MainToRendererEvents } from '@shared/ipc-types'
 
+const confirmSync = ((runId?: string) =>
+  ipcRenderer.invoke(IPC_CHANNELS.SYNC_CONFIRM, ...(runId ? [runId] : []))) as ElectronAPI['sync']['confirm']
+
 const api: ElectronAPI = {
   auth: {
     login: (appleId, password) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGIN, appleId, password),
@@ -46,7 +49,17 @@ const api: ElectronAPI = {
   },
   sync: {
     start: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_START),
-    confirm: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_CONFIRM),
+    confirm: confirmSync,
+    profile: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_PROFILE),
+    configureTarget: (targetDir) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_CONFIGURE_TARGET, targetDir),
+    setFrequency: (frequency) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_SET_FREQUENCY, frequency),
+    getFrequency: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_GET_FREQUENCY),
+    prepare: (mode) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_PREPARE, mode),
+    pause: (runId) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_PAUSE, runId),
+    resume: (runId) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_RESUME, runId),
+    cancel: (runId) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_CANCEL, runId),
+    retryFailed: (runId) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_RETRY_FAILED, runId),
+    status: (runId) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_STATUS, runId),
   },
   delete: {
     execute: (fileIds) => ipcRenderer.invoke(IPC_CHANNELS.DELETE_EXECUTE, fileIds),

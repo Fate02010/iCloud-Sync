@@ -56,6 +56,10 @@ export class SyncProfileRepository {
   }
 
   upsert(accountId: string, input: SyncProfileInput): void {
+    const existing = this.get(accountId)
+    const initialSyncCompleted = input.initialSyncCompleted
+      ?? existing?.initialSyncCompleted
+      ?? false
     this.db
       .prepare(
         `INSERT INTO sync_profiles (
@@ -78,7 +82,7 @@ export class SyncProfileRepository {
         target_dir: input.targetDir,
         target_volume_identity: input.targetVolumeIdentity,
         sync_frequency: input.syncFrequency ?? 'manual',
-        initial_sync_completed: input.initialSyncCompleted ? 1 : 0,
+        initial_sync_completed: initialSyncCompleted ? 1 : 0,
         last_success_at: input.lastSuccessAt ?? null,
       })
   }

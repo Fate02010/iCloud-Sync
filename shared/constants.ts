@@ -81,10 +81,21 @@ export const IPC_CHANNELS = {
   // Sync: renderer -> main
   SYNC_START: 'sync:start',
   SYNC_CONFIRM: 'sync:confirm',
+  SYNC_PROFILE: 'sync:profile',
+  SYNC_CONFIGURE_TARGET: 'sync:configure-target',
+  SYNC_SET_FREQUENCY: 'sync:set-frequency',
+  SYNC_GET_FREQUENCY: 'sync:get-frequency',
+  SYNC_PREPARE: 'sync:prepare',
+  SYNC_PAUSE: 'sync:pause',
+  SYNC_RESUME: 'sync:resume',
+  SYNC_CANCEL: 'sync:cancel',
+  SYNC_RETRY_FAILED: 'sync:retry-failed',
+  SYNC_STATUS: 'sync:status',
   // Sync: main -> renderer
   SYNC_PREVIEW: 'sync:preview',
   SYNC_PROGRESS: 'sync:progress',
   SYNC_COMPLETE: 'sync:complete',
+  SYNC_FAILED: 'sync:failed',
 
   // Delete: renderer -> main
   DELETE_EXECUTE: 'delete:execute',
@@ -120,6 +131,7 @@ export const MAIN_TO_RENDERER_CHANNELS: readonly string[] = [
   IPC_CHANNELS.SYNC_PREVIEW,
   IPC_CHANNELS.SYNC_PROGRESS,
   IPC_CHANNELS.SYNC_COMPLETE,
+  IPC_CHANNELS.SYNC_FAILED,
   IPC_CHANNELS.DELETE_PROGRESS,
   IPC_CHANNELS.DELETE_RESULT,
   IPC_CHANNELS.NETWORK_MODE_CHANGED,

@@ -56,6 +56,7 @@ async function recoverAuthenticatedAccount(
 ): Promise<void> {
   if ((result.status === 'created' || result.status === 'exists') && result.account) {
     await deps.downloadEngine.recover(result.account.id)
+    await deps.syncManager.recover?.(result.account.id)
   }
 }
 

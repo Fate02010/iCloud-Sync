@@ -27,6 +27,9 @@ import { DownloadHistoryRepository } from '@electron/database/repositories/downl
 import { AlbumRepository } from '@electron/database/repositories/album-repo'
 import { PhotoIndexRepository } from '@electron/database/repositories/photo-index-repo'
 import { EncryptedSecretRepository } from '@electron/database/repositories/encrypted-secret-repo'
+import { SyncProfileRepository } from '@electron/database/repositories/sync-profile-repo'
+import { SyncRunRepository } from '@electron/database/repositories/sync-run-repo'
+import { SyncItemRepository } from '@electron/database/repositories/sync-item-repo'
 import { ProviderFactory } from '@electron/platform/provider-factory'
 import { FakeProvider, type FakeAuthMode, type FakeTwoFAMode } from '@electron/platform/fake-provider'
 import type { ICloudProvider } from '@electron/platform/icloud-provider'
@@ -59,9 +62,11 @@ import type { EmbeddedAuthorizationFailure, EmbeddedEngineClient } from '@electr
 import { EmbeddedEngineProvider } from '@electron/platform/embedded-engine-provider'
 import { PhotoService } from '@electron/modules/photo/photo-service'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
+import { FileWriter } from '@electron/modules/download/file-writer'
 import { IcloudPdBackupAgent } from '@electron/modules/download/direct-backup-agent'
 import { DirectBackupManager } from '@electron/modules/download/direct-backup-manager'
 import { SyncManager } from '@electron/modules/sync/sync-manager'
+import { SyncScheduler } from '@electron/modules/sync/sync-scheduler'
 import { DeleteManager } from '@electron/modules/delete/delete-manager'
 import { deletePhotosIndividually } from '@electron/modules/delete/delete-provider-adapter'
 import { registerHandlers } from '@electron/ipc/register-handlers'
@@ -93,6 +98,10 @@ import type {
   PhotoMetadata,
   StorageInfo,
   SyncResult,
+  SyncProfile,
+  SyncPreparation,
+  SyncRunSnapshot,
+  SyncFrequency,
   PreviewCacheLimitMB,
   NetworkMode,
 } from '@shared/ipc-types'
@@ -122,6 +131,7 @@ let embeddedEngine: EmbeddedEngineProcess | null = null
 let embeddedEngineClient: Promise<EmbeddedEngineClient> | null = null
 let embeddedEngineSessionStore: EmbeddedEngineSessionStore | null = null
 let embeddedEngineRuntimeDirectory: string | null = null
+let syncScheduler: SyncScheduler | null = null
 let activeNetworkMode: NetworkMode = 'direct'
 let trayState: TrayState = { task: null, account: null }
 
@@ -712,10 +722,13 @@ function createFakeDownloadEngine(
   }
 }
 
-/** Fake SyncManager：推送同步预览、进度和完成事件。 */
+/** Fake SyncManager：兼容旧版选中下载同步，并提供完整同步中心的确定性 fixture。 */
 function createFakeSyncManager(
   sendEvent: (channel: string, ...args: unknown[]) => void,
 ): SyncApi {
+  const profiles = new Map<string, SyncProfile>()
+  const runs = new Map<string, SyncRunSnapshot>()
+  const now = new Date().toISOString()
   return {
     async start(_accountId: string): Promise<void> {
       sendEvent(IPC_CHANNELS.SYNC_PREVIEW, {
@@ -739,6 +752,110 @@ function createFakeSyncManager(
       })
       return taskId
     },
+    async profile(accountId: string): Promise<SyncProfile | null> {
+      return profiles.get(accountId) ?? null
+    },
+    async configureTarget(accountId: string, targetDir: string): Promise<SyncProfile> {
+      const existing = profiles.get(accountId)
+      const profile: SyncProfile = {
+        accountId,
+        targetDir,
+        targetVolumeIdentity: 'fake-volume',
+        syncFrequency: existing?.syncFrequency ?? 'manual',
+        initialSyncCompleted: existing?.initialSyncCompleted ?? false,
+        lastSuccessAt: existing?.lastSuccessAt ?? null,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: new Date().toISOString(),
+      }
+      profiles.set(accountId, profile)
+      return profile
+    },
+    async setFrequency(accountId: string, frequency: SyncFrequency): Promise<SyncProfile> {
+      const profile = profiles.get(accountId)
+      if (!profile) throw new Error('sync target is not configured')
+      const updated = { ...profile, syncFrequency: frequency, updatedAt: new Date().toISOString() }
+      profiles.set(accountId, updated)
+      return updated
+    },
+    async getFrequency(accountId: string): Promise<SyncFrequency> {
+      return profiles.get(accountId)?.syncFrequency ?? 'manual'
+    },
+    async prepare(accountId: string, mode = 'initial'): Promise<SyncPreparation> {
+      const profile = profiles.get(accountId)
+      if (!profile) throw new Error('sync target is not configured')
+      const runId = randomUUID()
+      const candidateFiles = FAKE_PHOTOS.length
+      const candidatePhotos = FAKE_PHOTOS.filter(photo => photo.fileType === 'photo').length
+      const candidateVideos = FAKE_PHOTOS.filter(photo => photo.fileType === 'video').length
+      const estimatedBytes = FAKE_PHOTOS.reduce((total, photo) => total + photo.fileSize, 0)
+      const snapshot: SyncRunSnapshot = {
+        id: runId,
+        accountId,
+        mode,
+        status: 'awaiting_confirmation',
+        scannedFiles: FAKE_PHOTOS.length,
+        candidateFiles,
+        completedFiles: 0,
+        failedFiles: 0,
+        estimatedBytes,
+        downloadedBytes: 0,
+        speed: 0,
+        eta: 0,
+      }
+      runs.set(runId, snapshot)
+      sendEvent(IPC_CHANNELS.SYNC_PROGRESS, { accountId, runId, phase: 'scanning', progress: 1, detail: 'scanned' })
+      return {
+        runId,
+        mode,
+        status: 'awaiting_confirmation',
+        scannedFiles: FAKE_PHOTOS.length,
+        candidateFiles,
+        candidatePhotos,
+        candidateVideos,
+        estimatedBytes,
+        targetFreeBytes: FAKE_STORAGE.free,
+        reserveBytes: 2 * 1024 ** 3,
+        overwriteExtraBytes: 0,
+      }
+    },
+    async confirmRun(accountId: string, runId: string): Promise<SyncRunSnapshot> {
+      const run = runs.get(runId)
+      if (!run || run.accountId !== accountId) throw new Error('sync run was not found')
+      const syncing = { ...run, status: 'syncing' as const }
+      runs.set(runId, syncing)
+      sendEvent(IPC_CHANNELS.SYNC_PROGRESS, { ...syncing, phase: 'downloading', progress: 0, detail: 'syncing' })
+      const completed = { ...syncing, status: 'completed' as const, completedFiles: syncing.candidateFiles, downloadedBytes: syncing.estimatedBytes }
+      runs.set(runId, completed)
+      sendEvent(IPC_CHANNELS.SYNC_COMPLETE, { runId, status: completed.status, newFiles: completed.completedFiles, totalSize: completed.downloadedBytes, duration: 0, errors: 0 })
+      const profile = profiles.get(accountId)
+      if (profile) profiles.set(accountId, { ...profile, initialSyncCompleted: true, lastSuccessAt: new Date().toISOString() })
+      return completed
+    },
+    async pause(accountId: string, runId: string): Promise<SyncRunSnapshot> {
+      return updateFakeRun(accountId, runId, 'paused')
+    },
+    async resume(accountId: string, runId: string): Promise<SyncRunSnapshot> {
+      return updateFakeRun(accountId, runId, 'syncing')
+    },
+    async cancel(accountId: string, runId: string): Promise<SyncRunSnapshot> {
+      return updateFakeRun(accountId, runId, 'cancelled')
+    },
+    async retryFailed(accountId: string, runId: string): Promise<SyncRunSnapshot> {
+      return updateFakeRun(accountId, runId, 'completed')
+    },
+    async status(accountId: string, runId: string): Promise<SyncRunSnapshot | null> {
+      const run = runs.get(runId)
+      return run?.accountId === accountId ? run : null
+    },
+  }
+
+  function updateFakeRun(accountId: string, runId: string, status: SyncRunSnapshot['status']): SyncRunSnapshot {
+    const run = runs.get(runId)
+    if (!run || run.accountId !== accountId) throw new Error('sync run was not found')
+    const updated = { ...run, status }
+    runs.set(runId, updated)
+    sendEvent(IPC_CHANNELS.SYNC_PROGRESS, { ...updated, phase: 'downloading', progress: updated.completedFiles / Math.max(updated.candidateFiles, 1), detail: status })
+    return updated
   }
 }
 
@@ -798,6 +915,9 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   const albumRepo = new AlbumRepository(db)
   const photoIndexRepo = new PhotoIndexRepository(db)
   const encryptedSecretRepo = new EncryptedSecretRepository(db)
+  const syncProfileRepo = new SyncProfileRepository(db)
+  const syncRunRepo = new SyncRunRepository(db)
+  const syncItemRepo = new SyncItemRepository(db)
 
   // 系统服务
   // fake 模式下放宽目录校验：测试设置的 downloadDir 可能尚不存在（如 /tmp/xxx），
@@ -879,14 +999,21 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
       logger.warn(`sendEvent: unknown event channel ${channel}`)
       return
     }
+    const eventArgs = channel === IPC_CHANNELS.SYNC_PROGRESS
+      ? normalizeSyncProgressArgs(args)
+      : args
     if (!window.isDestroyed()) {
-      window.webContents.send(channel, ...args)
+      window.webContents.send(channel, ...eventArgs)
     }
-    routeToSystemNotifications(notifier, channel, args, () => {
+    routeToSystemNotifications(notifier, channel, eventArgs, () => {
       const active = accountManager.getCurrentAccount()
       return active?.appleId ?? null
     })
-    updateTrayForEvent(channel, args)
+    updateTrayForEvent(channel, eventArgs)
+    if (channel === IPC_CHANNELS.DOWNLOAD_COMPLETE || channel === IPC_CHANNELS.DOWNLOAD_ERROR) {
+      const active = accountManager.getCurrentAccount()
+      if (active) void syncScheduler?.onWorkSettled(active.id).catch(() => undefined)
+    }
   }
 
   const previewCacheLimit = previewCacheLimitFromValue(globalSettingsRepo.get('preview_cache_max_mb'))
@@ -911,6 +1038,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   let directBackup: DirectBackupApi
   let syncManager: SyncApi
   let deleteManager: DeleteApi
+  const fileWriter = new FileWriter({ logger })
   if (isFakeMode && fakeProvider) {
     photoService = createFakePhotoService(fakeProvider)
     downloadEngine = createFakeDownloadEngine(fakeProvider, sendEvent)
@@ -982,6 +1110,12 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
       downloadEngine: engine,
       provider,
       sendEvent,
+      profileRepo: syncProfileRepo,
+      runRepo: syncRunRepo,
+      itemRepo: syncItemRepo,
+      systemService,
+      accountRepo,
+      fileWriter,
     })
     syncManager = {
       start: async (accountId) => { await sync.start(accountId) },
@@ -989,6 +1123,32 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
         const result = await sync.confirm(accountId)
         return typeof result === 'string' ? result : result.id
       },
+      profile: (accountId) => sync.profile(accountId),
+      configureTarget: async (accountId, targetDir) => {
+        const profile = await sync.configureTarget(accountId, targetDir)
+        syncScheduler?.setFrequency(profile)
+        return profile
+      },
+      setFrequency: async (accountId, frequency) => {
+        const profile = await sync.setFrequency(accountId, frequency)
+        syncScheduler?.setFrequency(profile)
+        return profile
+      },
+      getFrequency: (accountId) => Promise.resolve(sync.getFrequency(accountId)),
+      prepare: (accountId, mode) => sync.prepare(accountId, mode),
+      confirmRun: (accountId, runId) => sync.confirmRunForAccount(accountId, runId),
+      pause: (accountId, runId) => sync.pause(accountId, runId),
+      resume: (accountId, runId) => sync.resume(accountId, runId),
+      cancel: (accountId, runId) => sync.cancel(accountId, runId),
+      retryFailed: (accountId, runId) => sync.retryFailed(accountId, runId),
+      status: (accountId, runId) => sync.status(accountId, runId),
+      recover: async (accountId) => {
+        const resumed = await sync.recover(accountId)
+        const profile = syncProfileRepo.get(accountId)
+        if (profile) syncScheduler?.schedule(profile)
+        return resumed
+      },
+      runScheduled: (accountId) => sync.runScheduled(accountId),
     }
     deleteManager = new DeleteManager({
       photoSource: photoIndexRepo,
@@ -998,6 +1158,21 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
       },
       sendEvent,
     })
+  }
+
+  // Timers are process-owned and only schedule accounts with an explicit cadence.
+  syncScheduler = new SyncScheduler({
+    syncManager: {
+      runScheduled: async (accountId) => {
+        if (syncManager.runScheduled) await syncManager.runScheduled(accountId)
+      },
+    },
+  })
+  for (const account of accountRepo.list()) {
+    const profile = syncProfileRepo.get(account.id)
+    if (profile && profile.syncFrequency !== 'manual') {
+      syncScheduler.schedule(profile)
+    }
   }
 
   const macDirectBackupManager = new DirectBackupManager({
@@ -1113,14 +1288,24 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
         lastBrowserAuthorizationFailure = undefined
         await archiveEmbeddedEngineSession(logger)
         const result = accountManager.addAuthorizedAccount({ accountId: status.appleId, appleId: status.appleId, displayName: status.displayName })
-        if ((result.status === 'created' || result.status === 'exists') && result.account) await downloadEngine.recover(result.account.id)
+        if ((result.status === 'created' || result.status === 'exists') && result.account) {
+          await downloadEngine.recover(result.account.id)
+          await syncManager.recover?.(result.account.id)
+          const profile = syncProfileRepo.get(result.account.id)
+          if (profile) syncScheduler?.schedule(profile)
+        }
         return result.account ? { status: 'authenticated', userInfo: { accountId: result.account.id, appleId: result.account.appleId, displayName: result.account.displayName } } : { status: 'not_authenticated', error: result.error }
       },
       async restoreSession(): Promise<AuthResult> {
         return await restoreEmbeddedSession({
           client: await currentEmbeddedEngineClient(),
           addAuthorizedAccount: userInfo => accountManager.addAuthorizedAccount(userInfo),
-          recover: accountId => downloadEngine.recover(accountId),
+          recover: async accountId => {
+            await downloadEngine.recover(accountId)
+            await syncManager.recover?.(accountId)
+            const profile = syncProfileRepo.get(accountId)
+            if (profile) syncScheduler?.schedule(profile)
+          },
           clearArchive: () => clearEmbeddedEngineSession(logger),
           warn: errorCode => logger.warn('embedded engine session restore failed', {
             module: 'embedded-engine', operation: 'session-restore', outcome: 'failed', errorCode,
@@ -1158,6 +1343,29 @@ function previewCacheLimitFromValue(value: string | undefined): PreviewCacheLimi
     : DEFAULT_PREVIEW_CACHE_MAX_MB
 }
 
+function normalizeSyncProgressArgs(args: readonly unknown[]): unknown[] {
+  const payload = args[0]
+  if (!isRecord(payload)) return [...args]
+  if (typeof payload.phase === 'string' && typeof payload.progress === 'number' && typeof payload.detail === 'string') {
+    return [...args]
+  }
+  if (typeof payload.status !== 'string' || typeof payload.id !== 'string') return [...args]
+  const estimated = typeof payload.estimatedBytes === 'number' ? payload.estimatedBytes : 0
+  const downloaded = typeof payload.downloadedBytes === 'number' ? payload.downloadedBytes : 0
+  return [{
+    phase: 'downloading',
+    progress: estimated > 0 ? Math.min(1, downloaded / estimated) : 0,
+    detail: payload.status,
+    runId: payload.id,
+    accountId: typeof payload.accountId === 'string' ? payload.accountId : undefined,
+    snapshot: payload,
+  }]
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 const isPrimaryInstance = configureSingleInstance({
   requestSingleInstanceLock: () => app.requestSingleInstanceLock(),
   on: (_event, listener) => app.on('second-instance', listener),
@@ -1189,6 +1397,7 @@ app.on('activate', () => {
 app.on('before-quit', (event) => {
   trayManager?.prepareToQuit()
   directBackupManager?.stopAll()
+  syncScheduler?.stop()
   if (isFlushingLogs) return
   event.preventDefault()
   isFlushingLogs = true

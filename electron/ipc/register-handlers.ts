@@ -26,6 +26,11 @@ import type {
   DirectBackupStatus,
   PreviewCacheLimitMB,
   NetworkMode,
+  SyncFrequency,
+  SyncMode,
+  SyncProfile,
+  SyncPreparation,
+  SyncRunSnapshot,
 } from '@shared/ipc-types'
 import type { AuthModule } from '@electron/modules/auth/auth-module'
 import type { AccountManager } from '@electron/modules/account/account-manager'
@@ -103,8 +108,22 @@ export interface DirectBackupApi {
 }
 
 export interface SyncApi {
-  start(accountId: string): Promise<void>
-  confirm(accountId: string): Promise<string>
+  /** Legacy selected-download compatibility. */
+  start?(accountId: string): Promise<void>
+  confirm?(accountId: string): Promise<string>
+  profile?(accountId: string): Promise<SyncProfile | null> | SyncProfile | null
+  configureTarget?(accountId: string, targetDir: string): Promise<SyncProfile>
+  setFrequency?(accountId: string, frequency: SyncFrequency): Promise<SyncProfile>
+  getFrequency?(accountId: string): Promise<SyncFrequency>
+  prepare?(accountId: string, mode?: SyncMode): Promise<SyncPreparation>
+  confirmRun?(accountId: string, runId: string): Promise<SyncRunSnapshot>
+  pause?(accountId: string, runId: string): Promise<SyncRunSnapshot | void>
+  resume?(accountId: string, runId: string): Promise<SyncRunSnapshot | void>
+  cancel?(accountId: string, runId: string): Promise<SyncRunSnapshot | void>
+  retryFailed?(accountId: string, runId: string): Promise<SyncRunSnapshot | void>
+  status?(accountId: string, runId: string): Promise<SyncRunSnapshot | null | undefined> | SyncRunSnapshot | undefined
+  recover?(accountId: string): Promise<string[]>
+  runScheduled?(accountId: string): Promise<void>
 }
 
 export interface DeleteApi {

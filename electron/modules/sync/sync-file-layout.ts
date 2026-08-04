@@ -38,7 +38,10 @@ export function stagingDirectoryFor(targetDir: string, runId: string): string {
 }
 
 function safeSegment(value: string, fallback: string): string {
-  const normalized = value.trim().replace(/[\\/\0]/g, '_').replace(/[\u0000-\u001f]/g, '_')
+  const normalized = Array.from(value.trim(), character => {
+    const code = character.charCodeAt(0)
+    return code < 32 || character === '/' || character === '\\' ? '_' : character
+  }).join('')
   return normalized || fallback
 }
 

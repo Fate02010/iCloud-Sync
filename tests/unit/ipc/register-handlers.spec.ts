@@ -524,6 +524,59 @@ describe('registerHandlers unauthenticated rejection', () => {
   })
 })
 
+describe('registerHandlers full-library sync controls', () => {
+  test('scopes run confirmation to the active account and rejects unknown runs', async () => {
+    const deps = makeDeps()
+    const status = vi.fn(async () => undefined)
+    const confirmRun = vi.fn(async () => ({
+      id: 'run-1',
+      accountId: 'acc-1',
+      mode: 'initial' as const,
+      status: 'completed' as const,
+      scannedFiles: 1,
+      candidateFiles: 1,
+      completedFiles: 1,
+      failedFiles: 0,
+      estimatedBytes: 1,
+      downloadedBytes: 1,
+      speed: 1,
+      eta: 0,
+    }))
+    deps.syncManager = { ...deps.syncManager, status, confirmRun }
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.SYNC_CONFIRM, 'other-account-run'))
+      .rejects.toMatchObject({ code: 'sync:not_found' })
+    expect(status).toHaveBeenCalledWith('acc-1', 'other-account-run')
+    expect(confirmRun).not.toHaveBeenCalled()
+  })
+
+  test('validates and forwards prepare, frequency, and target operations without renderer account ids', async () => {
+    const deps = makeDeps()
+    const prepare = vi.fn(async (_accountId: string, mode: 'initial' | 'incremental' | 'overwrite' = 'initial') => ({
+      runId: 'run-1', mode, status: 'awaiting_confirmation' as const,
+      scannedFiles: 1, candidateFiles: 1, candidatePhotos: 1, candidateVideos: 0,
+      estimatedBytes: 10, targetFreeBytes: 100, reserveBytes: 5, overwriteExtraBytes: 0,
+    }))
+    const configureTarget = vi.fn(async (_accountId: string, targetDir: string) => ({
+      accountId: 'acc-1', targetDir, targetVolumeIdentity: 'volume-a', syncFrequency: 'manual' as const,
+      initialSyncCompleted: false, lastSuccessAt: null, createdAt: '', updatedAt: '',
+    }))
+    const setFrequency = vi.fn(async () => configureTarget('acc-1', '/downloads'))
+    deps.syncManager = { ...deps.syncManager, prepare, configureTarget, setFrequency }
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.SYNC_PREPARE, 'incremental')).resolves.toMatchObject({ runId: 'run-1' })
+    await expect(invoke(IPC_CHANNELS.SYNC_CONFIGURE_TARGET, '/downloads')).resolves.toMatchObject({ targetDir: '/downloads' })
+    await expect(invoke(IPC_CHANNELS.SYNC_SET_FREQUENCY, 'daily')).resolves.toMatchObject({ syncFrequency: 'manual' })
+    expect(prepare).toHaveBeenCalledWith('acc-1', 'incremental')
+    expect(configureTarget).toHaveBeenCalledWith('acc-1', '/downloads')
+    expect(setFrequency).toHaveBeenCalledWith('acc-1', 'daily')
+    await expect(invoke(IPC_CHANNELS.SYNC_PREPARE, 'hourly'))
+      .rejects.toMatchObject({ code: 'sync:invalid_mode' })
+  })
+})
+
 // --- 系统服务测试 ---
 describe('registerHandlers system handlers', () => {
   test('system select-directory uses electron dialog', async () => {

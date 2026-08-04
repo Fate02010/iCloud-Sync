@@ -18,6 +18,7 @@ import type { SettingsRow } from '@electron/database/repositories/settings-repo'
 import { toPhotoIndexInput } from '@electron/modules/photo/photo-types'
 import type { SyncManagerDeps, SyncScanResult, SyncRunSnapshot } from './sync-types'
 import type { SyncMode, SyncPreparation } from './sync-types'
+import type { SyncFrequency } from '@shared/ipc-types'
 import { SyncScanner } from './sync-scanner'
 import { SyncTransferRunner } from './sync-transfer-runner'
 import {
@@ -86,11 +87,65 @@ export class SyncManager {
     return result
   }
 
+  /** Return the account-scoped full-sync profile, if a target has been configured. */
+  profile(accountId: string) {
+    return this.deps.profileRepo?.get(accountId) ?? null
+  }
+
+  /** Configure the target volume without requiring a cloud session. */
+  async configureTarget(accountId: string, targetDir: string) {
+    if (!this.deps.profileRepo || !this.deps.systemService) {
+      throw new Error('full-library sync is not configured')
+    }
+    this.deps.systemService.assertWritable(targetDir)
+    const volumeIdentity = await this.deps.systemService.getVolumeIdentity(targetDir)
+    const existing = this.deps.profileRepo.get(accountId)
+    this.deps.profileRepo.upsert(accountId, {
+      targetDir,
+      targetVolumeIdentity: volumeIdentity,
+      syncFrequency: existing?.syncFrequency ?? 'manual',
+      initialSyncCompleted: existing?.initialSyncCompleted ?? false,
+      lastSuccessAt: existing?.lastSuccessAt ?? null,
+    })
+    const profile = this.deps.profileRepo.get(accountId)
+    if (!profile) throw new Error('sync target could not be persisted')
+    return profile
+  }
+
+  /** Change automatic incremental cadence; manual is the default. */
+  setFrequency(accountId: string, frequency: SyncFrequency) {
+    if (!this.deps.profileRepo) throw new Error('full-library sync is not configured')
+    const profile = this.deps.profileRepo.get(accountId)
+    if (!profile) throw new Error('sync target is not configured')
+    this.deps.profileRepo.updateFrequency(accountId, frequency)
+    return this.deps.profileRepo.get(accountId) ?? profile
+  }
+
+  getFrequency(accountId: string): SyncFrequency {
+    return this.deps.profileRepo?.get(accountId)?.syncFrequency ?? 'manual'
+  }
+
   /** 确认一次已扫描运行并开始流式传输；旧版 accountId 确认路径仍由下方兼容逻辑处理。 */
   async confirmRun(runId: string): Promise<SyncRunSnapshot> {
-    if (!this.transferRunner) throw new Error('full-library sync transfer is not configured')
     const accountId = this.preparedRuns.get(runId)
     if (!accountId) throw new Error(`sync run ${runId} is not awaiting confirmation`)
+    return this.confirmRunForAccount(accountId, runId)
+  }
+
+  /** Confirm only a run belonging to the currently selected account. */
+  async confirmRunForAccount(accountId: string, runId: string): Promise<SyncRunSnapshot> {
+    if (!this.transferRunner) throw new Error('full-library sync transfer is not configured')
+    const preparedAccountId = this.preparedRuns.get(runId)
+    if (preparedAccountId && preparedAccountId !== accountId) {
+      throw new Error('sync run does not belong to the current account')
+    }
+    if (!preparedAccountId) {
+      const persisted = this.deps.runRepo?.get(accountId, runId)
+      if (!persisted || persisted.status !== 'awaiting_confirmation') {
+        throw new Error(`sync run ${runId} is not awaiting confirmation`)
+      }
+      this.preparedRuns.set(runId, accountId)
+    }
     return (await this.transferRunner.run(runId, accountId)) as SyncRunSnapshot
   }
 
@@ -214,7 +269,9 @@ export class SyncManager {
    */
   async runScheduled(accountId: string): Promise<void> {
     const settings = this.deps.settingsRepo.get(accountId)
-    const frequency = settings?.syncFrequency ?? 'manual'
+    const frequency = this.deps.profileRepo?.get(accountId)?.syncFrequency
+      ?? settings?.syncFrequency
+      ?? 'manual'
 
     if (this.deps.downloadEngine.hasActiveTask(accountId)) {
       this.pendingSchedule.set(accountId, true)

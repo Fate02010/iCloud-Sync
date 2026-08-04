@@ -4,7 +4,6 @@ import { assertEnoughSpace, assertMatchingVolume } from '@electron/modules/syste
 import { stagingDirectoryFor } from './sync-file-layout'
 import {
   SyncDomainError,
-  type SyncItemState,
   type SyncPauseReason,
   type SyncRunSnapshot,
   type SyncTransferRunnerDeps,
@@ -259,7 +258,20 @@ export class SyncTransferRunner {
       state.status = 'completed'
     }
     const latest = this.deps.runRepo.get(state.run.accountId, state.run.id)
-    return this.snapshot(state, latest)
+    const snapshot = this.snapshot(state, latest)
+    if (snapshot.status === 'completed' || snapshot.status === 'partial_failed') {
+      this.deps.sendEvent?.(IPC_CHANNELS.SYNC_COMPLETE, {
+        runId: snapshot.id,
+        status: snapshot.status,
+        newFiles: snapshot.completedFiles,
+        totalSize: snapshot.downloadedBytes,
+        duration: Math.max(0, (this.now().getTime() - state.startedAt) / 1000),
+        errors: snapshot.failedFiles,
+      })
+    } else if (snapshot.status === 'paused') {
+      this.deps.sendEvent?.(IPC_CHANNELS.SYNC_PROGRESS, snapshot)
+    }
+    return snapshot
   }
 
   private persistProgress(state: RunState): void {

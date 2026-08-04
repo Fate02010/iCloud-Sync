@@ -1,3 +1,65 @@
+export type SyncMode = 'initial' | 'incremental' | 'overwrite'
+export type SyncFrequency = 'manual' | 'daily' | 'weekly'
+export type SyncRunStatus =
+  | 'scanning'
+  | 'awaiting_confirmation'
+  | 'syncing'
+  | 'paused'
+  | 'completed'
+  | 'partial_failed'
+  | 'cancelled'
+export type SyncPauseReason = 'user' | 'network' | 'session_expired' | 'target_unavailable' | 'insufficient_space'
+
+export interface SyncProfile {
+  accountId: string
+  targetDir: string
+  targetVolumeIdentity: string
+  syncFrequency: SyncFrequency
+  initialSyncCompleted: boolean
+  lastSuccessAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SyncPreparation {
+  runId: string
+  mode: SyncMode
+  status: 'awaiting_confirmation'
+  scannedFiles: number
+  candidateFiles: number
+  candidatePhotos: number
+  candidateVideos: number
+  estimatedBytes: number
+  targetFreeBytes: number
+  reserveBytes: number
+  overwriteExtraBytes: number
+}
+
+export interface SyncRunSnapshot {
+  id: string
+  accountId: string
+  mode: SyncMode
+  status: SyncRunStatus
+  pauseReason?: SyncPauseReason
+  scannedFiles: number
+  candidateFiles: number
+  completedFiles: number
+  failedFiles: number
+  estimatedBytes: number
+  downloadedBytes: number
+  speed: number
+  eta: number
+  currentFilename?: string
+}
+
+export interface SyncFailure {
+  runId: string
+  accountId: string
+  code: string
+  message: string
+  recoverable: boolean
+}
+
 export interface ElectronAPI {
   auth: {
     login(appleId: string, password: string): Promise<AuthResult>
@@ -40,7 +102,19 @@ export interface ElectronAPI {
   }
   sync: {
     start(): Promise<void>
+    /** A missing runId invokes the legacy selected-download sync path. */
     confirm(): Promise<string>
+    confirm(runId: string): Promise<SyncRunSnapshot>
+    profile(): Promise<SyncProfile | null>
+    configureTarget(targetDir: string): Promise<SyncProfile>
+    setFrequency(frequency: SyncFrequency): Promise<SyncProfile>
+    getFrequency(): Promise<SyncFrequency>
+    prepare(mode?: SyncMode): Promise<SyncPreparation>
+    pause(runId: string): Promise<SyncRunSnapshot>
+    resume(runId: string): Promise<SyncRunSnapshot>
+    cancel(runId: string): Promise<SyncRunSnapshot>
+    retryFailed(runId: string): Promise<SyncRunSnapshot>
+    status(runId: string): Promise<SyncRunSnapshot | null>
   }
   delete: {
     execute(fileIds: string[]): Promise<void>
@@ -77,6 +151,7 @@ export interface MainToRendererEvents {
   'sync:preview': (preview: SyncPreview) => void
   'sync:progress': (progress: SyncProgress) => void
   'sync:complete': (result: SyncResult) => void
+  'sync:failed': (failure: SyncFailure) => void
   'delete:progress': (progress: DeleteProgress) => void
   'delete:result': (result: DeleteResult) => void
   'network:mode-changed': (mode: NetworkMode) => void
@@ -253,6 +328,9 @@ export interface SyncProgress {
   phase: 'scanning' | 'downloading'
   progress: number
   detail: string
+  runId?: string
+  accountId?: string
+  snapshot?: SyncRunSnapshot
 }
 
 export interface SyncResult {
@@ -260,6 +338,8 @@ export interface SyncResult {
   totalSize: number
   duration: number
   errors: number
+  runId?: string
+  status?: SyncRunStatus
 }
 
 export interface DeleteProgress {
