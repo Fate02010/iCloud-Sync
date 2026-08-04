@@ -7,7 +7,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync } from 'node:fs'
-import { mkdir, rename, rm } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { Transform, type TransformCallback } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { dirname, extname, join, parse } from 'node:path'
@@ -24,6 +24,13 @@ export interface FileWriterOptions {
   logger: Logger
 }
 
+export interface FileWriteOptions {
+  stagingDirectory?: string
+  overwrite?: boolean
+  onProgress?: (bytesWritten: number) => void
+  rename?: (from: string, to: string) => Promise<void>
+}
+
 export class FileWriter {
   private readonly logger: Logger
 
@@ -31,20 +38,30 @@ export class FileWriter {
     this.logger = options.logger
   }
 
-  async write(stream: NodeJS.ReadableStream, targetPath: string): Promise<WriteResult> {
+  async recoverInterruptedReplacements(stagingDirectory: string): Promise<void> {
+    await recoverInterruptedReplacements(stagingDirectory)
+  }
+
+  async write(stream: NodeJS.ReadableStream, targetPath: string, options: FileWriteOptions = {}): Promise<WriteResult> {
     await mkdir(dirname(targetPath), { recursive: true })
-    const temporaryPath = createTemporaryPath(targetPath)
+    const stagingDirectory = options.stagingDirectory ?? dirname(targetPath)
+    await mkdir(stagingDirectory, { recursive: true })
+    const temporaryPath = createTemporaryPath(stagingDirectory, targetPath)
 
     try {
-      const { hash, bytesWritten } = await writeStreamToTemporaryFile(stream, temporaryPath)
-      const finalPath = await this.resolveFinalPath(targetPath, hash)
+      const { hash, bytesWritten } = await writeStreamToTemporaryFile(stream, temporaryPath, options.onProgress)
+      const finalPath = await this.resolveFinalPath(targetPath, hash, options.overwrite ?? false)
       if (!finalPath) {
         await rm(temporaryPath, { force: true })
         this.logger.debug('file exists with same hash, skipping')
         return { path: targetPath, skipped: true, bytesWritten: 0, hash }
       }
 
-      await rename(temporaryPath, finalPath)
+      if (options.overwrite && finalPath === targetPath && existsSync(targetPath)) {
+        await this.replaceExistingFile(temporaryPath, targetPath, stagingDirectory, options.rename)
+      } else {
+        await (options.rename ?? rename)(temporaryPath, finalPath)
+      }
       return { path: finalPath, skipped: false, bytesWritten, hash }
     } catch (error) {
       await rm(temporaryPath, { force: true })
@@ -52,20 +69,45 @@ export class FileWriter {
     }
   }
 
-  private async resolveFinalPath(targetPath: string, hash: string): Promise<string | undefined> {
+  private async resolveFinalPath(targetPath: string, hash: string, overwrite: boolean): Promise<string | undefined> {
     if (!existsSync(targetPath)) {
       return targetPath
     }
     if (await computeFileHash(targetPath) === hash) {
       return undefined
     }
+    if (overwrite) return targetPath
     return findAvailablePath(targetPath)
+  }
+
+  private async replaceExistingFile(
+    temporaryPath: string,
+    targetPath: string,
+    stagingDirectory: string,
+    move?: FileWriteOptions['rename'],
+  ): Promise<void> {
+    const backupId = randomUUID()
+    const backupPath = join(stagingDirectory, `replace-${backupId}.backup`)
+    const manifestPath = join(stagingDirectory, `replace-${backupId}.manifest.json`)
+    const moveFile = move ?? rename
+    await moveFile(targetPath, backupPath)
+    await writeFile(manifestPath, JSON.stringify({ targetPath }), { mode: 0o600 })
+    try {
+      await moveFile(temporaryPath, targetPath)
+    } catch (error) {
+      await rename(backupPath, targetPath).catch(() => undefined)
+      await rm(manifestPath, { force: true })
+      throw error
+    }
+    await rm(backupPath, { force: true })
+    await rm(manifestPath, { force: true })
   }
 }
 
 async function writeStreamToTemporaryFile(
   stream: NodeJS.ReadableStream,
   temporaryPath: string,
+  onProgress?: (bytesWritten: number) => void,
 ): Promise<{ hash: string; bytesWritten: number }> {
   const hash = createHash('sha256')
   let bytesWritten = 0
@@ -74,6 +116,7 @@ async function writeStreamToTemporaryFile(
       const buffer = toBuffer(chunk)
       hash.update(buffer)
       bytesWritten += buffer.length
+      onProgress?.(bytesWritten)
       callback(null, buffer)
     },
   })
@@ -98,9 +141,38 @@ function toBuffer(chunk: unknown): Buffer {
   return Buffer.from(String(chunk))
 }
 
-function createTemporaryPath(targetPath: string): string {
+function createTemporaryPath(stagingDirectory: string, targetPath: string): string {
   const parsed = parse(targetPath)
-  return join(dirname(targetPath), `.${parsed.base}.${randomUUID()}.partial`)
+  return join(stagingDirectory, `.${parsed.base}.${randomUUID()}.partial`)
+}
+
+export async function recoverInterruptedReplacements(stagingDirectory: string): Promise<void> {
+  let entries: string[]
+  try {
+    entries = await readdir(stagingDirectory)
+  } catch {
+    return
+  }
+  for (const entry of entries.filter(name => /^replace-[A-Za-z0-9-]+\.backup$/.test(name))) {
+    const backupPath = join(stagingDirectory, entry)
+    const manifestPath = `${backupPath.slice(0, -'.backup'.length)}.manifest.json`
+    try {
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { targetPath?: unknown }
+      if (typeof manifest.targetPath !== 'string' || !manifest.targetPath) {
+        await rm(backupPath, { force: true })
+      } else if (existsSync(manifest.targetPath)) {
+        await rm(backupPath, { force: true })
+      } else {
+        await mkdir(dirname(manifest.targetPath), { recursive: true })
+        await rename(backupPath, manifest.targetPath)
+      }
+      await rm(manifestPath, { force: true })
+    } catch {
+      // A malformed or partially written manifest is never allowed to affect arbitrary files.
+      await rm(backupPath, { force: true })
+      await rm(manifestPath, { force: true })
+    }
+  }
 }
 
 /** 从 basePath 查找第一个不存在的序号后缀路径。 */

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { FileWriter } from '@electron/modules/download/file-writer'
+import { FileWriter, recoverInterruptedReplacements } from '@electron/modules/download/file-writer'
 import type { Logger } from '@electron/utils/logger'
 
 function silentLogger(): Logger {
@@ -136,6 +136,56 @@ describe('FileWriter', () => {
     )
 
     await expect(writer.write(failingStream, target)).rejects.toThrow('stream-broken')
+  })
+
+  test('reports cumulative progress and places sync temporary files in the requested staging directory', async () => {
+    const target = join(tmpDir, 'nested', 'photo.jpg')
+    const stagingDirectory = join(tmpDir, 'staging')
+    const progress: number[] = []
+
+    await writer.write(Readable.from([Buffer.from('one'), Buffer.from('two')]), target, {
+      stagingDirectory,
+      onProgress: bytes => progress.push(bytes),
+    })
+
+    expect(progress.at(-1)).toBe(6)
+    expect(readdirSync(stagingDirectory).filter(name => name.endsWith('.partial'))).toEqual([])
+    expect(readFileSync(target, 'utf8')).toBe('onetwo')
+  })
+
+  test('keeps a failed overwrite recoverable and restores the old file when replacement fails', async () => {
+    const target = join(tmpDir, 'photo.jpg')
+    const stagingDirectory = join(tmpDir, 'staging')
+    writeFileSync(target, 'old')
+    let moveCount = 0
+    const failingRename = async (from: string, to: string): Promise<void> => {
+      moveCount++
+      if (moveCount === 2) throw new Error('rename failed')
+      await import('node:fs/promises').then(fs => fs.rename(from, to))
+    }
+
+    await expect(writer.write(Readable.from('new'), target, {
+      stagingDirectory,
+      overwrite: true,
+      rename: failingRename,
+    })).rejects.toThrow('rename failed')
+    expect(readFileSync(target, 'utf8')).toBe('old')
+    expect(readdirSync(stagingDirectory).filter(name => name.endsWith('.backup'))).toEqual([])
+  })
+
+  test('recovers only writer replacement backups whose final destination is absent', async () => {
+    const stagingDirectory = join(tmpDir, 'staging')
+    const target = join(tmpDir, 'recovered.jpg')
+    await import('node:fs/promises').then(fs => fs.mkdir(stagingDirectory, { recursive: true }))
+    const backup = join(stagingDirectory, 'replace-test.backup')
+    const manifest = join(stagingDirectory, 'replace-test.manifest.json')
+    writeFileSync(backup, 'old')
+    writeFileSync(manifest, JSON.stringify({ targetPath: target }))
+
+    await recoverInterruptedReplacements(stagingDirectory)
+
+    expect(readFileSync(target, 'utf8')).toBe('old')
+    expect(existsSync(backup)).toBe(false)
   })
 })
 
