@@ -34,6 +34,7 @@ const sections: NavSection[] = [
   {
     titleKey: 'shell.sidebar.tools',
     items: [
+      { name: 'sync', labelKey: 'nav.sync' },
       { name: 'downloads', labelKey: 'nav.downloads' },
       { name: 'icloud', labelKey: 'nav.icloud' },
       { name: 'history', labelKey: 'nav.history' },

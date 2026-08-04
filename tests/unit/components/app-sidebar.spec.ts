@@ -57,4 +57,19 @@ describe('AppSidebar', () => {
       expect(router.currentRoute.value.name).toBe('login')
     })
   })
+
+  test('shows the sync center link for an authenticated account', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const accountStore = useAccountStore()
+    accountStore.currentAccount = {
+      id: 'account-1', appleId: 'test@example.com', displayName: 'Test', status: 'online', isActive: true,
+    }
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(AppSidebar, { global: { plugins: [pinia, router, makeI18n()] } })
+
+    expect(wrapper.findAll('a').some(link => link.text().includes('同步中心'))).toBe(true)
+  })
 })

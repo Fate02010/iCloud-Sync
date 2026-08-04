@@ -31,6 +31,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/sync',
+    name: 'sync',
+    component: () => import('@/views/sync-view.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/icloud',
     name: 'icloud',
     component: () => import('@/views/icloud-manage-view.vue'),

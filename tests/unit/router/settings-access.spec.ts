@@ -24,4 +24,13 @@ describe('settings route access', () => {
 
     expect(router.currentRoute.value.name).toBe('login')
   })
+
+  test('redirects an unauthenticated user away from the sync center', async () => {
+    const router = createAppRouter(createMemoryHistory())
+
+    await router.push('/sync')
+    await router.isReady()
+
+    expect(router.currentRoute.value.name).toBe('login')
+  })
 })
