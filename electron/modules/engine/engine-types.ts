@@ -42,6 +42,7 @@ export interface EmbeddedAuthorizationStatus {
 export interface EmbeddedEngineClient {
   authorize(): Promise<{ authorizationUrl: string }>
   authorizationStatus(): Promise<EmbeddedAuthorizationStatus>
+  logout(): Promise<void>
   listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage>
   listAlbums(): Promise<CloudAlbum[]>
   thumbnail(mediaId: string, size: 256 | 512): Promise<Buffer>

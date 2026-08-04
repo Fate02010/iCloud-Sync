@@ -12,12 +12,14 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings-store'
-import type { AccountSettings, DirectBackupStatus, PreviewCacheLimitMB } from '@shared/ipc-types'
+import { useAccountStore } from '@/stores/account-store'
+import type { AccountSettings, DirectBackupStatus, NetworkMode, PreviewCacheLimitMB } from '@shared/ipc-types'
 import { PREVIEW_CACHE_LIMITS_MB } from '@shared/constants'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 
 const store = useSettingsStore()
+const accountStore = useAccountStore()
 
 const directoryStructures: Array<{
   value: AccountSettings['directoryStructure']
@@ -51,6 +53,7 @@ const directBackupError = ref('')
 let directBackupStatusTimer: ReturnType<typeof setInterval> | undefined
 
 const settings = computed<AccountSettings | null>(() => store.settings)
+const hasActiveAccount = computed(() => Boolean(accountStore.currentAccount))
 const previewCacheLimit = computed(() => store.previewCacheLimitMB)
 const previewCacheLimits = PREVIEW_CACHE_LIMITS_MB
 
@@ -67,6 +70,8 @@ function syncFromStore(): void {
 watch(settings, syncFromStore, { deep: true })
 
 onMounted(async () => {
+  await store.loadNetworkMode()
+  if (!hasActiveAccount.value) return
   await store.load()
   await store.loadPreviewCacheLimit()
   syncFromStore()
@@ -119,6 +124,10 @@ async function changePreviewCacheLimit(value: PreviewCacheLimitMB): Promise<void
   await store.setPreviewCacheLimit(value)
 }
 
+async function changeNetworkMode(value: NetworkMode): Promise<void> {
+  await store.setNetworkMode(value)
+}
+
 async function clearPreviewCache(): Promise<void> {
   if (!window.confirm(t('settings.clearPreviewCacheConfirm'))) return
   await store.clearPreviewCache()
@@ -165,6 +174,44 @@ function getDirectBackupErrorMessage(error: unknown): string {
 <template>
   <div class="settings-view">
     <div class="content-inner">
+      <section class="settings-group" data-testid="network-mode">
+        <h2 class="group-title">{{ t('settings.network') }}</h2>
+        <div class="settings-card">
+          <div class="setting-row setting-row-stack">
+            <div class="setting-content">
+              <div class="setting-label">{{ t('settings.networkMode') }}</div>
+              <div class="setting-desc">{{ t('settings.networkModeDescription') }}</div>
+            </div>
+            <div class="network-options">
+              <button
+                type="button"
+                class="network-option"
+                :class="{ active: store.networkMode === 'direct' }"
+                :disabled="store.networkModeUpdating"
+                data-testid="network-mode-direct"
+                @click="changeNetworkMode('direct')"
+              >
+                <span>{{ t('settings.networkDirect') }}</span>
+                <small>{{ t('settings.networkDirectDescription') }}</small>
+              </button>
+              <button
+                type="button"
+                class="network-option"
+                :class="{ active: store.networkMode === 'system' }"
+                :disabled="store.networkModeUpdating"
+                data-testid="network-mode-system"
+                @click="changeNetworkMode('system')"
+              >
+                <span>{{ t('settings.networkSystem') }}</span>
+                <small>{{ t('settings.networkSystemDescription') }}</small>
+              </button>
+            </div>
+            <div v-if="store.networkModeUpdating" class="setting-desc">{{ t('settings.networkModeRestarting') }}</div>
+          </div>
+        </div>
+      </section>
+
+      <template v-if="hasActiveAccount">
       <!-- Storage -->
       <section class="settings-group">
         <h2 class="group-title">{{ t('settings.storage') }}</h2>
@@ -372,6 +419,7 @@ function getDirectBackupErrorMessage(error: unknown): string {
           </div>
         </div>
       </section>
+      </template>
     </div>
   </div>
 </template>
@@ -434,6 +482,45 @@ function getDirectBackupErrorMessage(error: unknown): string {
 .setting-row-stack {
   align-items: flex-start;
   flex-direction: column;
+}
+
+.network-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.network-option {
+  display: flex;
+  min-height: 68px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.network-option.active {
+  border-color: var(--color-blue);
+  background: var(--color-blue-soft);
+}
+
+.network-option:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.network-option small {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .direct-backup-warning {

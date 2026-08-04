@@ -6,12 +6,15 @@ const api: ElectronAPI = {
   auth: {
     login: (appleId, password) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGIN, appleId, password),
     verify2FA: (code) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_VERIFY_2FA, code),
+    restoreSession: () => ipcRenderer.invoke(IPC_CHANNELS.AUTH_RESTORE_SESSION),
     logout: (accountId) => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT, accountId),
   },
-  engine: {
-    authorize: () => ipcRenderer.invoke(IPC_CHANNELS.ENGINE_AUTHORIZE),
-    completeAuthorization: () => ipcRenderer.invoke(IPC_CHANNELS.ENGINE_COMPLETE_AUTHORIZATION),
-  },
+  engine: process.env.ICLOUD_SYNC_FAKE_PROVIDER !== '1'
+    ? {
+        authorize: () => ipcRenderer.invoke(IPC_CHANNELS.ENGINE_AUTHORIZE),
+        completeAuthorization: () => ipcRenderer.invoke(IPC_CHANNELS.ENGINE_COMPLETE_AUTHORIZATION),
+      }
+    : undefined,
   account: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.ACCOUNT_LIST),
     switch: (accountId) => ipcRenderer.invoke(IPC_CHANNELS.ACCOUNT_SWITCH, accountId),
@@ -19,6 +22,7 @@ const api: ElectronAPI = {
   },
   photo: {
     list: (options) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_LIST, options),
+    summary: () => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_SUMMARY),
     albums: () => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_ALBUMS),
     thumbnail: (photoId) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_THUMBNAIL, photoId),
     detail: (photoId) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_DETAIL, photoId),
@@ -55,6 +59,10 @@ const api: ElectronAPI = {
   settings: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
     update: (settings) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_UPDATE, settings),
+  },
+  network: {
+    getMode: () => ipcRenderer.invoke(IPC_CHANNELS.NETWORK_SETTINGS_GET),
+    setMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.NETWORK_SETTINGS_UPDATE, mode),
   },
   history: {
     list: (options) => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_LIST, options),

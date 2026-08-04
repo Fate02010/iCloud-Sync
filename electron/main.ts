@@ -48,8 +48,12 @@ import { FileLogger } from '@electron/utils/file-logger'
 import { DiskPreviewCache } from '@electron/utils/preview-cache'
 import { isFakeProviderEnabled } from '@electron/utils/runtime-mode'
 import { resolveTrayIconPath } from '@electron/utils/tray-icon'
+import { resolveUserDataPath } from '@electron/utils/user-data-path'
+import { configureSingleInstance, startApplication } from '@electron/modules/system/application-startup'
 import { resolveEmbeddedEnginePath } from '@electron/modules/engine/embedded-engine-path'
 import { startEmbeddedEngine, type EmbeddedEngineProcess } from '@electron/modules/engine/embedded-engine-process'
+import { EmbeddedEngineSessionStore } from '@electron/modules/engine/embedded-engine-session'
+import { restoreEmbeddedSession } from '@electron/modules/engine/embedded-session-restore'
 import { EmbeddedEngineClientError, LoopbackEmbeddedEngineClient } from '@electron/modules/engine/embedded-engine-client'
 import type { EmbeddedAuthorizationFailure, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 import { EmbeddedEngineProvider } from '@electron/platform/embedded-engine-provider'
@@ -90,10 +94,14 @@ import type {
   StorageInfo,
   SyncResult,
   PreviewCacheLimitMB,
+  NetworkMode,
 } from '@shared/ipc-types'
 
 /** ESM 下 __dirname 不再自动注入；用 import.meta.url 推导。 */
 const __dirname = dirname(fileURLToPath(import.meta.url))
+
+// Persist credentials and user data outside the install bundle on both macOS and Windows.
+app.setPath('userData', resolveUserDataPath(app.getPath('appData')))
 
 /** 是否启用 fake provider 模式；仅允许未打包的显式测试运行启用。 */
 const isFakeMode = isFakeProviderEnabled(app.isPackaged, process.env.ICLOUD_SYNC_FAKE_PROVIDER)
@@ -112,6 +120,9 @@ let trayManager: TrayManager | null = null
 let directBackupManager: DirectBackupManager | null = null
 let embeddedEngine: EmbeddedEngineProcess | null = null
 let embeddedEngineClient: Promise<EmbeddedEngineClient> | null = null
+let embeddedEngineSessionStore: EmbeddedEngineSessionStore | null = null
+let embeddedEngineRuntimeDirectory: string | null = null
+let activeNetworkMode: NetworkMode = 'direct'
 let trayState: TrayState = { task: null, account: null }
 
 function createWindow(): BrowserWindow {
@@ -120,6 +131,7 @@ function createWindow(): BrowserWindow {
     height: 800,
     minWidth: 900,
     minHeight: 600,
+    show: false,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
@@ -129,12 +141,23 @@ function createWindow(): BrowserWindow {
     },
   })
 
-  if (process.env.VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL)
-  } else {
-    mainWindow.loadFile(join(__dirname, '../dist/index.html'))
-  }
   return mainWindow
+}
+
+async function loadRenderer(window: BrowserWindow): Promise<void> {
+  if (process.env.VITE_DEV_SERVER_URL) {
+    await window.loadURL(process.env.VITE_DEV_SERVER_URL)
+  } else {
+    await window.loadFile(join(__dirname, '../dist/index.html'))
+  }
+  if (!window.isDestroyed()) window.show()
+}
+
+function focusExistingWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  if (!mainWindow.isVisible()) mainWindow.show()
+  mainWindow.focus()
 }
 
 /** 生产环境持续落盘；debug 仅在未打包的诊断环境写入。 */
@@ -144,6 +167,99 @@ function createLogger(): FileLogger {
     diagnosticsEnabled: !app.isPackaged,
   })
   return fileLogger
+}
+
+async function archiveEmbeddedEngineSession(logger: FileLogger): Promise<void> {
+  if (!embeddedEngineSessionStore || !embeddedEngineRuntimeDirectory) return
+  try {
+    await embeddedEngineSessionStore.archive(embeddedEngineRuntimeDirectory)
+    logger.info('embedded engine session archived', {
+      module: 'embedded-engine', operation: 'session-archive', outcome: 'succeeded',
+    })
+  } catch (error) {
+    logger.warn('embedded engine session archive failed', {
+      module: 'embedded-engine', operation: 'session-archive', outcome: 'failed',
+      errorCode: error instanceof Error ? error.name : 'unknown',
+    })
+  }
+}
+
+async function clearEmbeddedEngineSession(logger: FileLogger): Promise<void> {
+  if (!embeddedEngineSessionStore) return
+  await embeddedEngineSessionStore.clear()
+  logger.info('embedded engine session cleared', {
+    module: 'embedded-engine', operation: 'session-clear', outcome: 'succeeded',
+  })
+}
+
+async function stopEmbeddedEngine(): Promise<void> {
+  if (fileLogger) await archiveEmbeddedEngineSession(fileLogger)
+  embeddedEngine?.stop()
+  embeddedEngine = null
+  embeddedEngineClient = null
+  if (embeddedEngineSessionStore && embeddedEngineRuntimeDirectory) {
+    await embeddedEngineSessionStore.removeRuntimeDirectory(embeddedEngineRuntimeDirectory)
+  }
+  embeddedEngineRuntimeDirectory = null
+}
+
+function networkModeFromValue(value: string | undefined): NetworkMode {
+  return value === 'system' ? 'system' : 'direct'
+}
+
+function currentEmbeddedEngineClient(): Promise<EmbeddedEngineClient> {
+  if (!embeddedEngineClient) return Promise.reject(new Error('embedded engine is unavailable'))
+  return embeddedEngineClient
+}
+
+async function startEmbeddedEngineWithMode(networkMode: NetworkMode, logger: FileLogger): Promise<void> {
+  if (!embeddedEngineSessionStore) throw new Error('embedded engine session store is unavailable')
+  const runtimeDirectory = await embeddedEngineSessionStore.createRuntimeDirectory()
+  const engine = startEmbeddedEngine(resolveEmbeddedEnginePath({
+    isPackaged: true,
+    resourcesPath: process.resourcesPath,
+    platform: process.platform,
+    arch: process.arch,
+  }), { dataDirectory: runtimeDirectory, networkMode })
+  const client = engine.ready.then(({ port }) => new LoopbackEmbeddedEngineClient(port, engine.clientToken))
+  try {
+    await engine.ready
+  } catch (error) {
+    engine.stop()
+    await embeddedEngineSessionStore.removeRuntimeDirectory(runtimeDirectory)
+    throw error
+  }
+  embeddedEngineRuntimeDirectory = runtimeDirectory
+  embeddedEngine = engine
+  embeddedEngineClient = client
+  activeNetworkMode = networkMode
+  logger.info('embedded media engine started', {
+    module: 'embedded-engine', operation: 'start', outcome: 'succeeded', networkMode,
+  })
+}
+
+async function restartEmbeddedEngineForNetworkMode(networkMode: NetworkMode, logger: FileLogger): Promise<void> {
+  if (!app.isPackaged || !embeddedEngineSessionStore) return
+  if (networkMode === activeNetworkMode && embeddedEngineClient) return
+  const previousMode = activeNetworkMode
+  await stopEmbeddedEngine()
+  try {
+    await startEmbeddedEngineWithMode(networkMode, logger)
+  } catch (error) {
+    try {
+      await startEmbeddedEngineWithMode(previousMode, logger)
+    } catch (recoveryError) {
+      logger.error('embedded media engine recovery failed', {
+        module: 'embedded-engine', operation: 'network-mode-recovery', outcome: 'failed',
+        errorCode: recoveryError instanceof Error ? recoveryError.name : 'unknown',
+      })
+    }
+    logger.warn('embedded media engine network mode switch failed', {
+      module: 'embedded-engine', operation: 'network-mode-switch', outcome: 'failed', networkMode,
+      errorCode: error instanceof Error ? error.name : 'unknown',
+    })
+    throw new Error('network:engine_restart_failed', { cause: error })
+  }
 }
 
 function createTrayImage() {
@@ -433,6 +549,17 @@ function createFakePhotoService(fakeProvider: FakeProvider): PhotoApi {
         totalPages: Math.max(1, Math.ceil(all.length / options.pageSize)),
       }
     },
+    async summary(accountId: string) {
+      const all = await fakeProvider.getPhotoList(accountId, { page: 1, pageSize: 10_000 })
+      const downloaded = all.filter(photo => photo.downloaded)
+      return {
+        indexedItems: all.length,
+        indexedPhotos: all.filter(photo => photo.fileType === 'photo').length,
+        indexedVideos: all.filter(photo => photo.fileType === 'video').length,
+        downloadedItems: downloaded.length,
+        downloadedBytes: downloaded.reduce((total, photo) => total + photo.fileSize, 0),
+      }
+    },
     async albums(accountId: string): Promise<Album[]> {
       return await fakeProvider.getAlbumList(accountId)
     },
@@ -652,27 +779,8 @@ class FakeKeychain implements Keychain {
 }
 
 /** 组合所有依赖并注册 IPC handlers；在 app ready 后调用一次。 */
-function bootstrap(window: BrowserWindow): void {
+async function bootstrap(window: BrowserWindow): Promise<void> {
   const logger = createLogger()
-
-  if (app.isPackaged) {
-    try {
-      embeddedEngine = startEmbeddedEngine(resolveEmbeddedEnginePath({
-        isPackaged: true,
-        resourcesPath: process.resourcesPath,
-        platform: process.platform,
-        arch: process.arch,
-      }), join(app.getPath('userData'), 'embedded-media-engine'))
-      embeddedEngineClient = embeddedEngine.ready.then(({ port }) => new LoopbackEmbeddedEngineClient(port, embeddedEngine!.clientToken))
-      void embeddedEngine.ready.catch(error => logger.error('embedded media engine failed to start', {
-        message: error instanceof Error ? error.message : 'unknown error',
-      }))
-    } catch (error) {
-      logger.error('embedded media engine resource unavailable', {
-        message: error instanceof Error ? error.message : 'unknown error',
-      })
-    }
-  }
 
   // 数据库：fake 模式下使用测试隔离目录，避免污染用户数据。
   const dbPath = isFakeMode && process.env.ICLOUD_SYNC_FAKE_DB_DIR
@@ -685,6 +793,7 @@ function bootstrap(window: BrowserWindow): void {
   const accountRepo = new AccountRepository(db)
   const settingsRepo = new SettingsRepository(db)
   const globalSettingsRepo = new GlobalSettingsRepository(db)
+  activeNetworkMode = networkModeFromValue(globalSettingsRepo.get('network_mode'))
   const downloadHistoryRepo = new DownloadHistoryRepository(db)
   const albumRepo = new AlbumRepository(db)
   const photoIndexRepo = new PhotoIndexRepository(db)
@@ -735,9 +844,23 @@ function bootstrap(window: BrowserWindow): void {
     })
   } else {
     keychain = new SafeStorageKeychain(safeStorage, encryptedSecretRepo)
+    if (app.isPackaged) {
+      try {
+        embeddedEngineSessionStore = new EmbeddedEngineSessionStore(
+          safeStorage,
+          encryptedSecretRepo,
+          join(app.getPath('userData'), 'embedded-engine-runtime'),
+        )
+        await startEmbeddedEngineWithMode(activeNetworkMode, logger)
+      } catch (error) {
+        logger.error('embedded media engine resource unavailable', {
+          message: error instanceof Error ? error.message : 'unknown error',
+        })
+      }
+    }
     const providerFactory = new ProviderFactory({ logger, keychain })
     provider = app.isPackaged && embeddedEngineClient
-      ? new EmbeddedEngineProvider(embeddedEngineClient)
+      ? new EmbeddedEngineProvider(currentEmbeddedEngineClient)
       : providerFactory.create(process.platform)
     auth = new AuthModule({ provider, keychain, logger })
     accountManager = new AccountManager({
@@ -823,6 +946,7 @@ function bootstrap(window: BrowserWindow): void {
           throw error
         }
       },
+      summary: async (accountId) => photos.getSummary(accountId),
       albums: (accountId) => photos.getAlbums(accountId),
       thumbnail: async (accountId, photoId) => {
         const startedAt = Date.now()
@@ -835,7 +959,9 @@ function bootstrap(window: BrowserWindow): void {
         } catch (error) {
           logger.warn('cloud thumbnail failed to load', {
             module: 'photos', operation: 'thumbnail', outcome: 'failed',
-            errorCode: error instanceof EmbeddedEngineClientError ? error.code : error instanceof Error ? error.name : 'unknown', duration: Date.now() - startedAt,
+            errorCode: error instanceof EmbeddedEngineClientError ? error.code : error instanceof Error ? error.name : 'unknown',
+            engineStatus: error instanceof EmbeddedEngineClientError ? error.status : undefined,
+            duration: Date.now() - startedAt,
           })
           throw error
         }
@@ -932,7 +1058,6 @@ function bootstrap(window: BrowserWindow): void {
   }
   trayManager.update(trayState)
 
-  const engineClient = embeddedEngineClient
   let lastBrowserAuthorizationFailure: EmbeddedAuthorizationFailure | undefined
   const deps: HandlerDeps = {
     auth,
@@ -948,9 +1073,11 @@ function bootstrap(window: BrowserWindow): void {
     albumRepo,
     provider,
     previewCache: previewCacheApi,
-    engine: engineClient ? {
+    globalSettings: globalSettingsRepo,
+    applyNetworkMode: async (networkMode) => restartEmbeddedEngineForNetworkMode(networkMode, logger),
+    engine: embeddedEngineClient ? {
       async authorize(): Promise<void> {
-        const { authorizationUrl } = await (await engineClient).authorize()
+        const { authorizationUrl } = await (await currentEmbeddedEngineClient()).authorize()
         try {
           await shell.openExternal(authorizationUrl)
           logger.info('browser authorization page opened', {
@@ -965,7 +1092,7 @@ function bootstrap(window: BrowserWindow): void {
         }
       },
       async completeAuthorization(): Promise<AuthResult> {
-        const status = await (await engineClient).authorizationStatus()
+        const status = await (await currentEmbeddedEngineClient()).authorizationStatus()
         if (!status.authenticated || !status.appleId || !status.displayName) {
           if (status.lastFailure && status.lastFailure !== lastBrowserAuthorizationFailure) {
             lastBrowserAuthorizationFailure = status.lastFailure
@@ -981,9 +1108,25 @@ function bootstrap(window: BrowserWindow): void {
           }
         }
         lastBrowserAuthorizationFailure = undefined
+        await archiveEmbeddedEngineSession(logger)
         const result = accountManager.addAuthorizedAccount({ accountId: status.appleId, appleId: status.appleId, displayName: status.displayName })
         if ((result.status === 'created' || result.status === 'exists') && result.account) await downloadEngine.recover(result.account.id)
         return result.account ? { status: 'authenticated', userInfo: { accountId: result.account.id, appleId: result.account.appleId, displayName: result.account.displayName } } : { status: 'not_authenticated', error: result.error }
+      },
+      async restoreSession(): Promise<AuthResult> {
+        return await restoreEmbeddedSession({
+          client: await currentEmbeddedEngineClient(),
+          addAuthorizedAccount: userInfo => accountManager.addAuthorizedAccount(userInfo),
+          recover: accountId => downloadEngine.recover(accountId),
+          clearArchive: () => clearEmbeddedEngineSession(logger),
+          warn: errorCode => logger.warn('embedded engine session restore failed', {
+            module: 'embedded-engine', operation: 'session-restore', outcome: 'failed', errorCode,
+          }),
+        })
+      },
+      async clearSession(): Promise<void> {
+        await (await currentEmbeddedEngineClient()).logout()
+        await clearEmbeddedEngineSession(logger)
       },
     } : undefined,
     sendEvent,
@@ -1012,10 +1155,21 @@ function previewCacheLimitFromValue(value: string | undefined): PreviewCacheLimi
     : DEFAULT_PREVIEW_CACHE_MAX_MB
 }
 
-app.whenReady().then(() => {
-  const window = createWindow()
-  bootstrap(window)
-})
+const isPrimaryInstance = configureSingleInstance({
+  requestSingleInstanceLock: () => app.requestSingleInstanceLock(),
+  on: (_event, listener) => app.on('second-instance', listener),
+  quit: () => app.quit(),
+}, focusExistingWindow)
+
+if (isPrimaryInstance) {
+  app.whenReady().then(async () => {
+    await startApplication({
+      createWindow,
+      bootstrap,
+      loadRenderer,
+    })
+  })
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
@@ -1024,17 +1178,18 @@ app.on('window-all-closed', () => {
 })
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
-    createWindow()
-  }
+  if (BrowserWindow.getAllWindows().length > 0) return
+  const window = createWindow()
+  void loadRenderer(window)
 })
 
 app.on('before-quit', (event) => {
   trayManager?.prepareToQuit()
   directBackupManager?.stopAll()
-  embeddedEngine?.stop()
-  if (!fileLogger || isFlushingLogs) return
+  if (isFlushingLogs) return
   event.preventDefault()
   isFlushingLogs = true
-  void fileLogger.flush().finally(() => app.quit())
+  void stopEmbeddedEngine()
+    .finally(() => fileLogger?.flush())
+    .finally(() => app.quit())
 })

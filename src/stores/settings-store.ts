@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { AccountSettings, PreviewCacheLimitMB } from '@shared/ipc-types'
+import type { AccountSettings, NetworkMode, PreviewCacheLimitMB } from '@shared/ipc-types'
 import { DEFAULT_PREVIEW_CACHE_MAX_MB } from '@shared/constants'
 
 /**
@@ -16,6 +16,22 @@ export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<AccountSettings | null>(null)
   const loading = ref(false)
   const previewCacheLimitMB = ref<PreviewCacheLimitMB>(DEFAULT_PREVIEW_CACHE_MAX_MB)
+  const networkMode = ref<NetworkMode>('direct')
+  const networkModeUpdating = ref(false)
+
+  async function loadNetworkMode(): Promise<void> {
+    networkMode.value = await window.electronAPI.network.getMode()
+  }
+
+  async function setNetworkMode(value: NetworkMode): Promise<void> {
+    networkModeUpdating.value = true
+    try {
+      await window.electronAPI.network.setMode(value)
+      networkMode.value = value
+    } finally {
+      networkModeUpdating.value = false
+    }
+  }
 
   async function load(): Promise<void> {
     loading.value = true
@@ -61,11 +77,15 @@ export const useSettingsStore = defineStore('settings', () => {
     settings,
     loading,
     previewCacheLimitMB,
+    networkMode,
+    networkModeUpdating,
     load,
     update,
     loadPreviewCacheLimit,
     setPreviewCacheLimit,
     clearPreviewCache,
+    loadNetworkMode,
+    setNetworkMode,
     applyTheme,
   }
 })

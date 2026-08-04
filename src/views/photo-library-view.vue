@@ -8,7 +8,7 @@
  *   日期范围、类型和相册筛选均通过 store 传递给主进程索引查询。
  * - VirtualScroller 触发 load-more 时调用 store.loadMore。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { usePhotoStore, type PhotoFilter } from '@/stores/photo-store'
@@ -32,9 +32,11 @@ const thumbnailQueue = useThumbnailQueue()
 const albums = ref<Album[]>([])
 const detailOpen = ref(false)
 const detailPhoto = ref<PhotoMetadata | null>(null)
+let offNetworkModeChanged: (() => void) | undefined
 
 const downloadDisabled = computed(() => selection.selectedCount.value === 0)
 const useVirtualMode = computed(() => photoStore.photos.length > 200 || photoStore.total > photoStore.photos.length)
+const canLoadMore = computed(() => !photoStore.loading && photoStore.photos.length < photoStore.total)
 
 async function loadAlbums(): Promise<void> {
   try {
@@ -56,10 +58,22 @@ async function retryLoad(): Promise<void> {
   if (accountId) await photoStore.loadPhotos(accountId)
 }
 
+function loadMore(): void {
+  void photoStore.loadMore()
+}
+
 onMounted(async () => {
+  offNetworkModeChanged = window.electronEvents?.on('network:mode-changed', () => {
+    const accountId = accountStore.currentAccount?.id
+    if (!accountId) return
+    thumbnailQueue.invalidateAccount(accountId)
+    void photoStore.loadPhotos(accountId)
+  })
   await loadAlbums()
   await ensureLoaded()
 })
+
+onUnmounted(() => offNetworkModeChanged?.())
 
 watch(
   () => accountStore.currentAccount?.id,
@@ -150,16 +164,26 @@ async function handleDownload(): Promise<void> {
         :selected-ids="selection.selectedIds.value"
         @toggle-select="selection.toggleSelect($event)"
         @open="openDetail"
-        @load-more="photoStore.loadMore"
+        @load-more="loadMore"
       />
-      <PhotoGrid
-        v-else
-        :photos="photoStore.photos"
-        :account-id="accountStore.currentAccount?.id ?? ''"
-        :selected-ids="selection.selectedIds.value"
-        @toggle-select="selection.toggleSelect($event)"
-        @open="openDetail"
-      />
+      <div v-else class="photo-grid-scroll" data-testid="photo-grid-scroll">
+        <PhotoGrid
+          :photos="photoStore.photos"
+          :account-id="accountStore.currentAccount?.id ?? ''"
+          :selected-ids="selection.selectedIds.value"
+          @toggle-select="selection.toggleSelect($event)"
+          @open="openDetail"
+        />
+      </div>
+      <button
+        v-if="useVirtualMode && canLoadMore"
+        type="button"
+        class="load-more-button"
+        data-testid="load-more"
+        @click="loadMore"
+      >
+        {{ t('photos.loadMore') }}
+      </button>
     </template>
 
     <PhotoDetail
@@ -235,6 +259,31 @@ async function handleDownload(): Promise<void> {
   flex-direction: column;
   gap: 12px;
   color: var(--color-text-secondary);
+}
+
+.photo-grid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.load-more-button {
+  align-self: center;
+  margin: 12px 0 20px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-blue-soft);
+  color: var(--color-blue);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.load-more-button:hover {
+  background: rgba(0, 122, 255, 0.18);
 }
 
 .load-error p {

@@ -7,6 +7,7 @@ export const MAX_CONCURRENCY = 5
 
 export const MAX_RETRY_ATTEMPTS = 3
 export const RETRY_BACKOFF_BASE_MS = 1000
+export const THUMBNAIL_RECOVERY_PROBE_DELAY_MS = 30 * 1000
 
 export const SESSION_CHECK_INTERVAL_MS = 5 * 60 * 1000
 export const SESSION_EXPIRE_SOON_THRESHOLD_MS = 30 * 60 * 1000
@@ -14,7 +15,7 @@ export const SESSION_EXPIRE_SOON_THRESHOLD_MS = 30 * 60 * 1000
 export const PROGRESS_THROTTLE_MS = 500
 
 export const THUMBNAIL_CACHE_MAX_MB = 500
-export const CLOUD_MEDIA_PAGE_SIZE = 30
+export const CLOUD_MEDIA_PAGE_SIZE = 20
 export const DEFAULT_PREVIEW_CACHE_MAX_MB = 2048
 export const PREVIEW_CACHE_LIMITS_MB = [512, 1024, 2048, 5120] as const
 export const DISK_SPACE_WARNING_DEFAULT_GB = 10
@@ -38,6 +39,7 @@ export const IPC_CHANNELS = {
   AUTH_LOGIN: 'auth:login',
   AUTH_VERIFY_2FA: 'auth:verify-2fa',
   AUTH_LOGOUT: 'auth:logout',
+  AUTH_RESTORE_SESSION: 'auth:restore-session',
   ENGINE_AUTHORIZE: 'engine:authorize',
   ENGINE_COMPLETE_AUTHORIZATION: 'engine:complete-authorization',
   // Auth: main -> renderer
@@ -52,6 +54,7 @@ export const IPC_CHANNELS = {
 
   // Photo: renderer -> main
   PHOTO_LIST: 'photo:list',
+  PHOTO_SUMMARY: 'photo:summary',
   PHOTO_ALBUMS: 'photo:albums',
   PHOTO_THUMBNAIL: 'photo:thumbnail',
   PHOTO_DETAIL: 'photo:detail',
@@ -97,6 +100,10 @@ export const IPC_CHANNELS = {
   // Settings: renderer -> main
   SETTINGS_GET: 'settings:get',
   SETTINGS_UPDATE: 'settings:update',
+  NETWORK_SETTINGS_GET: 'network-settings:get',
+  NETWORK_SETTINGS_UPDATE: 'network-settings:update',
+  // Network: main -> renderer
+  NETWORK_MODE_CHANGED: 'network:mode-changed',
 
   // History: renderer -> main
   HISTORY_LIST: 'history:list',
@@ -115,4 +122,5 @@ export const MAIN_TO_RENDERER_CHANNELS: readonly string[] = [
   IPC_CHANNELS.SYNC_COMPLETE,
   IPC_CHANNELS.DELETE_PROGRESS,
   IPC_CHANNELS.DELETE_RESULT,
+  IPC_CHANNELS.NETWORK_MODE_CHANGED,
 ] as const

@@ -2,6 +2,7 @@ export interface ElectronAPI {
   auth: {
     login(appleId: string, password: string): Promise<AuthResult>
     verify2FA(code: string): Promise<AuthResult>
+    restoreSession(): Promise<AuthResult>
     logout(accountId: string): Promise<void>
   }
   engine?: {
@@ -15,6 +16,7 @@ export interface ElectronAPI {
   }
   photo: {
     list(options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>>
+    summary(): Promise<CloudLibrarySummary>
     albums(): Promise<Album[]>
     thumbnail(photoId: string): Promise<string>
     detail(photoId: string): Promise<PhotoDetail>
@@ -52,11 +54,17 @@ export interface ElectronAPI {
     get(): Promise<AccountSettings>
     update(settings: Partial<AccountSettings>): Promise<void>
   }
+  network: {
+    getMode(): Promise<NetworkMode>
+    setMode(mode: NetworkMode): Promise<void>
+  }
   history: {
     list(options: HistoryListOptions): Promise<PaginatedResult<HistoryTask>>
     detail(taskId: string): Promise<HistoryTaskDetail>
   }
 }
+
+export type NetworkMode = 'direct' | 'system'
 
 export type PreviewCacheLimitMB = 512 | 1024 | 2048 | 5120
 
@@ -71,6 +79,7 @@ export interface MainToRendererEvents {
   'sync:complete': (result: SyncResult) => void
   'delete:progress': (progress: DeleteProgress) => void
   'delete:result': (result: DeleteResult) => void
+  'network:mode-changed': (mode: NetworkMode) => void
 }
 
 export type AuthStatus =
@@ -144,6 +153,15 @@ export interface PhotoMetadata {
 export interface PhotoDetail extends PhotoMetadata {
   checksum: string
   thumbnailUrl: string
+}
+
+/** 已保存到本机索引的云端图库统计；不是 Apple iCloud 配额。 */
+export interface CloudLibrarySummary {
+  indexedItems: number
+  indexedPhotos: number
+  indexedVideos: number
+  downloadedItems: number
+  downloadedBytes: number
 }
 
 export interface Album {

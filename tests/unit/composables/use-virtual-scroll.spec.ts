@@ -91,13 +91,13 @@ describe('useVirtualScroll', () => {
     expect(needsMore.value).toBe(true)
   })
 
-  test('uses a 30 item preloading threshold by default', () => {
+  test('uses a 20 item preloading threshold by default', () => {
     const { needsMore } = useVirtualScroll({
       total: ref(200),
       containerWidth: ref(100),
       columns: ref(1),
       viewportHeight: ref(500),
-      scrollTop: ref(14500),
+      scrollTop: ref(17000),
     })
 
     expect(needsMore.value).toBe(false)

@@ -3,6 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createMemoryHistory } from 'vue-router'
 import { createI18n } from 'vue-i18n'
 import { createPinia } from 'pinia'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import AppShell from '@/components/ui/app-shell.vue'
 import { createAppRouter, isAuthenticated } from '@/router'
@@ -70,6 +72,14 @@ describe('AppShell', () => {
       const dragRegion = wrapper.find('[data-testid="window-drag-region"]')
       expect(dragRegion.exists()).toBe(true)
       expect(dragRegion.attributes('aria-hidden')).toBe('true')
+    })
+  })
+
+  describe('scroll containment', () => {
+    it('allows a nested library scroller to shrink inside the app frame', () => {
+      const source = readFileSync(join(process.cwd(), 'src/components/ui/app-shell.vue'), 'utf8')
+
+      expect(source).toMatch(/\.app-main\s*\{[\s\S]*?min-height:\s*0;[\s\S]*?overflow:\s*hidden;/)
     })
   })
 

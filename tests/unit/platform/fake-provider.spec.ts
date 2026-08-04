@@ -102,6 +102,20 @@ describe('FakeProvider data operations', () => {
     expect(result[0].id).toBe('p1')
   })
 
+  test('getPhotoList applies media and date filters used by the fake Electron flow', async () => {
+    const provider = new FakeProvider({ photos: samplePhotos })
+
+    const photos = await provider.getPhotoList('acc1', {
+      page: 1,
+      pageSize: 10,
+      type: 'photo',
+      dateFrom: '2025-01-01T00:00:00.000Z',
+      dateTo: '2025-01-01T23:59:59.999Z',
+    })
+
+    expect(photos.map(photo => photo.id)).toEqual(['p1'])
+  })
+
   test('getAlbumList returns fixture albums', async () => {
     const provider = new FakeProvider({ albums: sampleAlbums })
     const result = await provider.getAlbumList('acc1')

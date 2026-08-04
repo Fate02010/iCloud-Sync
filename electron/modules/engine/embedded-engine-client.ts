@@ -2,10 +2,28 @@ import type { CloudAlbum, CloudFilters, CloudMedia, CloudMediaPage, EmbeddedAuth
 
 type FetchLike = typeof fetch
 
-const THUMBNAIL_REQUEST_TIMEOUT_MS = 30_000
+const THUMBNAIL_REQUEST_TIMEOUT_MS = 25_000
+
+const SAFE_THUMBNAIL_FAILURE_CODES = [
+  'thumbnail_network_unavailable',
+  'thumbnail_service_unavailable',
+  'thumbnail_upstream_http_4xx',
+  'thumbnail_upstream_http_5xx',
+  'thumbnail_upstream_request_failed',
+  'thumbnail_invalid',
+  'thumbnail_unavailable',
+  'thumbnail_busy',
+  'thumbnail_session_unavailable',
+  'thumbnail_too_large',
+  'thumbnail_metadata_missing',
+  'thumbnail_url_expired',
+  'thumbnail_throttled',
+] as const
+
+type ThumbnailFailureCode = (typeof SAFE_THUMBNAIL_FAILURE_CODES)[number]
 
 export class EmbeddedEngineClientError extends Error {
-  constructor(message: string, readonly code = 'engine_request_failed') {
+  constructor(message: string, readonly code = 'engine_request_failed', readonly status?: number) {
     super(message)
     this.name = 'EmbeddedEngineClientError'
   }
@@ -33,6 +51,13 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
     if (!value.authenticated) return { authenticated: false, ...(value.lastFailure === undefined ? {} : { lastFailure: assertFailureCode(value.lastFailure) }) }
     if (typeof value.appleId !== 'string' || typeof value.displayName !== 'string') throw new EmbeddedEngineClientError('malformed authorization identity')
     return { authenticated: true, appleId: value.appleId, displayName: value.displayName }
+  }
+
+  async logout(): Promise<void> {
+    const response = await this.request(`${this.baseUrl}/auth/logout`, {
+      method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${this.token}` },
+    })
+    if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`)
   }
 
   async listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage> {
@@ -75,7 +100,9 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
       const response = await this.request(`${this.baseUrl}${path}`, {
         redirect: 'error', headers: { Authorization: `Bearer ${this.token}` }, signal: controller.signal,
       })
-      if (!response.ok) throw new EmbeddedEngineClientError(`engine request failed: ${response.status}`, 'thumbnail_request_failed')
+      if (!response.ok) {
+        throw new EmbeddedEngineClientError('thumbnail request failed', await thumbnailFailureCode(response), response.status)
+      }
       return Buffer.from(await response.arrayBuffer())
     } catch (error) {
       if (controller.signal.aborted) throw new EmbeddedEngineClientError('thumbnail request timed out', 'thumbnail_timeout')
@@ -85,6 +112,18 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
       clearTimeout(timer)
     }
   }
+}
+
+async function thumbnailFailureCode(response: Response): Promise<ThumbnailFailureCode | 'thumbnail_request_failed'> {
+  try {
+    const value: unknown = await response.json()
+    if (isRecord(value) && typeof value.error === 'string' && SAFE_THUMBNAIL_FAILURE_CODES.includes(value.error as ThumbnailFailureCode)) {
+      return value.error as ThumbnailFailureCode
+    }
+  } catch {
+    // The local endpoint may close before it can provide a structured error.
+  }
+  return 'thumbnail_request_failed'
 }
 
 function assertFailureCode(value: unknown): EmbeddedAuthorizationFailure {

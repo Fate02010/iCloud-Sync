@@ -3,6 +3,8 @@ import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import PhotoLibraryView from '@/views/photo-library-view.vue'
 import { createAppRouter, isAuthenticated } from '@/router'
 import { usePhotoStore } from '@/stores/photo-store'
@@ -10,6 +12,7 @@ import { useAccountStore } from '@/stores/account-store'
 import FilterToolbar from '@/components/photo/filter-toolbar.vue'
 import zhCN from '@/locales/zh-CN.json'
 import enUS from '@/locales/en-US.json'
+import type { PhotoMetadata } from '@shared/ipc-types'
 
 const { invalidateAccount } = vi.hoisted(() => ({
   invalidateAccount: vi.fn(),
@@ -41,6 +44,60 @@ beforeEach(() => {
 })
 
 describe('PhotoLibraryView', () => {
+  test('keeps the non-virtual photo grid inside its own scroll container', async () => {
+    const photos = mediaItems(40, 0)
+    ;(window.electronAPI.photo.list as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      items: photos,
+      total: photos.length,
+      page: 1,
+      pageSize: photos.length,
+      totalPages: 1,
+    })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAccountStore().currentAccount = {
+      id: 'account-1', appleId: 'test@example.com', displayName: 'Test', status: 'online', isActive: true,
+    }
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(PhotoLibraryView, {
+      global: { plugins: [pinia, router, makeI18n()], stubs: { VirtualScroller: true, PhotoGrid: true, PhotoDetail: true } },
+    })
+
+    await vi.waitFor(() => expect(usePhotoStore().photos).toHaveLength(40))
+    expect(wrapper.get('[data-testid="photo-grid-scroll"]')).toBeTruthy()
+    const source = readFileSync(join(process.cwd(), 'src/views/photo-library-view.vue'), 'utf8')
+    expect(source).toMatch(/\.photo-grid-scroll\s*\{[\s\S]*?min-height:\s*0;[\s\S]*?overflow-y:\s*auto;/)
+  })
+
+  test('offers a manual next-page action after loading the first cloud page', async () => {
+    const firstPage = mediaItems(20, 0)
+    const secondPage = mediaItems(20, 20)
+    ;(window.electronAPI.photo.list as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({ items: firstPage, total: 21, page: 1, pageSize: 20, totalPages: 2 })
+      .mockResolvedValueOnce({ items: secondPage, total: 41, page: 2, pageSize: 20, totalPages: 3 })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAccountStore().currentAccount = {
+      id: 'account-1', appleId: 'test@example.com', displayName: 'Test', status: 'online', isActive: true,
+    }
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(PhotoLibraryView, {
+      global: { plugins: [pinia, router, makeI18n()], stubs: { VirtualScroller: true, PhotoGrid: true, PhotoDetail: true } },
+    })
+
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="load-more"]').isVisible()).toBe(true))
+    await wrapper.get('[data-testid="load-more"]').trigger('click')
+    await vi.waitFor(() => expect(usePhotoStore().photos).toHaveLength(40))
+    expect(usePhotoStore().total).toBe(41)
+    expect(wrapper.get('[data-testid="load-more"]').isVisible()).toBe(true)
+  })
+
   test('clears queued thumbnails when the active account changes', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -113,3 +170,18 @@ describe('PhotoLibraryView', () => {
     expect(photoStore.selectedIds.has('photo-1')).toBe(true)
   })
 })
+
+function mediaItems(count: number, start: number): PhotoMetadata[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `photo-${start + index}`,
+    remoteId: `remote-${start + index}`,
+    filename: `photo-${start + index}.jpg`,
+    fileType: 'photo',
+    mimeType: 'image/jpeg',
+    fileSize: 1024,
+    width: 100,
+    height: 100,
+    takenAt: '2026-08-03T00:00:00.000Z',
+    downloaded: false,
+  }))
+}

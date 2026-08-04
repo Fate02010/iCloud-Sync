@@ -56,18 +56,19 @@ const grouped = computed<MonthGroup[]>(() => {
   })
 })
 
-function monthLabel(m: number): string {
-  if (locale.value.startsWith('zh')) return `${m} 月`
-  return monthNames[m - 1] ?? String(m)
+function monthLabel(year: number, month: number): string {
+  if (locale.value.startsWith('zh')) return `${year} 年 ${month} 月`
+  return `${monthNames[month - 1] ?? month} ${year}`
 }
 </script>
 
 <template>
   <div class="photo-grid-container">
     <div v-for="group in grouped" :key="`${group.year}-${group.month}`" class="month-group">
-      <div class="month-header">
-        <span class="month-name">{{ monthLabel(group.month) }}</span>
+      <div class="month-header" :data-testid="`month-heading-${group.year}-${group.month}`">
+        <span class="month-name">{{ monthLabel(group.year, group.month) }}</span>
         <span class="month-count">{{ group.photos.length }}</span>
+        <span class="month-divider" data-testid="month-divider" aria-hidden="true" />
       </div>
       <div class="photo-grid">
         <PhotoCard
@@ -105,6 +106,13 @@ function monthLabel(m: number): string {
   background: var(--color-bg);
   padding-top: 8px;
   padding-bottom: 4px;
+}
+
+.month-divider {
+  flex: 1;
+  height: 1px;
+  background: var(--color-divider);
+  margin-left: 4px;
 }
 
 .month-name {

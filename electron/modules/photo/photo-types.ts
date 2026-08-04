@@ -35,7 +35,7 @@ export interface PhotoFilter {
 
 /** PhotoService 构造依赖；以接口形式约束，便于在测试中注入 mock。 */
 export interface PhotoServiceOptions {
-  photoRepo: Pick<PhotoIndexRepository, 'upsert' | 'list' | 'findById' | 'findByRemoteId'>
+  photoRepo: Pick<PhotoIndexRepository, 'upsert' | 'list' | 'findById' | 'findByRemoteId' | 'summary'>
   albumRepo: Pick<AlbumRepository, 'upsert' | 'list'>
   provider: Pick<ICloudProvider, 'getPhotoList' | 'getPhotoPage' | 'getAlbumList' | 'getThumbnail'>
   previewCache: PreviewCache

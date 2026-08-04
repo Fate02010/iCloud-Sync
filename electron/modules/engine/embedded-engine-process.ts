@@ -3,6 +3,7 @@ import { spawn, type ChildProcess, type SpawnOptionsWithoutStdio } from 'node:ch
 import { createInterface } from 'node:readline'
 import type { Readable } from 'node:stream'
 import type { EmbeddedEngineReady } from './engine-types'
+import type { NetworkMode } from '@shared/ipc-types'
 
 const ENGINE_READY_TIMEOUT_MS = 30_000
 
@@ -12,16 +13,26 @@ export interface EmbeddedEngineProcess {
   stop(): void
 }
 
+export interface EmbeddedEngineOptions {
+  dataDirectory?: string
+  networkMode?: NetworkMode
+}
+
 export type EngineSpawner = (command: string, args: string[], options: Omit<SpawnOptionsWithoutStdio, 'stdio'> & { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }) => ChildProcess
 
-export function startEmbeddedEngine(enginePath: string, dataDirectoryOrSpawner?: string | EngineSpawner, spawnProcess: EngineSpawner = spawn as EngineSpawner): EmbeddedEngineProcess {
-  const dataDirectory = typeof dataDirectoryOrSpawner === 'string' ? dataDirectoryOrSpawner : undefined
-  const spawnEngine = typeof dataDirectoryOrSpawner === 'function' ? dataDirectoryOrSpawner : spawnProcess
+export function startEmbeddedEngine(enginePath: string, optionsOrSpawner?: string | EmbeddedEngineOptions | EngineSpawner, spawnProcess: EngineSpawner = spawn as EngineSpawner): EmbeddedEngineProcess {
+  const dataDirectory = typeof optionsOrSpawner === 'string'
+    ? optionsOrSpawner
+    : typeof optionsOrSpawner === 'object' ? optionsOrSpawner.dataDirectory : undefined
+  const networkMode = typeof optionsOrSpawner === 'object' && optionsOrSpawner.networkMode === 'system'
+    ? 'system'
+    : 'direct'
+  const spawnEngine = typeof optionsOrSpawner === 'function' ? optionsOrSpawner : spawnProcess
   const clientToken = randomBytes(32).toString('base64url')
   const child = spawnEngine(enginePath, [], {
     shell: false,
     stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
-    env: { ...process.env, ICLOUD_ENGINE_TOKEN: clientToken, ICLOUD_ENGINE_READY_FD: '3', ...(dataDirectory ? { ICLOUD_ENGINE_DATA_DIR: dataDirectory } : {}) },
+    env: { ...process.env, ICLOUD_ENGINE_TOKEN: clientToken, ICLOUD_ENGINE_READY_FD: '3', ICLOUD_ENGINE_NETWORK_MODE: networkMode, ...(dataDirectory ? { ICLOUD_ENGINE_DATA_DIR: dataDirectory } : {}) },
   })
   const readiness = child.stdio?.[3] as Readable | undefined
   if (!readiness) throw new Error('embedded engine did not expose readiness descriptor')

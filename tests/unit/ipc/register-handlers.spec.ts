@@ -63,6 +63,8 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
     listAccounts: vi.fn(() => [account]),
     addAccount: vi.fn(async () => ({ status: 'created' as const, account })),
     verify2FA: vi.fn(async () => ({ status: 'created' as const, account })),
+    addAuthorizedAccount: vi.fn(() => ({ status: 'exists' as const, account })),
+    clearCurrentAccount: vi.fn(),
     switchAccount: vi.fn(async () => ({ status: 'switched' as const, account })),
     removeAccount: vi.fn(async () => ({ removed: true as const })),
   }
@@ -81,6 +83,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
   }
   const photoService = {
     list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 })),
+    summary: vi.fn(async () => ({ indexedItems: 0, indexedPhotos: 0, indexedVideos: 0, downloadedItems: 0, downloadedBytes: 0 })),
     albums: vi.fn(async () => []),
     thumbnail: vi.fn(async () => 'data:image/jpeg;base64,dGh1bWI='),
     detail: vi.fn(async () => ({
@@ -158,6 +161,11 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
     setLimitMB: vi.fn(async () => undefined),
     clear: vi.fn(async () => undefined),
   }
+  const globalSettings = {
+    get: vi.fn(() => undefined),
+    set: vi.fn(),
+  }
+  const applyNetworkMode = vi.fn(async () => undefined)
   const sendEvent = vi.fn()
 
   return {
@@ -174,6 +182,8 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
     albumRepo,
     provider,
     previewCache,
+    globalSettings,
+    applyNetworkMode,
     sendEvent,
     ...overloads,
   }
@@ -213,6 +223,32 @@ describe('registerHandlers channel registration', () => {
 })
 
 describe('registerHandlers recovery', () => {
+  test('returns the validated restored session from the engine', async () => {
+    const restored: AuthResult = {
+      status: 'authenticated',
+      userInfo: { accountId: 'acc-1', appleId: 'user@icloud.com', displayName: 'User' },
+    }
+    const restoreSession = vi.fn(async () => restored)
+    const deps = makeDeps({ engine: {
+      authorize: vi.fn(async () => undefined),
+      completeAuthorization: vi.fn(async () => makeAuthResult('not_authenticated')),
+      restoreSession,
+    } as unknown as HandlerDeps['engine'] })
+    registerHandlers(deps)
+
+    await expect(invoke('auth:restore-session')).resolves.toEqual(restored)
+    expect(restoreSession).toHaveBeenCalledOnce()
+  })
+
+  test('reports no restored session when the embedded engine is unavailable', async () => {
+    registerHandlers(makeDeps())
+
+    await expect(invoke('auth:restore-session')).resolves.toMatchObject({
+      status: 'not_authenticated',
+      error: { code: 'auth:engine_unavailable' },
+    })
+  })
+
   test('recovers unfinished tasks after a successful authenticated login', async () => {
     const deps = makeDeps()
     registerHandlers(deps)
@@ -222,6 +258,21 @@ describe('registerHandlers recovery', () => {
     ).resolves.toMatchObject({ status: 'authenticated' })
 
     expect(deps.downloadEngine.recover).toHaveBeenCalledWith('acc-1')
+  })
+
+  test('clears the embedded session when the active account logs out', async () => {
+    const clearSession = vi.fn(async () => undefined)
+    const deps = makeDeps({ engine: {
+      authorize: vi.fn(async () => undefined),
+      completeAuthorization: vi.fn(async () => makeAuthResult('not_authenticated')),
+      clearSession,
+    } })
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.AUTH_LOGOUT, 'acc-1')).resolves.toBeUndefined()
+
+    expect(clearSession).toHaveBeenCalledOnce()
+    expect(deps.accountManager.clearCurrentAccount).toHaveBeenCalledOnce()
   })
 })
 
@@ -234,6 +285,33 @@ describe('registerHandlers preview cache validation', () => {
     expect(deps.previewCache.setLimitMB).toHaveBeenCalledWith(2048)
     await expect(invoke(IPC_CHANNELS.PREVIEW_CACHE_SET_LIMIT, 300))
       .rejects.toMatchObject({ code: 'preview-cache:invalid_limit' })
+  })
+})
+
+describe('registerHandlers global network mode', () => {
+  test('defaults an absent global network mode to direct without an active account', async () => {
+    const deps = makeDeps()
+    deps.accountManager.getCurrentAccount = vi.fn(() => null)
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.NETWORK_SETTINGS_GET)).resolves.toBe('direct')
+    expect(deps.globalSettings.get).toHaveBeenCalledWith('network_mode')
+  })
+
+  test('applies a valid mode before persisting it', async () => {
+    const deps = makeDeps()
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.NETWORK_SETTINGS_UPDATE, 'system')).resolves.toBeUndefined()
+    expect(deps.applyNetworkMode).toHaveBeenCalledWith('system')
+    expect(deps.globalSettings.set).toHaveBeenCalledWith('network_mode', 'system')
+  })
+
+  test('rejects an unrecognised network mode', async () => {
+    registerHandlers(makeDeps())
+
+    await expect(invoke(IPC_CHANNELS.NETWORK_SETTINGS_UPDATE, 'proxy-url'))
+      .rejects.toMatchObject({ code: 'network:invalid_mode' })
   })
 })
 
@@ -345,6 +423,29 @@ describe('registerHandlers pagination validation', () => {
   })
 })
 
+describe('registerHandlers cloud library summary', () => {
+  test('returns the active account summary through the photo IPC contract', async () => {
+    const deps = makeDeps()
+    deps.photoService.summary = vi.fn(async () => ({
+      indexedItems: 2,
+      indexedPhotos: 1,
+      indexedVideos: 1,
+      downloadedItems: 1,
+      downloadedBytes: 1024,
+    }))
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.PHOTO_SUMMARY)).resolves.toEqual({
+      indexedItems: 2,
+      indexedPhotos: 1,
+      indexedVideos: 1,
+      downloadedItems: 1,
+      downloadedBytes: 1024,
+    })
+    expect(deps.photoService.summary).toHaveBeenCalledWith('acc-1')
+  })
+})
+
 // --- 并发范围校验测试 ---
 describe('registerHandlers concurrency validation', () => {
   test('settings update rejects concurrency below 1', async () => {
@@ -402,6 +503,15 @@ describe('registerHandlers unauthenticated rejection', () => {
     await expect(
       invoke(IPC_CHANNELS.PHOTO_LIST, { page: 1, pageSize: 20 }),
     ).rejects.toMatchObject({ code: 'auth:not_authenticated' })
+  })
+
+  test('photo summary rejects when no current account', async () => {
+    const deps = makeDeps()
+    deps.accountManager.getCurrentAccount = vi.fn(() => null)
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.PHOTO_SUMMARY))
+      .rejects.toMatchObject({ code: 'auth:not_authenticated' })
   })
 
   test('sync start rejects when no current account', async () => {

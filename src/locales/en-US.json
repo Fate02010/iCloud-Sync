@@ -77,7 +77,8 @@
     "empty": "No photos",
     "loading": "Loading...",
     "loadFailed": "Unable to load cloud photos. Check your network and try again.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "loadMore": "Load more"
   },
   "photoCard": {
     "downloaded": "Downloaded"
@@ -170,6 +171,24 @@
   },
   "icloud": {
     "title": "iCloud",
+    "overview": "Library Overview",
+    "overviewDescription": "Shows locally indexed cloud media and download status, not Apple iCloud quota.",
+    "currentAccount": "Current account",
+    "accountStatus": "Account status",
+    "indexedItems": "Indexed items",
+    "indexedMediaHint": "Cloud media metadata read by this device",
+    "indexedPhotos": "Indexed photos",
+    "indexedVideos": "Indexed videos",
+    "downloadedOriginals": "Downloaded originals",
+    "downloadDirectory": "Download directory",
+    "notConfigured": "Not configured",
+    "diskFree": "Free disk space",
+    "latestDownload": "Latest download",
+    "latestDownloadHint": "From local download history",
+    "noDownloadHistory": "No download history",
+    "appleCapacity": "Apple iCloud capacity",
+    "appleCapacityUnavailable": "Apple iCloud capacity is unavailable; the app will not substitute 0 B.",
+    "deleteDownloadedOnly": "Only selected media downloaded to this device can be deleted.",
     "storageUsed": "Used",
     "photos": "Photos",
     "videos": "Videos",
@@ -192,6 +211,14 @@
     "addAccount": "Add Account",
     "refresh": "Refresh",
     "storage": "Storage",
+    "network": "Network",
+    "networkMode": "iCloud connection",
+    "networkModeDescription": "Used for Apple authorization, cloud library, thumbnails, and original downloads. Changing it safely restarts the connection without signing out.",
+    "networkDirect": "Connect directly to Apple",
+    "networkDirectDescription": "Ignore system, ClashX, and environment proxy settings. Recommended by default.",
+    "networkSystem": "Follow system proxy",
+    "networkSystemDescription": "Use the current macOS or Windows proxy configuration.",
+    "networkModeRestarting": "Applying network setting…",
     "downloadLocation": "Download Location",
     "directoryStructure": "Directory Structure",
     "diskSpaceWarning": "Disk Space Warning",
@@ -263,6 +290,7 @@
     "cancel": "Cancel",
     "confirm": "Confirm",
     "save": "Save",
-    "close": "Close"
+    "close": "Close",
+    "unavailable": "Unavailable"
   }
 }

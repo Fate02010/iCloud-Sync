@@ -87,6 +87,7 @@ interface Mocks {
     list: ReturnType<typeof vi.fn>
     findById: ReturnType<typeof vi.fn>
     findByRemoteId: ReturnType<typeof vi.fn>
+    summary: ReturnType<typeof vi.fn>
   }
   albumRepo: {
     upsert: ReturnType<typeof vi.fn>
@@ -113,6 +114,13 @@ function createMocks(options: {
     list: vi.fn().mockReturnValue(options.localPhotos ?? emptyPage()),
     findById: vi.fn(),
     findByRemoteId: vi.fn(),
+    summary: vi.fn().mockReturnValue({
+      indexedItems: 3,
+      indexedPhotos: 2,
+      indexedVideos: 1,
+      downloadedItems: 1,
+      downloadedBytes: 1024,
+    }),
   }
   const albumRepo = {
     upsert: vi.fn(),
@@ -289,6 +297,21 @@ describe('PhotoService.getPhotoList', () => {
       expect(call[0]).toBe(ACCOUNT_ID)
       expect(call[0]).not.toBe(OTHER_ACCOUNT_ID)
     }
+  })
+})
+
+describe('PhotoService.getSummary', () => {
+  test('returns the account-scoped local cloud library summary', () => {
+    const mocks = createMocks()
+
+    expect(mocks.service.getSummary(ACCOUNT_ID)).toEqual({
+      indexedItems: 3,
+      indexedPhotos: 2,
+      indexedVideos: 1,
+      downloadedItems: 1,
+      downloadedBytes: 1024,
+    })
+    expect(mocks.photoRepo.summary).toHaveBeenCalledWith(ACCOUNT_ID)
   })
 })
 

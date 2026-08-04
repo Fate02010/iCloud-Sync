@@ -1,8 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useAccountStore } from '@/stores/account-store'
+import { useAuthStore } from '@/stores/auth-store'
+import { isAuthenticated } from '@/router'
 
 const { t } = useI18n()
+const router = useRouter()
+const accountStore = useAccountStore()
+const authStore = useAuthStore()
+const activeAccount = computed(() => accountStore.currentAccount)
 
 interface NavItem {
   name: string
@@ -38,6 +47,15 @@ const sections: NavSection[] = [
     ],
   },
 ]
+
+async function signOut(): Promise<void> {
+  const accountId = activeAccount.value?.id
+  if (!accountId) return
+  await authStore.logout(accountId)
+  accountStore.reset()
+  isAuthenticated.value = false
+  await router.replace({ name: 'login' })
+}
 </script>
 
 <template>
@@ -52,12 +70,22 @@ const sections: NavSection[] = [
         <RouterLink
           v-for="item in section.items"
           :key="item.name"
+          v-show="item.name !== 'login' || !activeAccount"
           :to="{ name: item.name }"
           class="nav-item"
           active-class="active"
         >
           {{ t(item.labelKey) }}
         </RouterLink>
+        <button
+          v-if="section.titleKey === 'shell.sidebar.system' && activeAccount"
+          type="button"
+          class="nav-item sign-out"
+          data-testid="sign-out"
+          @click="signOut"
+        >
+          {{ t('auth.logout') }}
+        </button>
       </template>
     </nav>
 
@@ -122,6 +150,15 @@ const sections: NavSection[] = [
   font-weight: 500;
   color: var(--color-text-secondary);
   transition: background 0.12s, color 0.12s;
+}
+
+.sign-out {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .nav-item:hover {

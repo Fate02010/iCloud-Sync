@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { PaginatedResult } from '@shared/ipc-types'
+import type { CloudLibrarySummary, PaginatedResult } from '@shared/ipc-types'
 
 export interface ListOptions {
   page: number
@@ -68,6 +68,14 @@ interface PhotoDBRow {
   remote_deleted: number
   created_at: string
   updated_at: string
+}
+
+interface SummaryDBRow {
+  indexed_items: number
+  indexed_photos: number
+  indexed_videos: number
+  downloaded_items: number
+  downloaded_bytes: number
 }
 
 function mapPhoto(row: PhotoDBRow): PhotoIndexRow {
@@ -162,6 +170,26 @@ export class PhotoIndexRepository {
       page: options.page,
       pageSize: options.pageSize,
       totalPages,
+    }
+  }
+
+  summary(accountId: string): CloudLibrarySummary {
+    const row = this.db.prepare(
+      `SELECT
+         COUNT(*) AS indexed_items,
+         COALESCE(SUM(CASE WHEN file_type = 'photo' THEN 1 ELSE 0 END), 0) AS indexed_photos,
+         COALESCE(SUM(CASE WHEN file_type = 'video' THEN 1 ELSE 0 END), 0) AS indexed_videos,
+         COALESCE(SUM(CASE WHEN downloaded = 1 THEN 1 ELSE 0 END), 0) AS downloaded_items,
+         COALESCE(SUM(CASE WHEN downloaded = 1 THEN file_size ELSE 0 END), 0) AS downloaded_bytes
+       FROM photo_index
+       WHERE account_id = ? AND remote_deleted = 0`,
+    ).get(accountId) as SummaryDBRow
+    return {
+      indexedItems: row.indexed_items,
+      indexedPhotos: row.indexed_photos,
+      indexedVideos: row.indexed_videos,
+      downloadedItems: row.downloaded_items,
+      downloadedBytes: row.downloaded_bytes,
     }
   }
 

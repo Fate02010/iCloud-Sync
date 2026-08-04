@@ -50,6 +50,31 @@ afterEach(() => {
 })
 
 describe('PhotoCard', () => {
+  test('marks a pending thumbnail as busy without dimming the photo library view', async () => {
+    let resolveThumbnail: ((value: string) => void) | undefined
+    thumbnail.mockImplementation(() => new Promise((resolve) => {
+      resolveThumbnail = resolve
+    }))
+    Object.assign(window, {
+      electronAPI: {
+        photo: { thumbnail },
+        download: { start: downloadStart },
+      },
+    })
+
+    const wrapper = mount(PhotoCard, {
+      props: { photo: { ...photo, id: 'photo-loading' }, accountId: 'account-a', selected: false },
+      global: { plugins: [makeI18n()] },
+    })
+    observerCallbacks[0]([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    await Promise.resolve()
+
+    expect(wrapper.get('.photo-card').attributes('aria-busy')).toBe('true')
+    expect(wrapper.get('.thumb.skeleton').attributes('aria-hidden')).toBe('true')
+
+    resolveThumbnail?.('data:image/jpeg;base64,QQ==')
+  })
+
   test('replaces a skeleton with an image after a thumbnail resolves', async () => {
     const dataUrl = 'data:image/jpeg;base64,QQ=='
     thumbnail.mockResolvedValue(dataUrl)

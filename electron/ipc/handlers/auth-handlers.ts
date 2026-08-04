@@ -13,6 +13,19 @@ import type { AuthResult } from '@shared/ipc-types'
 import type { AddAccountResult } from '@electron/modules/account/account-types'
 
 export function registerAuthHandlers(deps: HandlerDeps, register: RegisterFn): void {
+  register(IPC_CHANNELS.AUTH_RESTORE_SESSION, async () => {
+    if (!deps.engine?.restoreSession) {
+      return {
+        status: 'not_authenticated',
+        error: {
+          code: 'auth:engine_unavailable',
+          message: 'iCloud Sync 服务未能启动，请完全退出后重新打开应用。',
+        },
+      }
+    }
+    return await deps.engine.restoreSession()
+  })
+
   register(IPC_CHANNELS.AUTH_LOGIN, async (_event, appleId: unknown, password: unknown) => {
     const id = requireNonEmptyString(appleId, 'appleId', 'auth:invalid_request')
     const pwd = requireNonEmptyString(password, 'password', 'auth:invalid_request')
@@ -29,8 +42,11 @@ export function registerAuthHandlers(deps: HandlerDeps, register: RegisterFn): v
   })
 
   register(IPC_CHANNELS.AUTH_LOGOUT, async (_event, accountId: unknown) => {
-    requireNonEmptyString(accountId, 'accountId', 'auth:invalid_request')
+    const id = requireNonEmptyString(accountId, 'accountId', 'auth:invalid_request')
+    const current = deps.accountManager.getCurrentAccount()
     await deps.auth.logout()
+    if (current?.id === id) await deps.engine?.clearSession?.()
+    if (current?.id === id) deps.accountManager.clearCurrentAccount()
   })
 }
 

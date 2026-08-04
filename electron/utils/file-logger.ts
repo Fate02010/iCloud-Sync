@@ -17,6 +17,7 @@ const SAFE_STRING_KEYS = new Set([
   'outcome',
   'errorCode',
   'code',
+  'networkMode',
 ])
 
 export interface FileLoggerOptions {

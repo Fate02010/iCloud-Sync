@@ -46,7 +46,6 @@ const routes: RouteRecordRaw[] = [
     path: '/settings',
     name: 'settings',
     component: () => import('@/views/settings-view.vue'),
-    meta: { requiresAuth: true },
   },
 ]
 

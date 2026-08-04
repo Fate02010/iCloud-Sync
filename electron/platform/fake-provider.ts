@@ -133,10 +133,10 @@ export class FakeProvider implements ICloudProvider {
 
   async getPhotoList(
     _accountId: string,
-    _options: PhotoListOptions,
+    options: PhotoListOptions,
   ): Promise<PhotoMetadata[]> {
     this.assertNoNetworkError()
-    return [...this.photos]
+    return this.photos.filter(photo => matchesPhotoOptions(photo, options))
   }
 
   async getAlbumList(_accountId: string): Promise<Album[]> {
@@ -196,4 +196,18 @@ export class FakeProvider implements ICloudProvider {
       throw new Error('fake: network error')
     }
   }
+}
+
+function matchesPhotoOptions(photo: PhotoMetadata, options: PhotoListOptions): boolean {
+  if (options.type && options.type !== 'all' && photo.fileType !== options.type) return false
+  if (options.albumId && photo.albumId !== options.albumId) return false
+
+  const takenAt = new Date(photo.takenAt)
+  if (options.year !== undefined && takenAt.getUTCFullYear() !== options.year) return false
+  if (options.month !== undefined && takenAt.getUTCMonth() + 1 !== options.month) return false
+
+  const timestamp = takenAt.getTime()
+  if (options.dateFrom && timestamp < Date.parse(options.dateFrom)) return false
+  if (options.dateTo && timestamp > Date.parse(options.dateTo)) return false
+  return true
 }

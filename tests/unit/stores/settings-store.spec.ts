@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useSettingsStore } from '@/stores/settings-store'
-import type { AccountSettings, ElectronAPI } from '@shared/ipc-types'
+import type { AccountSettings, ElectronAPI, NetworkMode } from '@shared/ipc-types'
 
 function defaultSettings(overrides: Partial<AccountSettings> = {}): AccountSettings {
   return {
@@ -41,6 +41,7 @@ function mockElectronAPI(): ElectronAPI {
       getStorageInfo: vi.fn(),
     },
     settings: { get: vi.fn(), update: vi.fn() },
+    network: { getMode: vi.fn(), setMode: vi.fn() },
     history: { list: vi.fn(), detail: vi.fn() },
   } as unknown as ElectronAPI
 }
@@ -124,5 +125,21 @@ describe('settingsStore', () => {
     expect(store.previewCacheLimitMB).toBe(512)
     expect(previewCache.setLimitMB).toHaveBeenCalledWith(512)
     expect(previewCache.clear).toHaveBeenCalled()
+  })
+
+  test('loads and changes the global network mode without account settings', async () => {
+    const network = window.electronAPI.network as {
+      getMode: ReturnType<typeof vi.fn>
+      setMode: ReturnType<typeof vi.fn>
+    }
+    network.getMode.mockResolvedValue('system' satisfies NetworkMode)
+    const store = useSettingsStore()
+
+    await store.loadNetworkMode()
+    await store.setNetworkMode('direct')
+
+    expect(store.networkMode).toBe('direct')
+    expect(network.setMode).toHaveBeenCalledWith('direct')
+    expect(window.electronAPI.settings.get).not.toHaveBeenCalled()
   })
 })

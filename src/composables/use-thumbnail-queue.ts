@@ -1,9 +1,9 @@
 import { ref, type Ref } from 'vue'
-import { MAX_RETRY_ATTEMPTS, RETRY_BACKOFF_BASE_MS } from '@shared/constants'
+import { MAX_RETRY_ATTEMPTS, RETRY_BACKOFF_BASE_MS, THUMBNAIL_RECOVERY_PROBE_DELAY_MS } from '@shared/constants'
 
 export type ThumbnailState = 'placeholder' | 'queued' | 'loading' | 'ready' | 'failed'
 
-const MAX_THUMBNAIL_CONCURRENCY = 4
+const MAX_THUMBNAIL_CONCURRENCY = 2
 
 interface ThumbnailEntry {
   accountId: string
@@ -18,6 +18,8 @@ interface ThumbnailEntry {
 const entries = new Map<string, ThumbnailEntry>()
 let pendingKeys: string[] = []
 let activeCount = 0
+const recoveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const recoveryProbeKeys = new Set<string>()
 
 export function useThumbnailQueue(): {
   stateFor(accountId: string, mediaId: string): Ref<ThumbnailState>
@@ -75,11 +77,15 @@ function fail(accountId: string, mediaId: string): void {
 }
 
 function invalidateAccount(accountId: string): void {
+  const recoveryTimer = recoveryTimers.get(accountId)
+  if (recoveryTimer) clearTimeout(recoveryTimer)
+  recoveryTimers.delete(accountId)
   for (const [key, entry] of entries) {
     if (entry.accountId !== accountId) continue
     entry.generation++
     entry.state.value = 'placeholder'
     entry.source.value = undefined
+    recoveryProbeKeys.delete(key)
     entries.delete(key)
   }
   pendingKeys = pendingKeys.filter((key) => !key.startsWith(`${accountId}:`))
@@ -112,7 +118,7 @@ function queue(entry: ThumbnailEntry): void {
 
 function startNext(): void {
   while (activeCount < MAX_THUMBNAIL_CONCURRENCY && pendingKeys.length > 0) {
-    const key = pendingKeys.shift()
+    const [key] = pendingKeys.splice(0, 1)
     if (!key) return
     const entry = entries.get(key)
     if (!entry || entry.state.value !== 'queued') continue
@@ -124,17 +130,23 @@ async function load(entry: ThumbnailEntry): Promise<void> {
   activeCount++
   entry.state.value = 'loading'
   const generation = entry.generation
+  const recoveryProbe = recoveryProbeKeys.delete(keyFor(entry.accountId, entry.mediaId))
 
   try {
     const source = await window.electronAPI.photo.thumbnail(entry.mediaId)
     if (entry.generation === generation && isImageDataUrl(source)) {
       entry.source.value = source
       entry.state.value = 'ready'
+      if (recoveryProbe) restoreFailedEntries(entry.accountId)
     } else if (entry.generation === generation) {
-      retryOrFail(entry, generation)
+      if (recoveryProbe) failRecoveryProbe(entry)
+      else retryOrFail(entry, generation)
     }
   } catch {
-    if (entry.generation === generation) retryOrFail(entry, generation)
+    if (entry.generation === generation) {
+      if (recoveryProbe) failRecoveryProbe(entry)
+      else retryOrFail(entry, generation)
+    }
   } finally {
     activeCount--
     startNext()
@@ -144,6 +156,7 @@ async function load(entry: ThumbnailEntry): Promise<void> {
 function retryOrFail(entry: ThumbnailEntry, generation: number): void {
   if (entry.retryCount >= MAX_RETRY_ATTEMPTS) {
     entry.state.value = 'failed'
+    scheduleRecoveryProbe(entry.accountId)
     return
   }
 
@@ -154,6 +167,37 @@ function retryOrFail(entry: ThumbnailEntry, generation: number): void {
     if (entry.generation !== generation || entry.state.value !== 'queued') return
     queue(entry)
   }, delay)
+}
+
+function scheduleRecoveryProbe(accountId: string): void {
+  if (recoveryTimers.has(accountId)) return
+  const timer = setTimeout(() => {
+    recoveryTimers.delete(accountId)
+    startRecoveryProbe(accountId)
+  }, THUMBNAIL_RECOVERY_PROBE_DELAY_MS)
+  recoveryTimers.set(accountId, timer)
+}
+
+function startRecoveryProbe(accountId: string): void {
+  const entry = [...entries.values()].find(candidate => candidate.accountId === accountId && candidate.state.value === 'failed')
+  if (!entry) return
+  entry.retryCount = 0
+  const key = keyFor(entry.accountId, entry.mediaId)
+  recoveryProbeKeys.add(key)
+  queue(entry)
+}
+
+function failRecoveryProbe(entry: ThumbnailEntry): void {
+  entry.state.value = 'failed'
+  scheduleRecoveryProbe(entry.accountId)
+}
+
+function restoreFailedEntries(accountId: string): void {
+  for (const entry of entries.values()) {
+    if (entry.accountId !== accountId || entry.state.value !== 'failed') continue
+    entry.retryCount = 0
+    queue(entry)
+  }
 }
 
 function sortPendingKeys(): string[] {

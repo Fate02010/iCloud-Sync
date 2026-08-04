@@ -2,6 +2,7 @@ import base64
 import copy
 import json
 import logging
+from time import monotonic
 import re
 import typing
 from datetime import datetime
@@ -112,9 +113,16 @@ def filename_with_fallback(asset_id: str, item_type_extension: str) -> Callable[
 logger = logging.getLogger(__name__)
 
 DOWNLOAD_TIMEOUT_SECONDS = (10, 30)
+THUMBNAIL_DOWNLOAD_TIMEOUT_SECONDS = (5, 5)
+THUMBNAIL_TOTAL_TIMEOUT_SECONDS = 18
 
 
-def download_asset(session: Session, url: str, start: int = 0) -> Response:
+def download_asset(
+    session: Session,
+    url: str,
+    start: int = 0,
+    timeout: tuple[int, int] = DOWNLOAD_TIMEOUT_SECONDS,
+) -> Response:
     """
     Download an asset from the given URL using the provided session.
 
@@ -127,7 +135,7 @@ def download_asset(session: Session, url: str, start: int = 0) -> Response:
         The HTTP response for the download request
     """
     headers = {"Range": f"bytes={start}-"}
-    return session.get(url, headers=headers, stream=True, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+    return session.get(url, headers=headers, stream=True, timeout=timeout)
 
 
 def apply_raw_policy(
@@ -729,6 +737,7 @@ class PhotoAsset:
         self._asset_record = asset_record
 
         self._versions: Dict[VersionSize, AssetVersion] | None = None
+        self._thumbnail_versions: Dict[VersionSize, AssetVersion] | None = None
 
     ITEM_TYPES = {
         "public.heic": AssetItemType.IMAGE,
@@ -765,6 +774,11 @@ class PhotoAsset:
         AssetVersionSize.ORIGINAL: "resOriginal",
         AssetVersionSize.MEDIUM: "resVidMed",
         AssetVersionSize.THUMB: "resVidSmall",
+    }
+
+    VIDEO_THUMBNAIL_VERSION_LOOKUP: Dict[VersionSize, str] = {
+        AssetVersionSize.MEDIUM: "resJPEGMed",
+        AssetVersionSize.THUMB: "resJPEGThumb",
     }
 
     @property
@@ -969,6 +983,30 @@ class PhotoAsset:
 
         return self._versions
 
+    @property
+    def thumbnail_versions(self) -> Dict[VersionSize, AssetVersion]:
+        if self.item_type != AssetItemType.MOVIE:
+            return self.versions
+        if self._thumbnail_versions is None:
+            self._thumbnail_versions = self._versions_for_lookup(self.VIDEO_THUMBNAIL_VERSION_LOOKUP)
+        return self._thumbnail_versions
+
+    def _versions_for_lookup(self, lookup: Dict[VersionSize, str]) -> Dict[VersionSize, AssetVersion]:
+        versions: Dict[VersionSize, AssetVersion] = {}
+        for key, prefix in lookup.items():
+            fields = self._asset_record["fields"]
+            if f"{prefix}Res" not in fields:
+                fields = self._master_record["fields"]
+            size_entry = fields.get(f"{prefix}Res")
+            type_entry = fields.get(f"{prefix}FileType")
+            if size_entry is None or type_entry is None:
+                continue
+            value = size_entry["value"]
+            versions[key] = AssetVersion(
+                value["size"], value["downloadURL"], type_entry["value"], value["fileChecksum"]
+            )
+        return versions
+
     def versions_with_raw_policy(
         self, raw_policy: RawTreatmentPolicy
     ) -> Dict[VersionSize, AssetVersion]:
@@ -983,9 +1021,15 @@ class PhotoAsset:
         """
         return apply_raw_policy(self.versions, raw_policy)
 
-    def download(self, session: Session, url: str, start: int = 0) -> Response:
+    def download(
+        self,
+        session: Session,
+        url: str,
+        start: int = 0,
+        timeout: tuple[int, int] = DOWNLOAD_TIMEOUT_SECONDS,
+    ) -> Response:
         """Download this asset using the provided session."""
-        return download_asset(session, url, start)
+        return download_asset(session, url, start, timeout)
 
     def __repr__(self) -> str:
         return f"<{type(self).__name__}: id={self.id}>"

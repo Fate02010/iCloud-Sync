@@ -77,7 +77,8 @@
     "empty": "暂无照片",
     "loading": "加载中...",
     "loadFailed": "暂时无法加载云端照片，请检查网络后重试。",
-    "retry": "重试"
+    "retry": "重试",
+    "loadMore": "加载更多"
   },
   "photoCard": {
     "downloaded": "已下载"
@@ -170,6 +171,24 @@
   },
   "icloud": {
     "title": "iCloud",
+    "overview": "资料概览",
+    "overviewDescription": "展示本机已索引的云端资料与下载状态，不代表 Apple iCloud 配额。",
+    "currentAccount": "当前账号",
+    "accountStatus": "账号状态",
+    "indexedItems": "已索引项目",
+    "indexedMediaHint": "本机已读取的云端资料元数据",
+    "indexedPhotos": "已索引照片",
+    "indexedVideos": "已索引视频",
+    "downloadedOriginals": "已下载原图/原视频",
+    "downloadDirectory": "下载目录",
+    "notConfigured": "尚未设置",
+    "diskFree": "磁盘可用",
+    "latestDownload": "最近下载",
+    "latestDownloadHint": "来自本机下载历史",
+    "noDownloadHistory": "暂无下载历史",
+    "appleCapacity": "Apple iCloud 容量",
+    "appleCapacityUnavailable": "暂无法从 Apple iCloud 读取容量，应用不会用 0 B 代替。",
+    "deleteDownloadedOnly": "只能删除已下载到本机的选中项目。",
     "storageUsed": "已使用",
     "photos": "照片",
     "videos": "视频",
@@ -192,6 +211,14 @@
     "addAccount": "添加账号",
     "refresh": "刷新",
     "storage": "存储",
+    "network": "网络",
+    "networkMode": "iCloud 连接方式",
+    "networkModeDescription": "此设置同时用于 Apple 授权、云端图库、缩略图和原图下载。切换时会安全重启连接，不会退出账号。",
+    "networkDirect": "直连 Apple",
+    "networkDirectDescription": "忽略系统、ClashX 和环境变量代理。默认推荐。",
+    "networkSystem": "跟随系统代理",
+    "networkSystemDescription": "使用 macOS 或 Windows 当前的代理设置。",
+    "networkModeRestarting": "正在应用网络设置…",
     "downloadLocation": "下载位置",
     "directoryStructure": "目录结构",
     "diskSpaceWarning": "磁盘空间警告",
@@ -263,6 +290,7 @@
     "cancel": "取消",
     "confirm": "确认",
     "save": "保存",
-    "close": "关闭"
+    "close": "关闭",
+    "unavailable": "暂不可用"
   }
 }

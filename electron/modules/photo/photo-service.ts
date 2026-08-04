@@ -10,6 +10,7 @@
 
 import type {
   Album,
+  CloudLibrarySummary,
   PaginatedResult,
   PhotoDetail,
   PhotoListOptions,
@@ -80,6 +81,10 @@ export class PhotoService {
       return this.options.albumRepo.list(accountId).map(toAlbum)
     }
     return local.map(toAlbum)
+  }
+
+  getSummary(accountId: string): CloudLibrarySummary {
+    return this.options.photoRepo.summary(accountId)
   }
 
   /**

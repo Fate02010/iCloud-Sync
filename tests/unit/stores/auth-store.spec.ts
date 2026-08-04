@@ -12,6 +12,7 @@ function mockElectronAPI(): ElectronAPI {
     auth: {
       login: vi.fn(),
       verify2FA: vi.fn(),
+      restoreSession: vi.fn(),
       logout: vi.fn(),
     },
     account: { list: vi.fn(), switch: vi.fn(), remove: vi.fn() },
@@ -57,6 +58,20 @@ describe('authStore', () => {
     expect(store.status).toBe('authenticated')
     expect(store.userInfo).toEqual(SAMPLE_USER)
     expect(store.error).toBeUndefined()
+  })
+
+  test('restores a valid persisted session without accepting credentials again', async () => {
+    ;(window.electronAPI.auth.restoreSession as ReturnType<typeof vi.fn>).mockResolvedValue({
+      status: 'authenticated',
+      userInfo: SAMPLE_USER,
+    } satisfies AuthResult)
+    const store = useAuthStore()
+
+    await store.restoreSession()
+
+    expect(store.status).toBe('authenticated')
+    expect(store.userInfo).toEqual(SAMPLE_USER)
+    expect(window.electronAPI.auth.login).not.toHaveBeenCalled()
   })
 
   test('needs_2fa result sets status to waiting_2fa', async () => {

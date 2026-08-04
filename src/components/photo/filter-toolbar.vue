@@ -4,8 +4,8 @@
  *
  * 设计要点（对齐 docs/详细功能设计文档.md §4.1）：
  * - 时间筛选（年/月/日期范围）、类型筛选（照片/视频）、相册筛选三组条件以 AND 组合。
- * - 草稿态保存在组件内部 ref，仅当点击 Apply 时 emit 合并后的 FilterState。
- * - Apply 后关闭时间筛选下拉，回到首屏（与原型一致）。
+ * - 媒体类型与相册筛选即时生效；时间条件在选定快捷项后即时生效。
+ * - 自定义日期范围保留草稿态，直到用户显式确认范围。
  */
 export interface FilterState {
   type?: 'photo' | 'video'
@@ -18,7 +18,7 @@ export interface FilterState {
 </script>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Album } from '@shared/ipc-types'
 
@@ -39,6 +39,8 @@ const { t } = useI18n()
 
 const open = ref(false)
 const activeTab = ref<'year' | 'month' | 'range'>('year')
+const timeMode = ref<'all' | 'year' | 'month' | 'range'>('all')
+const toolbarElement = ref<HTMLElement>()
 
 const selectedYear = ref<number | undefined>(undefined)
 const selectedMonth = ref<number | undefined>(undefined)
@@ -63,13 +65,13 @@ const monthNames = [
 ]
 
 const timeChipLabel = computed(() => {
-  if (activeTab.value === 'year' && selectedYear.value !== undefined) {
+  if (timeMode.value === 'year' && selectedYear.value !== undefined) {
     return String(selectedYear.value)
   }
-  if (activeTab.value === 'month' && selectedYear.value !== undefined && selectedMonth.value !== undefined) {
+  if (timeMode.value === 'month' && selectedYear.value !== undefined && selectedMonth.value !== undefined) {
     return `${monthNames[selectedMonth.value - 1]} ${selectedYear.value}`
   }
-  if (activeTab.value === 'range' && (dateFrom.value || dateTo.value)) {
+  if (timeMode.value === 'range' && (dateFrom.value || dateTo.value)) {
     return `${dateFrom.value || '...'} ~ ${dateTo.value || '...'}`
   }
   return t('photos.allTime')
@@ -84,17 +86,27 @@ function switchTab(tab: 'year' | 'month' | 'range'): void {
 }
 
 function selectYear(y: number): void {
-  selectedYear.value = selectedYear.value === y ? undefined : y
+  const selected = selectedYear.value !== y
+  selectedYear.value = selected ? y : undefined
   selectedMonth.value = undefined
+  dateFrom.value = ''
+  dateTo.value = ''
+  timeMode.value = selected ? 'year' : 'all'
+  commitTimeFilter()
 }
 
 function selectMonth(m: number): void {
   if (selectedMonth.value === m && selectedYear.value === pickerYear.value) {
     selectedMonth.value = undefined
+    timeMode.value = 'all'
   } else {
     selectedMonth.value = m
     selectedYear.value = pickerYear.value
+    timeMode.value = 'month'
   }
+  dateFrom.value = ''
+  dateTo.value = ''
+  commitTimeFilter()
 }
 
 function changePickerYear(delta: number): void {
@@ -111,52 +123,107 @@ function toggleType(t: 'photo' | 'video'): void {
     typeVideo.value = !typeVideo.value
     if (typeVideo.value) typePhoto.value = false
   }
+  emitFilter()
 }
 
 function setQuickRange(days: number): void {
+  if (days === 0) {
+    clearTimeFilter()
+    commitTimeFilter()
+    return
+  }
+
   const to = new Date()
   const toStr = to.toISOString().split('T')[0] ?? ''
   dateTo.value = toStr
-  if (days === 0) {
-    dateFrom.value = `${minYear}-01-01`
-  } else {
-    const from = new Date(to)
-    from.setDate(from.getDate() - days)
-    dateFrom.value = from.toISOString().split('T')[0] ?? ''
-  }
+  const from = new Date(to)
+  from.setDate(from.getDate() - days)
+  dateFrom.value = from.toISOString().split('T')[0] ?? ''
+  selectedYear.value = undefined
+  selectedMonth.value = undefined
+  timeMode.value = 'range'
+  commitTimeFilter()
 }
 
 function resetFilter(): void {
+  clearTimeFilter()
+  typePhoto.value = false
+  typeVideo.value = false
+  selectedAlbumId.value = ''
+  emitFilter()
+  open.value = false
+}
+
+function clearTimeFilter(): void {
   selectedYear.value = undefined
   selectedMonth.value = undefined
   dateFrom.value = ''
   dateTo.value = ''
-  typePhoto.value = false
-  typeVideo.value = false
-  selectedAlbumId.value = ''
+  timeMode.value = 'all'
 }
 
-function applyFilter(): void {
+function buildFilter(): FilterState {
   const filter: FilterState = {}
-  if (activeTab.value === 'year' && selectedYear.value !== undefined) {
+  if (timeMode.value === 'year' && selectedYear.value !== undefined) {
     filter.year = selectedYear.value
-  } else if (activeTab.value === 'month' && selectedYear.value !== undefined && selectedMonth.value !== undefined) {
+  } else if (timeMode.value === 'month' && selectedYear.value !== undefined && selectedMonth.value !== undefined) {
     filter.year = selectedYear.value
     filter.month = selectedMonth.value
-  } else if (activeTab.value === 'range') {
+  } else if (timeMode.value === 'range') {
     if (dateFrom.value) filter.dateFrom = dateFrom.value
     if (dateTo.value) filter.dateTo = dateTo.value
   }
   if (typePhoto.value) filter.type = 'photo'
   else if (typeVideo.value) filter.type = 'video'
   if (selectedAlbumId.value) filter.albumId = selectedAlbumId.value
-  emit('apply', filter)
+  return filter
+}
+
+function emitFilter(): void {
+  emit('apply', buildFilter())
+}
+
+function commitTimeFilter(): void {
+  emitFilter()
   open.value = false
 }
+
+function applyDateRange(): void {
+  if (!dateFrom.value || !dateTo.value) return
+  selectedYear.value = undefined
+  selectedMonth.value = undefined
+  timeMode.value = 'range'
+  commitTimeFilter()
+}
+
+function setAlbum(event: Event): void {
+  selectedAlbumId.value = (event.target as HTMLSelectElement).value
+  emitFilter()
+}
+
+function closeOnOutsidePointer(event: PointerEvent): void {
+  if (open.value && event.target instanceof Node && !toolbarElement.value?.contains(event.target)) {
+    open.value = false
+  }
+}
+
+function closeOnEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape') open.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', closeOnOutsidePointer)
+  document.addEventListener('keydown', closeOnEscape)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeOnOutsidePointer)
+  document.removeEventListener('keydown', closeOnEscape)
+})
 </script>
 
 <template>
-  <div class="filter-toolbar">
+  <div ref="toolbarElement" class="filter-toolbar">
     <span class="toolbar-title">{{ t('photos.title') }}</span>
 
     <div class="filter-group">
@@ -245,7 +312,7 @@ function applyFilter(): void {
               />
             </div>
             <div class="quick-picks">
-              <button class="quick-pick" @click="setQuickRange(7)">{{ t('photos.last7Days') }}</button>
+              <button data-testid="quick-range-7" class="quick-pick" @click="setQuickRange(7)">{{ t('photos.last7Days') }}</button>
               <button class="quick-pick" @click="setQuickRange(30)">{{ t('photos.last30Days') }}</button>
               <button class="quick-pick" @click="setQuickRange(90)">{{ t('photos.last3Months') }}</button>
               <button class="quick-pick" @click="setQuickRange(180)">{{ t('photos.last6Months') }}</button>
@@ -255,6 +322,13 @@ function applyFilter(): void {
           </div>
 
           <div class="filter-actions">
+            <button
+              v-if="activeTab === 'range'"
+              data-testid="apply-date-range"
+              class="filter-apply"
+              :disabled="!dateFrom || !dateTo"
+              @click="applyDateRange"
+            >{{ t('photos.apply') }}</button>
             <button data-testid="filter-reset" class="filter-reset" @click="resetFilter">{{ t('photos.reset') }}</button>
           </div>
         </div>
@@ -273,17 +347,11 @@ function applyFilter(): void {
         @click="toggleType('video')"
       >{{ t('photos.videos') }}</button>
 
-      <select data-testid="album-select" v-model="selectedAlbumId" class="album-select">
+      <select data-testid="album-select" :value="selectedAlbumId" class="album-select" @change="setAlbum">
         <option value="">{{ t('photos.allAlbums') }}</option>
         <option v-for="alb in props.albums" :key="alb.id" :value="alb.id">{{ alb.name }}</option>
       </select>
     </div>
-
-    <button
-      data-testid="apply-filter"
-      class="tb-btn tb-btn-ghost"
-      @click="applyFilter"
-    >{{ t('photos.apply') }}</button>
 
     <button
       data-testid="select-all"
@@ -600,6 +668,23 @@ function applyFilter(): void {
   background: none;
   color: var(--color-text-secondary);
   transition: background 0.12s, color 0.12s;
+}
+
+.filter-apply {
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  background: var(--color-blue);
+  color: #fff;
+}
+
+.filter-apply:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .filter-reset:hover {

@@ -74,6 +74,7 @@ onUnmounted(() => {
     ref="cardRef"
     class="photo-card"
     :class="{ selected: props.selected }"
+    :aria-busy="thumbnailState === 'queued' || thumbnailState === 'loading'"
     @click="$emit('open')"
   >
     <img
@@ -125,7 +126,8 @@ onUnmounted(() => {
   overflow: hidden;
   cursor: pointer;
   transition: transform 0.15s;
-  background: var(--color-overlay);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
 }
 
 .photo-card:hover {
@@ -141,9 +143,7 @@ onUnmounted(() => {
 }
 
 .skeleton {
-  background: linear-gradient(100deg, var(--color-overlay) 25%, rgba(255, 255, 255, 0.72) 45%, var(--color-overlay) 65%);
-  background-size: 220% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  background: var(--color-surface);
 }
 
 .thumbnail-retry {
@@ -159,10 +159,6 @@ onUnmounted(() => {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-
-@keyframes shimmer {
-  to { background-position: -220% 0; }
 }
 
 .check {

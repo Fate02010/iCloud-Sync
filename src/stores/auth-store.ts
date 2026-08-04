@@ -51,6 +51,18 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** Restore an opaque persisted session; credentials never enter the renderer. */
+  async function restoreSession(): Promise<void> {
+    status.value = 'authenticating'
+    error.value = undefined
+    try {
+      applyResult(await window.electronAPI.auth.restoreSession())
+    } catch {
+      status.value = 'not_authenticated'
+      error.value = { code: 'auth:session_restore_unavailable', message: 'Unable to validate the saved session' }
+    }
+  }
+
   async function beginBrowserAuthorization(): Promise<void> {
     if (!window.electronAPI.engine) throw new Error('embedded engine is unavailable')
     status.value = 'authenticating'
@@ -94,5 +106,5 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = undefined
   }
 
-  return { status, userInfo, remainingAttempts, unlockAt, error, login, verify2FA, beginBrowserAuthorization, completeBrowserAuthorization, checkBrowserAuthorization, logout, reset }
+  return { status, userInfo, remainingAttempts, unlockAt, error, login, verify2FA, restoreSession, beginBrowserAuthorization, completeBrowserAuthorization, checkBrowserAuthorization, logout, reset }
 })

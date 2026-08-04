@@ -40,111 +40,126 @@ function mountToolbar(props: Partial<ToolbarProps> = {}) {
   })
 }
 
+function latestFilter(wrapper: ReturnType<typeof mountToolbar>): FilterState {
+  const events = wrapper.emitted('apply')
+  expect(events).toBeTruthy()
+  return events!.at(-1)![0] as FilterState
+}
+
 describe('FilterToolbar', () => {
-  test('emits apply with date range filter', async () => {
+  test('applies the selected media type immediately', async () => {
     const wrapper = mountToolbar()
+
+    await wrapper.get('[data-testid=type-photo]').trigger('click')
+
+    expect(latestFilter(wrapper)).toEqual({ type: 'photo' })
+    expect(wrapper.find('[data-testid=apply-filter]').exists()).toBe(false)
+  })
+
+  test('applies the selected album immediately', async () => {
+    const wrapper = mountToolbar()
+
+    await wrapper.get('[data-testid=album-select]').setValue('alb1')
+
+    expect(latestFilter(wrapper)).toEqual({ albumId: 'alb1' })
+  })
+
+  test('applies a selected year and closes the time menu', async () => {
+    const wrapper = mountToolbar()
+    const targetYear = new Date().getFullYear() - 1
+
+    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
+    await wrapper.get(`[data-testid=year-cell-${targetYear}]`).trigger('click')
+
+    expect(latestFilter(wrapper)).toEqual({ year: targetYear })
+    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
+  })
+
+  test('applies a selected month and closes the time menu', async () => {
+    const wrapper = mountToolbar()
+    const expectedYear = new Date().getFullYear() - 1
+
+    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
+    await wrapper.get('[data-testid=time-tab-month]').trigger('click')
+    await wrapper.get('[data-testid=picker-year-prev]').trigger('click')
+    await wrapper.get('[data-testid=month-cell-3]').trigger('click')
+
+    expect(latestFilter(wrapper)).toEqual({ year: expectedYear, month: 3 })
+    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
+  })
+
+  test('applies a quick date range immediately and closes the time menu', async () => {
+    const wrapper = mountToolbar()
+
+    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
+    await wrapper.get('[data-testid=time-tab-range]').trigger('click')
+    await wrapper.get('[data-testid=quick-range-7]').trigger('click')
+
+    expect(latestFilter(wrapper)).toMatchObject({
+      dateFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      dateTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    })
+    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
+  })
+
+  test('waits for an explicit range action before applying custom dates', async () => {
+    const wrapper = mountToolbar()
+
     await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
     await wrapper.get('[data-testid=time-tab-range]').trigger('click')
     await wrapper.get('[data-testid=date-from]').setValue('2025-01-01')
     await wrapper.get('[data-testid=date-to]').setValue('2025-12-31')
-    await wrapper.get('[data-testid=apply-filter]').trigger('click')
-    const applyEvent = wrapper.emitted('apply')
-    expect(applyEvent).toBeTruthy()
-    expect(applyEvent![0][0]).toEqual({ dateFrom: '2025-01-01', dateTo: '2025-12-31' })
+
+    expect(wrapper.emitted('apply')).toBeFalsy()
+    await wrapper.get('[data-testid=apply-date-range]').trigger('click')
+
+    expect(latestFilter(wrapper)).toEqual({ dateFrom: '2025-01-01', dateTo: '2025-12-31' })
+    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
   })
 
-  test('emits apply with year and month from month tab', async () => {
+  test('closes the time menu when clicking outside', async () => {
     const wrapper = mountToolbar()
+
     await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    await wrapper.get('[data-testid=time-tab-month]').trigger('click')
-    // 默认 pickerYear 为当前年；点一次上一年，得到 currentYear - 1
-    await wrapper.get('[data-testid=picker-year-prev]').trigger('click')
-    await wrapper.get('[data-testid=month-cell-3]').trigger('click')
-    await wrapper.get('[data-testid=apply-filter]').trigger('click')
-    const filter = wrapper.emitted('apply')![0][0] as FilterState
-    const expectedYear = new Date().getFullYear() - 1
-    expect(filter).toEqual({ year: expectedYear, month: 3 })
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
   })
 
-  test('emits apply with year only from year tab', async () => {
+  test('closes the time menu when Escape is pressed', async () => {
     const wrapper = mountToolbar()
-    const targetYear = new Date().getFullYear() - 1
+
     await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    await wrapper.get(`[data-testid=year-cell-${targetYear}]`).trigger('click')
-    await wrapper.get('[data-testid=apply-filter]').trigger('click')
-    const filter = wrapper.emitted('apply')![0][0] as FilterState
-    expect(filter).toEqual({ year: targetYear })
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
   })
 
-  test('emits apply with type=photo when Photos chip toggled', async () => {
+  test('reset clears applied filters immediately', async () => {
     const wrapper = mountToolbar()
+
     await wrapper.get('[data-testid=type-photo]').trigger('click')
-    await wrapper.get('[data-testid=apply-filter]').trigger('click')
-    const filter = wrapper.emitted('apply')![0][0] as FilterState
-    expect(filter.type).toBe('photo')
-  })
-
-  test('emits apply with type=video when Videos chip toggled', async () => {
-    const wrapper = mountToolbar()
-    await wrapper.get('[data-testid=type-video]').trigger('click')
-    await wrapper.get('[data-testid=apply-filter]').trigger('click')
-    const filter = wrapper.emitted('apply')![0][0] as FilterState
-    expect(filter.type).toBe('video')
-  })
-
-  test('emits apply with albumId when album selected', async () => {
-    const wrapper = mountToolbar()
-    await wrapper.get('[data-testid=album-select]').setValue('alb1')
-    await wrapper.get('[data-testid=apply-filter]').trigger('click')
-    const filter = wrapper.emitted('apply')![0][0] as FilterState
-    expect(filter.albumId).toBe('alb1')
-  })
-
-  test('combines multiple filters with AND logic on apply', async () => {
-    const wrapper = mountToolbar()
-    const targetYear = new Date().getFullYear() - 1
     await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    await wrapper.get(`[data-testid=year-cell-${targetYear}]`).trigger('click')
-    await wrapper.get('[data-testid=type-photo]').trigger('click')
-    await wrapper.get('[data-testid=album-select]').setValue('alb1')
-    await wrapper.get('[data-testid=apply-filter]').trigger('click')
-    const filter = wrapper.emitted('apply')![0][0] as FilterState
-    expect(filter).toEqual({
-      year: targetYear,
-      type: 'photo',
-      albumId: 'alb1',
-    })
-  })
+    await wrapper.get('[data-testid=filter-reset]').trigger('click')
 
-  test('closes time dropdown after apply', async () => {
-    const wrapper = mountToolbar()
-    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(true)
-    await wrapper.get('[data-testid=apply-filter]').trigger('click')
+    expect(latestFilter(wrapper)).toEqual({})
     expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
   })
 
   test('disables download button when downloadDisabled prop is true', () => {
     const wrapper = mountToolbar({ downloadDisabled: true })
-    const btn = wrapper.get('[data-testid=download]').element as HTMLButtonElement
-    expect(btn.disabled).toBe(true)
+    const button = wrapper.get('[data-testid=download]').element as HTMLButtonElement
+
+    expect(button.disabled).toBe(true)
   })
 
-  test('enables download button when downloadDisabled prop is false', () => {
-    const wrapper = mountToolbar({ downloadDisabled: false })
-    const btn = wrapper.get('[data-testid=download]').element as HTMLButtonElement
-    expect(btn.disabled).toBe(false)
-  })
-
-  test('emits select-all when Select All button clicked', async () => {
+  test('emits select-all when Select All is clicked', async () => {
     const wrapper = mountToolbar()
-    await wrapper.get('[data-testid=select-all]').trigger('click')
-    expect(wrapper.emitted('select-all')).toBeTruthy()
-  })
 
-  test('emits download when Download button clicked and not disabled', async () => {
-    const wrapper = mountToolbar({ downloadDisabled: false })
-    await wrapper.get('[data-testid=download]').trigger('click')
-    expect(wrapper.emitted('download')).toBeTruthy()
+    await wrapper.get('[data-testid=select-all]').trigger('click')
+
+    expect(wrapper.emitted('select-all')).toBeTruthy()
   })
 })

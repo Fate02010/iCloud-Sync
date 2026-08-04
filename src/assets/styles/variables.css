@@ -23,9 +23,9 @@
   --color-orange-soft: rgba(255, 149, 0, 0.1);
 
   /* Frosted surfaces (sidebar / toolbar / status bar) */
-  --color-sidebar-bg: rgba(245, 245, 247, 0.85);
-  --color-toolbar-bg: rgba(255, 255, 255, 0.75);
-  --color-statusbar-bg: rgba(245, 245, 247, 0.9);
+  --color-sidebar-bg: #F5F5F7;
+  --color-toolbar-bg: #FFFFFF;
+  --color-statusbar-bg: #F5F5F7;
 
   /* Navigation / badges */
   --color-nav-active: rgba(0, 122, 255, 0.1);
@@ -47,7 +47,7 @@
   --radius-lg: 14px;
 
   /* Backdrop */
-  --backdrop-filter: blur(40px) saturate(180%);
+  --backdrop-filter: none;
 
   /* Shadows */
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
@@ -88,6 +88,7 @@
     --color-avatar-ring: rgba(10, 132, 255, 0.4);
 
     --color-empty-icon: rgba(255, 255, 255, 0.06);
+    --backdrop-filter: blur(40px) saturate(180%);
 
     --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2);
     --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
@@ -127,6 +128,7 @@
   --color-avatar-ring: rgba(10, 132, 255, 0.4);
 
   --color-empty-icon: rgba(255, 255, 255, 0.06);
+  --backdrop-filter: blur(40px) saturate(180%);
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
@@ -155,9 +157,9 @@
   --color-orange: #FF9500;
   --color-orange-soft: rgba(255, 149, 0, 0.1);
 
-  --color-sidebar-bg: rgba(245, 245, 247, 0.85);
-  --color-toolbar-bg: rgba(255, 255, 255, 0.75);
-  --color-statusbar-bg: rgba(245, 245, 247, 0.9);
+  --color-sidebar-bg: #F5F5F7;
+  --color-toolbar-bg: #FFFFFF;
+  --color-statusbar-bg: #F5F5F7;
 
   --color-nav-active: rgba(0, 122, 255, 0.1);
   --color-badge-bg: rgba(0, 122, 255, 0.1);
@@ -165,6 +167,7 @@
   --color-avatar-ring: rgba(0, 122, 255, 0.3);
 
   --color-empty-icon: rgba(0, 0, 0, 0.08);
+  --backdrop-filter: none;
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);

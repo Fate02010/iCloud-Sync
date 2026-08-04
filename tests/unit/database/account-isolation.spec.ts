@@ -110,6 +110,29 @@ describe('account isolation', () => {
     expect(result.total).toBe(1)
   })
 
+  test('cloud library summary stays within the active account and excludes remote deletions', () => {
+    photos.upsert(ACCOUNT_A, {
+      id: 'photo-downloaded', remoteId: 'remote-photo-downloaded', filename: 'photo.jpg', fileType: 'photo', mimeType: 'image/jpeg', fileSize: 100, downloaded: true,
+    })
+    photos.upsert(ACCOUNT_A, {
+      id: 'video-indexed', remoteId: 'remote-video-indexed', filename: 'video.mov', fileType: 'video', mimeType: 'video/quicktime', fileSize: 200,
+    })
+    photos.upsert(ACCOUNT_A, {
+      id: 'photo-deleted', remoteId: 'remote-photo-deleted', filename: 'deleted.jpg', fileType: 'photo', mimeType: 'image/jpeg', fileSize: 300, downloaded: true, remoteDeleted: true,
+    })
+    photos.upsert(ACCOUNT_B, {
+      id: 'other-account', remoteId: 'remote-other-account', filename: 'other.jpg', fileType: 'photo', mimeType: 'image/jpeg', fileSize: 400, downloaded: true,
+    })
+
+    expect(photos.summary(ACCOUNT_A)).toEqual({
+      indexedItems: 2,
+      indexedPhotos: 1,
+      indexedVideos: 1,
+      downloadedItems: 1,
+      downloadedBytes: 100,
+    })
+  })
+
   test('photo findByRemoteId is scoped to account', () => {
     photos.upsert(ACCOUNT_A, {
       id: 'pa',

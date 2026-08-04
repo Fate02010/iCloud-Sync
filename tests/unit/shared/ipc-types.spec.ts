@@ -16,6 +16,7 @@ test('IPC channels cover all renderer-to-main invoke methods', () => {
   // Auth channels
   expect(channels).toContain('auth:login')
   expect(channels).toContain('auth:verify-2fa')
+  expect(channels).toContain('auth:restore-session')
   expect(channels).toContain('auth:logout')
   // Account channels
   expect(channels).toContain('account:list')
@@ -23,6 +24,7 @@ test('IPC channels cover all renderer-to-main invoke methods', () => {
   expect(channels).toContain('account:remove')
   // Photo channels
   expect(channels).toContain('photo:list')
+  expect(channels).toContain('photo:summary')
   expect(channels).toContain('photo:albums')
   expect(channels).toContain('photo:thumbnail')
   expect(channels).toContain('photo:detail')

@@ -66,4 +66,35 @@ describe('LoopbackEmbeddedEngineClient', () => {
 
     await expectation
   })
+
+  test('preserves a safe upstream thumbnail failure code and local status', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'thumbnail_network_unavailable' }), { status: 504 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.thumbnail('media-1', 256)).rejects.toMatchObject({
+      code: 'thumbnail_network_unavailable',
+      status: 504,
+    })
+  })
+
+  test('preserves the cache metadata missing code so the renderer can refresh safely', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'thumbnail_metadata_missing' }), { status: 409 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.thumbnail('media-1', 256)).rejects.toMatchObject({
+      code: 'thumbnail_metadata_missing',
+      status: 409,
+    })
+  })
+
+  test('requests that the loopback engine clears its authenticated session', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.logout()).resolves.toBeUndefined()
+
+    expect(request).toHaveBeenCalledWith('http://127.0.0.1:43001/auth/logout', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer test-token' }), redirect: 'error',
+    }))
+  })
 })

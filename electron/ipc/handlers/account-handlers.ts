@@ -29,6 +29,8 @@ export function registerAccountHandlers(deps: HandlerDeps, register: RegisterFn)
 
   register(IPC_CHANNELS.ACCOUNT_REMOVE, async (_event, accountId: unknown) => {
     const id = requireNonEmptyString(accountId, 'accountId', 'account:invalid_request')
+    const current = deps.accountManager.getCurrentAccount()
     await deps.accountManager.removeAccount(id)
+    if (current?.id === id) await deps.engine?.clearSession?.()
   })
 }

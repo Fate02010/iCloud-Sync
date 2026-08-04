@@ -44,5 +44,11 @@ export const useAccountStore = defineStore('account', () => {
     }
   }
 
-  return { accounts, currentAccount, needsReauth, load, switchAccount, removeAccount }
+  function reset(): void {
+    accounts.value = []
+    currentAccount.value = null
+    needsReauth.value = false
+  }
+
+  return { accounts, currentAccount, needsReauth, load, switchAccount, removeAccount, reset }
 })

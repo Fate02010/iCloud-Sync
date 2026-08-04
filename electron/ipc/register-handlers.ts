@@ -14,6 +14,7 @@ import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
 import type {
   AccountInfo,
   Album,
+  CloudLibrarySummary,
   AuthResult,
   DeleteResult,
   DiskSpaceInfo,
@@ -24,12 +25,14 @@ import type {
   AccountSettings,
   DirectBackupStatus,
   PreviewCacheLimitMB,
+  NetworkMode,
 } from '@shared/ipc-types'
 import type { AuthModule } from '@electron/modules/auth/auth-module'
 import type { AccountManager } from '@electron/modules/account/account-manager'
 import type { SystemService } from '@electron/modules/system/system-service'
 import type { ICloudProvider } from '@electron/platform/icloud-provider'
 import type { SettingsRepository, SettingsInput, SettingsRow } from '@electron/database/repositories/settings-repo'
+import type { GlobalSettingsRepository } from '@electron/database/repositories/global-settings-repo'
 import type { DownloadHistoryRepository, DownloadTaskRow, DownloadItemRow } from '@electron/database/repositories/download-history-repo'
 import type { AlbumRepository } from '@electron/database/repositories/album-repo'
 import type { ListOptions } from '@electron/database/repositories/photo-index-repo'
@@ -47,6 +50,7 @@ import { registerSettingsHandlers } from './handlers/settings-handlers'
 import { registerHistoryHandlers } from './handlers/history-handlers'
 import { registerDirectBackupHandlers } from './handlers/direct-backup-handlers'
 import { registerPreviewCacheHandlers } from './handlers/preview-cache-handlers'
+import { registerNetworkSettingsHandlers } from './handlers/network-settings-handlers'
 
 /** 共享错误类型：handler 抛出此错误，由 wrapHandler 转为 { code, message } 透传到渲染进程。 */
 export class HandlerError extends Error {
@@ -58,14 +62,16 @@ export class HandlerError extends Error {
 
 /** 业务模块 API 契约：handler 依赖的最小接口集合，便于测试注入 mock。 */
 export type AuthApi = Pick<AuthModule, 'login' | 'verify2FA' | 'logout'>
-export type AccountApi = Pick<AccountManager, 'getCurrentAccount' | 'listAccounts' | 'addAccount' | 'verify2FA' | 'switchAccount' | 'removeAccount'>
+export type AccountApi = Pick<AccountManager, 'getCurrentAccount' | 'clearCurrentAccount' | 'listAccounts' | 'addAccount' | 'verify2FA' | 'addAuthorizedAccount' | 'switchAccount' | 'removeAccount'>
 export type SettingsApi = Pick<SettingsRepository, 'get' | 'upsert'>
 export type HistoryApi = Pick<DownloadHistoryRepository, 'listTasks' | 'getTask' | 'listItems'>
 export type AlbumApi = Pick<AlbumRepository, 'list'>
+export type GlobalSettingsApi = Pick<GlobalSettingsRepository, 'get' | 'set'>
 
 /** 未实现的业务模块（photo/download/sync/delete）的最小接口；T6 仅做参数校验与转发。 */
 export interface PhotoApi {
   list(accountId: string, options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>>
+  summary(accountId: string): Promise<CloudLibrarySummary>
   albums(accountId: string): Promise<Album[]>
   thumbnail(accountId: string, photoId: string): Promise<string>
   detail(accountId: string, photoId: string): Promise<PhotoDetail>
@@ -108,6 +114,8 @@ export interface DeleteApi {
 export interface EngineApi {
   authorize(): Promise<void>
   completeAuthorization(): Promise<AuthResult>
+  restoreSession?(): Promise<AuthResult>
+  clearSession?(): Promise<void>
 }
 
 export interface PreviewCacheApi {
@@ -130,6 +138,8 @@ export interface HandlerDeps {
   albumRepo: AlbumApi
   provider: ICloudProvider
   previewCache: PreviewCacheApi
+  globalSettings: GlobalSettingsApi
+  applyNetworkMode(mode: NetworkMode): Promise<void>
   engine?: EngineApi
   /** 向渲染进程推送事件；channel 必须在 MAIN_TO_RENDERER_CHANNELS 内。 */
   sendEvent: (channel: string, ...args: unknown[]) => void
@@ -208,6 +218,7 @@ export function registerHandlers(deps: HandlerDeps, ipc: IpcMain = ipcMain): voi
   registerDeleteHandlers(deps, register)
   registerSystemHandlers(deps, register)
   registerSettingsHandlers(deps, register)
+  registerNetworkSettingsHandlers(deps, register)
   registerHistoryHandlers(deps, register)
 }
 
@@ -234,6 +245,7 @@ function wrapHandler(handler: RawHandler): (event: IpcMainInvokeEvent, ...args: 
 export type {
   AccountInfo,
   Album,
+  CloudLibrarySummary,
   AuthResult,
   DeleteResult,
   DiskSpaceInfo,

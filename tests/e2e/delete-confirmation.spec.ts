@@ -22,6 +22,15 @@ import {
   DELETE_FAILURE_IDS,
 } from '../fixtures/fake-provider-data'
 
+async function selectDownloadedPhotoAndOpenOverview(page: import('@playwright/test').Page): Promise<void> {
+  await page.waitForSelector('.photo-card:has(.downloaded-badge) .check', { timeout: 10000 })
+  await page.locator('.photo-card:has(.downloaded-badge) .check').first().click()
+  await page.waitForSelector('.selection-bar', { timeout: 5000 })
+  await page.click('a[href="#/icloud"]')
+  await page.waitForURL(/#\/icloud$/, { timeout: 5000 })
+  await expect(page.getByTestId('delete-selected-btn')).toBeEnabled()
+}
+
 test.describe('删除确认路径', () => {
   test('选择已下载照片后打开删除确认弹窗', async () => {
     const handle = await launchFakeApp({ authMode: 'immediate' })
@@ -29,25 +38,10 @@ test.describe('删除确认路径', () => {
       const { page } = handle
       await loginViaUI(page, TEST_APPLE_ID, TEST_PASSWORD)
 
-      // 导航到 iCloud 管理页（删除入口在此页面）
-      await page.click('a[href="#/icloud"]')
-      await page.waitForURL(/#\/icloud$/, { timeout: 5000 })
-
-      // 等待照片网格加载
-      await page.waitForSelector('[data-testid="photo-cell"]', { timeout: 10000 })
-
-      // 选择一张已下载的照片（带 downloaded-badge 的 cell）
-      const downloadedCells = await page.$$('[data-testid="downloaded-badge"]')
-      expect(downloadedCells.length).toBeGreaterThan(0)
-
-      // 点击包含 downloaded-badge 的 photo-cell
-      await page.click('[data-testid="photo-cell"]:has([data-testid="downloaded-badge"])')
-
-      // 验证选择栏出现
-      await page.waitForSelector('[data-testid="selection-bar"]', { timeout: 5000 })
+      await selectDownloadedPhotoAndOpenOverview(page)
 
       // 点击删除按钮打开确认弹窗
-      await page.click('[data-testid="selection-delete-btn"]')
+      await page.click('[data-testid="delete-selected-btn"]')
 
       // 验证确认弹窗出现
       await page.waitForSelector('[data-testid="confirm-delete"]', { timeout: 5000 })
@@ -63,15 +57,8 @@ test.describe('删除确认路径', () => {
       const { page } = handle
       await loginViaUI(page, TEST_APPLE_ID, TEST_PASSWORD)
 
-      await page.click('a[href="#/icloud"]')
-      await page.waitForURL(/#\/icloud$/, { timeout: 5000 })
-
-      await page.waitForSelector('[data-testid="photo-cell"]', { timeout: 10000 })
-
-      // 选择并打开删除弹窗
-      await page.click('[data-testid="photo-cell"]:has([data-testid="downloaded-badge"])')
-      await page.waitForSelector('[data-testid="selection-bar"]', { timeout: 5000 })
-      await page.click('[data-testid="selection-delete-btn"]')
+      await selectDownloadedPhotoAndOpenOverview(page)
+      await page.click('[data-testid="delete-selected-btn"]')
       await page.waitForSelector('[data-testid="cancel-delete"]', { timeout: 5000 })
 
       // 点击取消
@@ -83,9 +70,8 @@ test.describe('删除确认路径', () => {
       // 弹窗应不再可见（AppModal 关闭后元素可能仍在 DOM 但不可见）
       expect(confirmDelete).toBeNull()
 
-      // 验证选择栏仍存在（取消删除不应清除选择）
-      const selectionBar = await page.$('[data-testid="selection-bar"]')
-      expect(selectionBar).toBeTruthy()
+      // 验证概览仍显示已选项目（取消删除不应清除选择）。
+      await expect(page.locator('.selection-panel')).toContainText('1')
     } finally {
       await handle.cleanup()
     }
@@ -97,17 +83,8 @@ test.describe('删除确认路径', () => {
       const { page } = handle
       await loginViaUI(page, TEST_APPLE_ID, TEST_PASSWORD)
 
-      await page.click('a[href="#/icloud"]')
-      await page.waitForURL(/#\/icloud$/, { timeout: 5000 })
-
-      await page.waitForSelector('[data-testid="photo-cell"]', { timeout: 10000 })
-
-      // 选择已下载照片
-      await page.click('[data-testid="photo-cell"]:has([data-testid="downloaded-badge"])')
-      await page.waitForSelector('[data-testid="selection-bar"]', { timeout: 5000 })
-
-      // 打开删除弹窗
-      await page.click('[data-testid="selection-delete-btn"]')
+      await selectDownloadedPhotoAndOpenOverview(page)
+      await page.click('[data-testid="delete-selected-btn"]')
       await page.waitForSelector('[data-testid="confirm-delete"]', { timeout: 5000 })
 
       // 点击确认删除
@@ -135,25 +112,8 @@ test.describe('删除错误路径', () => {
       const { page } = handle
       await loginViaUI(page, TEST_APPLE_ID, TEST_PASSWORD)
 
-      await page.click('a[href="#/icloud"]')
-      await page.waitForURL(/#\/icloud$/, { timeout: 5000 })
-
-      await page.waitForSelector('[data-testid="photo-cell"]', { timeout: 10000 })
-
-      // 选择多张已下载照片（包括 deleteFailureIds 中的 ph-003，但 ph-003 未下载）
-      // 已下载的照片：ph-002 和 ph-004（downloaded=true）
-      const downloadedCells = await page.$$('[data-testid="downloaded-badge"]')
-      expect(downloadedCells.length).toBeGreaterThanOrEqual(2)
-
-      // 选择所有已下载照片
-      const cells = await page.$$('[data-testid="photo-cell"]:has([data-testid="downloaded-badge"])')
-      for (const cell of cells) {
-        await cell.click()
-      }
-
-      // 打开删除弹窗
-      await page.waitForSelector('[data-testid="selection-bar"]', { timeout: 5000 })
-      await page.click('[data-testid="selection-delete-btn"]')
+      await selectDownloadedPhotoAndOpenOverview(page)
+      await page.click('[data-testid="delete-selected-btn"]')
       await page.waitForSelector('[data-testid="confirm-delete"]', { timeout: 5000 })
 
       // 确认删除

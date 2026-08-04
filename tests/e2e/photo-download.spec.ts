@@ -24,22 +24,21 @@ import {
 } from '../fixtures/fake-provider-data'
 
 test.describe('照片库与下载路径', () => {
-  test('照片库加载并按类型筛选', async () => {
+  test('照片库加载并立即按类型筛选', async () => {
     const handle = await launchFakeApp({ authMode: 'immediate' })
     try {
       const { page } = handle
       await loginViaUI(page, TEST_APPLE_ID, TEST_PASSWORD)
 
       // 等待照片库工具栏出现
-      await page.waitForSelector('[data-testid="apply-filter"]', { timeout: 10000 })
+      await page.waitForSelector('[data-testid="type-photo"]', { timeout: 10000 })
 
-      // 点击「照片」类型筛选
+      // 点击「照片」类型筛选后立即刷新，不需要额外的“应用”操作。
       await page.click('[data-testid="type-photo"]')
-      await page.click('[data-testid="apply-filter"]')
 
-      // 验证筛选后照片网格存在（至少有一张照片卡片）
-      const photoCards = await page.$$('.photo-card')
-      expect(photoCards.length).toBeGreaterThan(0)
+      // FakeProvider 中有三张照片和一段视频；照片筛选只保留三张。
+      await expect(page.locator('.photo-card')).toHaveCount(3)
+      await expect(page.locator('[data-testid="apply-filter"]')).toHaveCount(0)
     } finally {
       await handle.cleanup()
     }

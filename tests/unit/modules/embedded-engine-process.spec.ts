@@ -17,6 +17,21 @@ describe('startEmbeddedEngine', () => {
     }))
   })
 
+  test('passes direct mode through the child environment', () => {
+    const ready = new PassThrough()
+    const child = Object.assign(new EventEmitter(), { stdio: [null, null, null, ready], kill: vi.fn() })
+    const spawn = vi.fn().mockReturnValue(child)
+
+    startEmbeddedEngine('/resources/engine', { dataDirectory: '/runtime', networkMode: 'direct' }, spawn)
+
+    expect(spawn).toHaveBeenCalledWith('/resources/engine', [], expect.objectContaining({
+      env: expect.objectContaining({
+        ICLOUD_ENGINE_DATA_DIR: '/runtime',
+        ICLOUD_ENGINE_NETWORK_MODE: 'direct',
+      }),
+    }))
+  })
+
   test('keeps waiting for a packaged engine after ten seconds', async () => {
     vi.useFakeTimers()
     try {

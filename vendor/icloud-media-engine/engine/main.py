@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
+from multiprocessing import freeze_support
 
 from api.server import serve
 
@@ -15,6 +17,9 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def main() -> int:
+    freeze_support()
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
     arguments = parse_arguments()
     if arguments.version:
         print("icloud-sync-media-engine 0.1.0")
@@ -25,6 +30,10 @@ def main() -> int:
         return 2
     serve(token)
     return 0
+
+
+def _stop(_signum: int, _frame: object) -> None:
+    raise SystemExit(0)
 
 
 if __name__ == "__main__":

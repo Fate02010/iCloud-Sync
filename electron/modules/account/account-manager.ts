@@ -74,6 +74,11 @@ export class AccountManager {
     return toAccountInfo(row, this.currentAccountId)
   }
 
+  /** Clear only the active context; account history remains available locally. */
+  clearCurrentAccount(): void {
+    this.currentAccountId = null
+  }
+
   async addAccount(appleId: string, password: string): Promise<AddAccountResult> {
     // 重复账户：切换到现有，不创建新记录
     const existing = this.options.accountRepo.findByAppleId(appleId)
