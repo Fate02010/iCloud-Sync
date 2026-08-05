@@ -66,6 +66,7 @@ function createMocks(options: {
   downloadedRemoteIds?: Set<string>
   settings?: SettingsRow
   hasActiveTask?: boolean
+  catalogCoordinator?: SyncManagerDeps['catalogCoordinator']
 } = {}): Mocks {
   const photoSource = {
     listDownloadedRemoteIds: vi.fn(
@@ -93,6 +94,7 @@ function createMocks(options: {
     provider,
     sendEvent,
     now: () => FIXED_NOW,
+    catalogCoordinator: options.catalogCoordinator,
   }
   const manager = new SyncManager(deps)
 
@@ -158,6 +160,26 @@ describe('SyncManager.start', () => {
       'sync:complete',
       expect.objectContaining({ newFiles: 0, totalSize: 0, errors: 0 }),
     )
+  })
+
+  test('uses the shared full scan and does not call the provider list endpoint', async () => {
+    const photos = [
+      makePhoto({ id: 'p1', remoteId: 'r1' }),
+      makePhoto({ id: 'p2', remoteId: 'r2' }),
+    ]
+    const catalogCoordinator = {
+      startFullScan: vi.fn(async (_accountId: string, consumer?: (items: PhotoMetadata[]) => void | Promise<void>) => {
+        await consumer?.(photos)
+        return { status: 'complete' }
+      }),
+    }
+    const mocks = createMocks({ catalogCoordinator })
+
+    const result = await mocks.manager.start(ACCOUNT_ID)
+
+    expect(catalogCoordinator.startFullScan).toHaveBeenCalledWith(ACCOUNT_ID, expect.any(Function))
+    expect(mocks.provider.getPhotoList).not.toHaveBeenCalled()
+    expect(result.totalCount).toBe(2)
   })
 })
 

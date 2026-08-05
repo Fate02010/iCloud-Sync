@@ -16,7 +16,12 @@ import { IPC_CHANNELS } from '@shared/constants'
 import type { SyncPreview, SyncResult, PhotoMetadata } from '@shared/ipc-types'
 import type { SettingsRow } from '@electron/database/repositories/settings-repo'
 import { toPhotoIndexInput } from '@electron/modules/photo/photo-types'
-import type { SyncManagerDeps, SyncScanResult, SyncRunSnapshot } from './sync-types'
+import {
+  SyncDomainError,
+  type SyncManagerDeps,
+  type SyncScanResult,
+  type SyncRunSnapshot,
+} from './sync-types'
 import type { SyncMode, SyncPreparation } from './sync-types'
 import type { SyncFrequency } from '@shared/ipc-types'
 import { SyncScanner } from './sync-scanner'
@@ -54,6 +59,7 @@ export class SyncManager {
         appleIdForAccount: deps.appleIdForAccount ?? ((accountId) => deps.accountRepo?.findById(accountId)?.appleId ?? accountId),
         sendEvent: deps.sendEvent,
         now: deps.now,
+        catalogCoordinator: deps.catalogCoordinator,
       })
     }
     if (deps.profileRepo && deps.runRepo && deps.itemRepo && deps.systemService && deps.fileWriter
@@ -184,16 +190,26 @@ export class SyncManager {
    * - 无新增：发 sync:complete 事件（newFiles=0），不进入预览态。
    */
   async start(accountId: string): Promise<SyncScanResult> {
-    const remotePhotos = await this.deps.provider.getPhotoList(accountId, {
-      page: 1,
-      pageSize: SYNC_FETCH_PAGE_SIZE,
-      accountId,
-    })
-
     const downloadedIds = this.deps.photoSource.listDownloadedRemoteIds(accountId)
-    const newPhotos = remotePhotos.filter(
-      (p) => !downloadedIds.has(p.remoteId),
-    )
+    const newPhotos: PhotoMetadata[] = []
+    if (this.deps.catalogCoordinator) {
+      const scan = await this.deps.catalogCoordinator.startFullScan(
+        accountId,
+        items => {
+          newPhotos.push(...items.filter(photo => !downloadedIds.has(photo.remoteId)))
+        },
+      )
+      if (scan.status !== 'complete') {
+        throw new SyncDomainError('sync:catalog_incomplete', 'catalog scan did not complete')
+      }
+    } else {
+      const remotePhotos = await this.deps.provider.getPhotoList(accountId, {
+        page: 1,
+        pageSize: SYNC_FETCH_PAGE_SIZE,
+        accountId,
+      })
+      newPhotos.push(...remotePhotos.filter(photo => !downloadedIds.has(photo.remoteId)))
+    }
 
     const totalSize = newPhotos.reduce((sum, p) => sum + p.fileSize, 0)
     const newPhotoCount = newPhotos.filter((p) => p.fileType === 'photo').length

@@ -156,6 +156,15 @@ export class SyncTransferRunner {
   }
 
   private async transferPages(state: RunState): Promise<void> {
+    if (this.deps.itemRepo.listForRun) {
+      const pending = this.deps.itemRepo.listForRun(state.run.accountId, state.run.id)
+        .filter(item => item.state === 'pending')
+      for (let offset = 0; offset < pending.length && !state.stop; offset += PAGE_SIZE) {
+        await this.transferPage(state, pending.slice(offset, offset + PAGE_SIZE))
+      }
+      return
+    }
+
     let cursor: string | undefined
     while (!state.stop) {
       const getCursorPage = this.deps.provider.getCursorPage

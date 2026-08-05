@@ -41,6 +41,7 @@ function createScanner(options: {
   pages: Array<{ items: ReturnType<typeof media>[]; nextCursor?: string }>
   existing?: SyncItemRow[]
   fileSizes?: Record<string, number | undefined>
+  catalogCoordinator?: { startFullScan: (accountId: string, consumer?: (items: ReturnType<typeof media>[]) => void | Promise<void>) => Promise<{ status: string }> }
 }) {
   const existing = new Map((options.existing ?? []).map(row => [row.remoteId, row]))
   const runRows = new Map<string, SyncRunRow>()
@@ -88,6 +89,7 @@ function createScanner(options: {
     systemService,
     appleIdForAccount: () => 'a@icloud.com',
     fileSize: vi.fn(async path => options.fileSizes?.[path.replace('/target/', '')]),
+    catalogCoordinator: options.catalogCoordinator,
   })
   return { scanner, provider, itemRepo, runRepo }
 }
@@ -127,5 +129,23 @@ describe('SyncScanner', () => {
     const calls = mocks.itemRepo.upsertScanned.mock.calls
     expect(calls.find(call => call[1].remoteId === 'ok')?.[1].state).toBe('completed')
     expect(calls.filter(call => call[1].state === 'pending')).toHaveLength(3)
+  })
+
+  test('uses the shared catalog scan and does not enumerate provider cursor pages', async () => {
+    const providerPages = [{ items: [media('provider-only')] }]
+    const coordinator = {
+      startFullScan: vi.fn(async (_accountId: string, consumer?: (items: ReturnType<typeof media>[]) => void | Promise<void>) => {
+        await consumer?.([media('shared-1'), media('shared-2', 'video')])
+        return { status: 'complete' }
+      }),
+    }
+    const mocks = createScanner({ pages: providerPages, catalogCoordinator: coordinator })
+
+    const result = await mocks.scanner.prepare(ACCOUNT_ID, 'initial')
+
+    expect(coordinator.startFullScan).toHaveBeenCalledTimes(1)
+    expect(mocks.provider.getCursorPage).not.toHaveBeenCalled()
+    expect(result.scannedFiles).toBe(2)
+    expect(result.candidateVideos).toBe(1)
   })
 })

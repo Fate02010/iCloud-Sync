@@ -19,7 +19,7 @@ import type { SettingsRepository } from '@electron/database/repositories/setting
 import type { DownloadDirectoryStructure } from '@electron/database/repositories/settings-repo'
 import type { SyncPreview, PhotoMetadata } from '@shared/ipc-types'
 import type { AccountRepository } from '@electron/database/repositories/account-repo'
-import type { SyncItemRepository } from '@electron/database/repositories/sync-item-repo'
+import type { SyncItemRepository, SyncItemRow } from '@electron/database/repositories/sync-item-repo'
 import type { SyncProfileRepository } from '@electron/database/repositories/sync-profile-repo'
 import type { SyncRunRepository } from '@electron/database/repositories/sync-run-repo'
 import type { SyncRunRow } from '@electron/database/repositories/sync-run-repo'
@@ -55,6 +55,14 @@ export interface SyncScanResult {
   samplePhotos: PhotoMetadata[]
   totalCount: number
   newPhotos: PhotoMetadata[]
+}
+
+/** Shared catalog scan port used by browsing and full-library sync. */
+export interface SyncCatalogCoordinator {
+  startFullScan(
+    accountId: string,
+    consumer?: (items: PhotoMetadata[]) => void | Promise<void>,
+  ): Promise<{ status: string }>
 }
 
 /** 照片索引来源（同步视角的最小切片）。 */
@@ -97,6 +105,8 @@ export interface SyncManagerDeps {
   accountRepo?: Pick<AccountRepository, 'findById'>
   appleIdForAccount?: (accountId: string) => string
   fileWriter?: Pick<FileWriter, 'write'>
+  /** Reuses the account-scoped catalog scan instead of enumerating the provider again. */
+  catalogCoordinator?: SyncCatalogCoordinator
 }
 
 export interface SyncCursorMediaItem {
@@ -147,6 +157,8 @@ export interface SyncScannerDeps {
   fileSize?: (path: string) => Promise<number | undefined>
   sendEvent?: (channel: string, ...args: unknown[]) => void
   now?: () => Date
+  /** Shared full scan port; when present this replaces the legacy provider cursor loop. */
+  catalogCoordinator?: SyncCatalogCoordinator
 }
 
 export type SyncPauseReason =
@@ -176,7 +188,9 @@ export interface SyncRunSnapshot {
 export interface SyncTransferRunnerDeps {
   profileRepo: Pick<SyncProfileRepository, 'markInitialSyncCompleted'>
   runRepo: Pick<SyncRunRepository, 'get' | 'updateStatus' | 'updateCounters' | 'listRecoverable'>
-  itemRepo: Pick<SyncItemRepository, 'listPendingByRemoteIds' | 'markCompleted' | 'markFailed' | 'resetFailed'>
+  itemRepo: Pick<SyncItemRepository, 'listPendingByRemoteIds' | 'markCompleted' | 'markFailed' | 'resetFailed'> & {
+    listForRun?: (accountId: string, runId: string) => SyncItemRow[]
+  }
   provider: Pick<ICloudProvider, 'getCursorPage' | 'downloadOriginal' | 'getSessionStatus'>
   fileWriter: Pick<FileWriter, 'write'>
   systemService: Pick<SystemService, 'assertWritable' | 'getDiskSpace' | 'getVolumeIdentity'>

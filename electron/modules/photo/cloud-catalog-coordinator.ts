@@ -56,9 +56,15 @@ interface ScanRun {
   totalCount?: number
 }
 
+interface ActiveFullScan {
+  task: Promise<CatalogScanSnapshot>
+  consumers: Set<CatalogPageConsumer>
+  pagePublished: boolean
+}
+
 export class CloudCatalogCoordinator {
   private readonly targetedActive = new Map<string, { key: string; promise: Promise<{ source: 'cold-start' | 'targeted'; state?: CatalogState; catalog: CatalogSnapshot }> }>()
-  private readonly fullActive = new Map<string, Promise<CatalogScanSnapshot>>()
+  private readonly fullActive = new Map<string, ActiveFullScan>()
   private readonly targetedCancelled = new Set<string>()
   private readonly fullCancelled = new Set<string>()
   private readonly sleep: (milliseconds: number) => Promise<void>
@@ -74,7 +80,7 @@ export class CloudCatalogCoordinator {
     const local = this.listLocal(accountId, listOptions, options.page, localCursor)
     if (state?.status === 'completed' && state.kind === 'full') return this.localResult(local, 'complete', 'local', state, accountId, options)
 
-    const fullScan = this.fullActive.get(accountId)
+    const fullScan = this.fullActive.get(accountId)?.task
     if (fullScan) {
       let scan: CatalogScanSnapshot
       try {
@@ -106,15 +112,27 @@ export class CloudCatalogCoordinator {
 
   async startFullScan(accountId: string, consumer?: CatalogPageConsumer): Promise<CatalogScanSnapshot> {
     const existing = this.fullActive.get(accountId)
-    if (existing) return await existing
+    if (existing) {
+      if (!consumer || !existing.pagePublished) {
+        if (consumer) existing.consumers.add(consumer)
+        return await existing.task
+      }
+      const result = await existing.task
+      if (result.status === 'complete') await this.replayFullScan(accountId, consumer, result)
+      return result
+    }
     // Install the promise before waiting for a targeted request. A second caller
     // must observe this entry instead of racing past the targeted wait.
-    const task = this.runFullScanAfterTargeted(accountId, consumer)
-    this.fullActive.set(accountId, task)
+    const consumers = new Set<CatalogPageConsumer>()
+    if (consumer) consumers.add(consumer)
+    const active = { task: undefined as unknown as Promise<CatalogScanSnapshot>, consumers, pagePublished: false }
+    const task = this.runFullScanAfterTargeted(accountId, (items, scan) => this.consumeSubscribers(active, items, scan))
+    active.task = task
+    this.fullActive.set(accountId, active)
     try {
       return await task
     } finally {
-      if (this.fullActive.get(accountId) === task) this.fullActive.delete(accountId)
+      if (this.fullActive.get(accountId)?.task === task) this.fullActive.delete(accountId)
     }
   }
 
@@ -128,6 +146,22 @@ export class CloudCatalogCoordinator {
 
   cancelFullScan(accountId: string): void {
     if (this.fullActive.has(accountId)) this.fullCancelled.add(accountId)
+  }
+
+  private async consumeSubscribers(active: ActiveFullScan, items: PhotoMetadata[], scan: CatalogScanSnapshot): Promise<void> {
+    active.pagePublished = true
+    for (const consumer of [...active.consumers]) await consumer(items, scan)
+  }
+
+  private async replayFullScan(accountId: string, consumer: CatalogPageConsumer, scan: CatalogScanSnapshot): Promise<void> {
+    let page = 1
+    while (true) {
+      const local = this.options.photoRepo.list(accountId, { page, pageSize: FULL_SCAN_PAGE_SIZE })
+      if (local.items.length === 0) return
+      await consumer(local.items.map(toPhotoMetadata), scan)
+      if (page >= local.totalPages || local.items.length < FULL_SCAN_PAGE_SIZE) return
+      page++
+    }
   }
 
   private async loadTargeted(request: TargetedRequest, initialCursor?: string): Promise<{ source: 'cold-start' | 'targeted'; state?: CatalogState; catalog: CatalogSnapshot }> {

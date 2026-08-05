@@ -1216,6 +1216,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
       systemService,
       accountRepo,
       fileWriter,
+      catalogCoordinator: catalog,
     })
     syncManager = {
       start: async (accountId) => { await sync.start(accountId) },

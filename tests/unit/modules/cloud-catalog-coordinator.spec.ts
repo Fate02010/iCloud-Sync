@@ -175,6 +175,36 @@ describe('CloudCatalogCoordinator', () => {
     expect(mocks.startScan).toHaveBeenCalledTimes(2)
   })
 
+  test('attaches consumers to an active full scan without duplicating provider pages', async () => {
+    const mocks = makeCoordinator()
+    let releasePage!: () => void
+    const pageGate = new Promise<void>(resolve => { releasePage = resolve })
+    let releaseConsumer!: () => void
+    const consumerGate = new Promise<void>(resolve => { releaseConsumer = resolve })
+    mocks.page.mockImplementationOnce(async () => {
+      await pageGate
+      return { items: [photo(1)] }
+    })
+    mocks.local.mockReturnValue({ items: [localRow(photo(1))], total: 1, page: 1, pageSize: 100, totalPages: 1 })
+    const firstConsumer = vi.fn(async () => { await consumerGate })
+    const secondConsumer = vi.fn()
+    const first = mocks.coordinator.startFullScan('account-a', firstConsumer)
+    await vi.waitFor(() => expect(mocks.page).toHaveBeenCalledTimes(1))
+    releasePage()
+    await vi.waitFor(() => expect(firstConsumer).toHaveBeenCalledTimes(1))
+    const second = mocks.coordinator.startFullScan('account-a', secondConsumer)
+    releaseConsumer()
+
+    await Promise.all([first, second])
+
+    expect(mocks.page).toHaveBeenCalledTimes(1)
+    expect(firstConsumer).toHaveBeenCalledWith([photo(1)], expect.objectContaining({ status: 'scanning' }))
+    expect(secondConsumer).toHaveBeenCalledWith(
+      [expect.objectContaining({ remoteId: 'r-1' })],
+      expect.objectContaining({ status: 'complete' }),
+    )
+  })
+
   test('falls back to sequential scanning when rank capabilities lack filtered-count proof', async () => {
     const mocks = makeCoordinator()
     mocks.capabilities.mockResolvedValue({ nativeDateRange: false, rankedDateSeek: true, direction: 'descending' })

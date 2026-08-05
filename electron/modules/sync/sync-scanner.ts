@@ -4,7 +4,13 @@ import { randomUUID } from 'node:crypto'
 import { IPC_CHANNELS } from '@shared/constants'
 import { assertEnoughSpace, assertMatchingVolume, calculateReserveBytes } from '@electron/modules/system/download-target-policy'
 import { resolveSyncRelativePath } from './sync-file-layout'
-import { SyncDomainError, type SyncMode, type SyncPreparation, type SyncScannerDeps } from './sync-types'
+import {
+  SyncDomainError,
+  type SyncCursorMediaItem,
+  type SyncMode,
+  type SyncPreparation,
+  type SyncScannerDeps,
+} from './sync-types'
 
 const CURSOR_PAGE_SIZE = 100
 
@@ -48,9 +54,8 @@ export class SyncScanner {
     let estimatedBytes = 0
     let overwriteExtraBytes = 0
 
-    while (true) {
-      const page = await this.getPage(accountId, cursor)
-      for (const media of page.items) {
+    const consumePage = async (items: SyncCursorMediaItem[]): Promise<void> => {
+      for (const media of items) {
         const existing = this.deps.itemRepo.get(accountId, media.remoteId)
         const relativePath = existing?.relativePath ?? resolveSyncRelativePath({
           appleId,
@@ -94,8 +99,33 @@ export class SyncScanner {
         estimatedBytes,
       })
       this.emitProgress(accountId, runId, scannedFiles, candidateFiles)
-      if (!page.nextCursor) break
-      cursor = page.nextCursor
+    }
+
+    try {
+      if (this.deps.catalogCoordinator) {
+        const scan = await this.deps.catalogCoordinator.startFullScan(
+          accountId,
+          items => consumePage(items),
+        )
+        if (scan.status !== 'complete') {
+          throw new SyncDomainError('sync:catalog_incomplete', 'catalog scan did not complete')
+        }
+      } else {
+        while (true) {
+          const page = await this.getPage(accountId, cursor)
+          await consumePage(page.items)
+          if (!page.nextCursor) break
+          cursor = page.nextCursor
+        }
+      }
+    } catch (error) {
+      this.deps.runRepo.updateStatus(accountId, runId, 'paused', {
+        pauseReason: 'network',
+        userPaused: false,
+        errorCode: error instanceof SyncDomainError ? error.code : 'sync:catalog_scan_failed',
+        errorSummary: error instanceof Error ? error.message : 'catalog scan failed',
+      })
+      throw error
     }
 
     const reserveBytes = calculateReserveBytes(disk.total)

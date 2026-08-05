@@ -50,7 +50,7 @@ function item(remoteId = 'remote-pending'): SyncItemRow {
   }
 }
 
-function createRunner(options: { download?: (photoId: string) => Promise<NodeJS.ReadableStream>; currentRun?: SyncRunRow } = {}) {
+function createRunner(options: { download?: (photoId: string) => Promise<NodeJS.ReadableStream>; currentRun?: SyncRunRow; useCatalogCandidates?: boolean } = {}) {
   const currentRun = options.currentRun ?? run()
   const pending = item()
   const runRepo = {
@@ -61,6 +61,7 @@ function createRunner(options: { download?: (photoId: string) => Promise<NodeJS.
   }
   const itemRepo = {
     listPendingByRemoteIds: vi.fn(() => [pending]),
+    ...(options.useCatalogCandidates ? { listForRun: vi.fn(() => [pending]) } : {}),
     markCompleted: vi.fn(),
     markFailed: vi.fn(),
     resetFailed: vi.fn(),
@@ -117,6 +118,16 @@ describe('SyncTransferRunner', () => {
     expect(download).toHaveBeenCalledTimes(4)
     expect(mocks.itemRepo.markFailed).toHaveBeenCalledWith(ACCOUNT_ID, 'remote-pending', 'engine_network_unavailable', 3)
     expect(result?.status).toBe('partial_failed')
+  })
+
+  test('transfers persisted candidates without re-enumerating provider pages', async () => {
+    const mocks = createRunner({ useCatalogCandidates: true })
+
+    const result = await mocks.runner.run(RUN_ID)
+
+    expect(mocks.provider.getCursorPage).not.toHaveBeenCalled()
+    expect(mocks.itemRepo.listForRun).toHaveBeenCalledWith(ACCOUNT_ID, RUN_ID)
+    expect(result).toMatchObject({ status: 'completed', completedFiles: 1 })
   })
 
   test('does not auto-resume a user pause or an unavailable target', async () => {
