@@ -559,13 +559,14 @@ function createFakeAuth(fakeProvider: FakeProvider, keychain: Keychain, logger: 
 interface FakeLocalMediaFixture {
   repo: PhotoIndexRepository
   root: string
+  seededAccounts: Set<string>
 }
 
 function seedFakeLocalMediaFixture(
   accountId: string,
   fixture: FakeLocalMediaFixture,
-  seededAccounts: Set<string>,
 ): void {
+  const seededAccounts = fixture.seededAccounts
   if (seededAccounts.has(accountId)) return
   seededAccounts.add(accountId)
 
@@ -607,10 +608,9 @@ function createFakePhotoService(
   fakeProvider: FakeProvider,
   fixture?: FakeLocalMediaFixture,
 ): PhotoApi {
-  const seededAccounts = new Set<string>()
   return {
     async list(accountId: string, options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>> {
-      if (fixture) seedFakeLocalMediaFixture(accountId, fixture, seededAccounts)
+      if (fixture) seedFakeLocalMediaFixture(accountId, fixture)
       const all = await fakeProvider.getPhotoList(accountId, options)
       const start = (options.page - 1) * options.pageSize
       const end = start + options.pageSize
@@ -647,6 +647,25 @@ function createFakePhotoService(
       if (!photo) throw new Error(`photo ${photoId} not found`)
       return { ...photo, checksum: 'fake-checksum', thumbnailUrl: '' }
     },
+  }
+}
+
+function createFakeLocalMediaPhotoSource(
+  fixture: FakeLocalMediaFixture,
+): Pick<PhotoIndexRepository, 'findById' | 'listLocalMedia' | 'getLocalMediaSummary' | 'setLocalFileStatus' | 'clearLocalRecord'> {
+  const ensureFixture = (accountId: string): void => seedFakeLocalMediaFixture(accountId, fixture)
+  return {
+    listLocalMedia: (accountId, options) => {
+      ensureFixture(accountId)
+      return fixture.repo.listLocalMedia(accountId, options)
+    },
+    getLocalMediaSummary: (accountId) => {
+      ensureFixture(accountId)
+      return fixture.repo.getLocalMediaSummary(accountId)
+    },
+    findById: (accountId, id) => fixture.repo.findById(accountId, id),
+    setLocalFileStatus: (accountId, id, status, checkedAt) => fixture.repo.setLocalFileStatus(accountId, id, status, checkedAt),
+    clearLocalRecord: (accountId, id) => fixture.repo.clearLocalRecord(accountId, id),
   }
 }
 
@@ -1058,7 +1077,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   const syncRunRepo = new SyncRunRepository(db)
   const syncItemRepo = new SyncItemRepository(db)
   const fakeLocalMediaFixture = isFakeMode && process.env.ICLOUD_SYNC_FAKE_LOCAL_MEDIA_FIXTURE === '1'
-    ? { repo: photoIndexRepo, root: join(app.getPath('userData'), 'local-media-fixture') }
+    ? { repo: photoIndexRepo, root: join(app.getPath('userData'), 'local-media-fixture'), seededAccounts: new Set<string>() }
     : undefined
   if (fakeLocalMediaFixture) mkdirSync(fakeLocalMediaFixture.root, { recursive: true })
 
@@ -1326,7 +1345,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   }
 
   const localMedia: LocalMediaApi = new LocalMediaManager({
-    photos: photoIndexRepo,
+    photos: fakeLocalMediaFixture ? createFakeLocalMediaPhotoSource(fakeLocalMediaFixture) : photoIndexRepo,
     files: fakeLocalMediaFixture ? createFakeLocalMediaFileGateway() : createLocalMediaFileGateway(),
     downloads: downloadEngine,
     cloudDelete: deleteManager,

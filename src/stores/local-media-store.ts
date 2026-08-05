@@ -39,7 +39,7 @@ export const useLocalMediaStore = defineStore('local-media', () => {
     filters.value = { ...filters.value, page: 1 }
     try {
       const [page, nextSummary, nextCapabilities] = await Promise.all([
-        window.electronAPI.localMedia.list(filters.value),
+        window.electronAPI.localMedia.list({ ...filters.value }),
         window.electronAPI.localMedia.summary(),
         window.electronAPI.localMedia.capabilities(),
       ])
