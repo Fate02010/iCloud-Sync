@@ -182,7 +182,7 @@ function isAuthorizationUrl(value: string): boolean {
 }
 
 function assertMediaPage(value: unknown): CloudMediaPage {
-  if (!isRecord(value) || !Array.isArray(value.items) || (value.nextCursor !== undefined && typeof value.nextCursor !== 'string')) {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['items', 'nextCursor']) || !Array.isArray(value.items) || (value.nextCursor !== undefined && typeof value.nextCursor !== 'string')) {
     throw new EmbeddedEngineClientError('malformed media response')
   }
   return { items: value.items.map(assertMedia), ...(value.nextCursor ? { nextCursor: value.nextCursor } : {}) }
@@ -201,7 +201,8 @@ function assertAlbums(value: unknown): CloudAlbum[] {
 function assertMedia(value: unknown): CloudMedia {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.filename !== 'string' || typeof value.createdAt !== 'string'
     || (value.mediaType !== 'photo' && value.mediaType !== 'video')
-    || (value.fileSize !== undefined && (typeof value.fileSize !== 'number' || !Number.isInteger(value.fileSize) || value.fileSize < 0))) {
+    || (value.fileSize !== undefined && (typeof value.fileSize !== 'number' || !Number.isInteger(value.fileSize) || value.fileSize < 0))
+    || !hasOnlyKeys(value, ['id', 'filename', 'mediaType', 'createdAt', 'fileSize'])) {
     throw new EmbeddedEngineClientError('malformed media item')
   }
   if (Number.isNaN(Date.parse(value.createdAt))) throw new EmbeddedEngineClientError('malformed media item')
@@ -237,10 +238,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+  return Object.keys(value).every(key => allowed.includes(key))
+}
+
 function rejectSecretKeys(value: unknown): void {
   if (!value || typeof value !== 'object') return
   for (const [key, nested] of Object.entries(value)) {
-    if (/(password|cookie|token|authorization)/i.test(key)) throw new EmbeddedEngineClientError('engine response contained a secret')
+    if (/(password|cookie|token|authorization|url)/i.test(key)) throw new EmbeddedEngineClientError('engine response contained a secret')
     rejectSecretKeys(nested)
   }
 }

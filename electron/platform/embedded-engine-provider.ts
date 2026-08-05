@@ -3,7 +3,10 @@ import type { CatalogCapabilities, CatalogPageRequest, CatalogScope, ICloudProvi
 import type { CloudFilters, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 
 export class EmbeddedEngineProvider implements ICloudProvider {
-  constructor(private readonly getClient: () => Promise<EmbeddedEngineClient>) {}
+  constructor(
+    private readonly getClient: () => Promise<EmbeddedEngineClient>,
+    private readonly appleIdForAccount: (accountId: string) => string | undefined,
+  ) {}
 
   async authenticate(): Promise<AuthResult> {
     return { status: 'not_authenticated', error: { code: 'auth:browser_required', message: 'complete authorization in the browser' } }
@@ -30,14 +33,14 @@ export class EmbeddedEngineProvider implements ICloudProvider {
       ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
     }
   }
-  async getCatalogCount(_accountId: string, scope: CatalogScope): Promise<number> {
-    return (await this.getClient()).countMedia(filtersForScope(scope))
+  async getCatalogCount(accountId: string, scope: CatalogScope): Promise<number> {
+    return (await this.catalogClient(accountId, scope)).countMedia(filtersForScope(scope))
   }
-  async getCatalogPage(_accountId: string, request: CatalogPageRequest): Promise<RemoteCursorPage> {
-    const page = await (await this.getClient()).listMedia({
+  async getCatalogPage(accountId: string, request: CatalogPageRequest): Promise<RemoteCursorPage> {
+    const page = await (await this.catalogClient(accountId, request.scope)).listMedia({
       cursor: request.cursor,
       limit: request.limit,
-      filters: { ...filtersForScope(request.scope), ...request.filters },
+      filters: { ...request.filters, ...filtersForScope(request.scope) },
     })
     return {
       items: page.items.map(item => toPhotoMetadata(item, request.scope.type === 'album' ? request.scope.id : undefined)),
@@ -45,13 +48,14 @@ export class EmbeddedEngineProvider implements ICloudProvider {
     }
   }
   async getCatalogCapabilities(accountId: string, scope: CatalogScope): Promise<CatalogCapabilities> {
+    const client = await this.catalogClient(accountId, scope)
     try {
-      const count = await this.getCatalogCount(accountId, scope)
+      const count = await client.countMedia(filtersForScope(scope))
       if (count < 2) return unavailableCatalogCapabilities()
       const ranks = [...new Set([0, Math.floor((count - 1) / 2), count - 1])]
       const samples = await Promise.all(ranks.map(async cursor => {
-        const page = await this.getCatalogPage(accountId, { scope, cursor: String(cursor), limit: 1 })
-        return page.items[0]?.takenAt
+        const page = await client.listMedia({ cursor: String(cursor), limit: 1, filters: filtersForScope(scope) })
+        return page.items[0]?.createdAt
       }))
       const direction = monotonicDirection(samples)
       return {
@@ -70,10 +74,24 @@ export class EmbeddedEngineProvider implements ICloudProvider {
   async getStorageInfo(): Promise<StorageInfo> { return { total: 0, used: 0, photos: 0, videos: 0, other: 0, free: 0 } }
   async getSessionStatus(): Promise<{ valid: boolean; expiresSoon: boolean }> { return { valid: (await (await this.getClient()).authorizationStatus()).authenticated, expiresSoon: false } }
   async refreshSession(): Promise<AuthResult> { return this.authenticate() }
+
+  private async catalogClient(accountId: string, scope: CatalogScope): Promise<EmbeddedEngineClient> {
+    assertCatalogScope(scope)
+    const appleId = this.appleIdForAccount(accountId)
+    if (!appleId) throw new Error('catalog account unavailable')
+    const client = await this.getClient()
+    const status = await client.authorizationStatus()
+    if (!status.authenticated || status.appleId !== appleId) throw new Error('catalog account mismatch')
+    return client
+  }
 }
 
 function filtersForScope(scope: CatalogScope): CloudFilters {
-  return scope.type === 'album' && scope.id ? { albumId: scope.id } : {}
+  return scope.type === 'album' ? { albumId: scope.id } : {}
+}
+
+function assertCatalogScope(scope: CatalogScope): void {
+  if (scope.type === 'album' && !scope.id) throw new Error('catalog album scope requires id')
 }
 
 function unavailableCatalogCapabilities(): CatalogCapabilities {

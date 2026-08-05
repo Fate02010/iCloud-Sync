@@ -36,6 +36,20 @@ describe('LoopbackEmbeddedEngineClient', () => {
     await expect(client.countMedia({})).rejects.toThrow('malformed media count')
   })
 
+  test('rejects count responses containing a token or extra field', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ count: 3, token: 'secret' }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.countMedia({})).rejects.toThrow('secret')
+  })
+
+  test('rejects count response envelopes with unexpected fields', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ count: 3, source: 'private' }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.countMedia({})).rejects.toThrow('malformed media count')
+  })
+
   test('preserves arbitrary numeric cursors and optional filters for rank probes', async () => {
     const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [] }), { status: 200 }))
     const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
@@ -124,6 +138,23 @@ describe('LoopbackEmbeddedEngineClient', () => {
     const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
 
     await expect(client.listMedia({ limit: 1, filters: {} })).rejects.toThrow('malformed media item')
+  })
+
+  test('rejects media pages containing signed URLs or unexpected fields', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      items: [{ id: 'm1', filename: 'a.jpg', mediaType: 'photo', createdAt: '2026-08-01T00:00:00.000Z', fileSize: 1, signedUrl: 'https://private.invalid' }],
+      originalUrl: 'https://private.invalid/original',
+    }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.listMedia({ limit: 1, filters: {} })).rejects.toThrow('secret')
+  })
+
+  test('rejects media page envelopes with unexpected fields', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], source: 'private' }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.listMedia({ limit: 1, filters: {} })).rejects.toThrow('malformed media response')
   })
 
   test('fails a stalled thumbnail request after the bounded wait', async () => {

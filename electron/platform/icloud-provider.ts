@@ -10,10 +10,9 @@ export interface RemoteCursorPage {
   nextCursor?: string
 }
 
-export interface CatalogScope {
-  type: 'library' | 'album'
-  id?: string
-}
+export type CatalogScope =
+  | { type: 'library' }
+  | { type: 'album'; id: string }
 
 export interface CatalogCapabilities {
   nativeDateRange: boolean

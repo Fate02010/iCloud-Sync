@@ -8,7 +8,7 @@ describe('EmbeddedEngineProvider', () => {
       listMedia: vi.fn(async () => ({ items: [], nextCursor: undefined })),
     }
     let currentClient = Promise.resolve(firstClient)
-    const provider = new EmbeddedEngineProvider(() => currentClient as never)
+    const provider = new EmbeddedEngineProvider(() => currentClient as never, accountId => accountId)
     currentClient = Promise.resolve(secondClient)
 
     await provider.getPhotoPage('account', { page: 1, pageSize: 20, type: 'all' })
@@ -24,7 +24,7 @@ describe('EmbeddedEngineProvider', () => {
         nextCursor: 'next',
       })),
     }
-    const provider = new EmbeddedEngineProvider(async () => client as never)
+    const provider = new EmbeddedEngineProvider(async () => client as never, accountId => accountId)
 
     await expect(provider.getCursorPage?.('account', undefined, 100)).resolves.toMatchObject({
       items: [{ remoteId: 'm1', fileSize: 4096 }],
@@ -36,7 +36,7 @@ describe('EmbeddedEngineProvider', () => {
     const client = {
       listMedia: vi.fn(async () => ({ items: [], nextCursor: undefined })),
     }
-    const provider = new EmbeddedEngineProvider(async () => client as never)
+    const provider = new EmbeddedEngineProvider(async () => client as never, accountId => accountId)
 
     await provider.getPhotoPage('account', {
       page: 1,
@@ -63,15 +63,16 @@ describe('EmbeddedEngineProvider', () => {
     const client = {
       countMedia: vi.fn(async () => 9),
       listMedia: vi.fn(async () => ({ items: [], nextCursor: undefined })),
+      authorizationStatus: vi.fn(async () => ({ authenticated: true as const, appleId: 'account', displayName: 'Account' })),
     }
-    const provider = new EmbeddedEngineProvider(async () => client as never)
+    const provider = new EmbeddedEngineProvider(async () => client as never, accountId => accountId)
 
     await expect(provider.getCatalogCount?.('account', { type: 'album', id: 'album-1' })).resolves.toBe(9)
     await provider.getCatalogPage?.('account', {
       scope: { type: 'album', id: 'album-1' },
       cursor: '4',
       limit: 1,
-      filters: { createdAfter: '2025-01-01T00:00:00.000Z' },
+      filters: { createdAfter: '2025-01-01T00:00:00.000Z', albumId: 'other-album' } as never,
     })
 
     expect(client.countMedia).toHaveBeenCalledWith({ albumId: 'album-1' })
@@ -82,6 +83,24 @@ describe('EmbeddedEngineProvider', () => {
     })
   })
 
+  test('rejects catalog reads for an account outside the active engine session', async () => {
+    const client = {
+      countMedia: vi.fn(async () => 9),
+      authorizationStatus: vi.fn(async () => ({ authenticated: true as const, appleId: 'active-account', displayName: 'Active' })),
+    }
+    const provider = new EmbeddedEngineProvider(async () => client as never, accountId => accountId)
+
+    await expect(provider.getCatalogCount?.('other-account', { type: 'library' })).rejects.toThrow('catalog account mismatch')
+    expect(client.countMedia).not.toHaveBeenCalled()
+  })
+
+  test('rejects a catalog album scope without an id', async () => {
+    const client = { authorizationStatus: vi.fn(async () => ({ authenticated: true as const, appleId: 'account', displayName: 'Account' })) }
+    const provider = new EmbeddedEngineProvider(async () => client as never, accountId => accountId)
+
+    await expect(provider.getCatalogCount?.('account', { type: 'album' } as never)).rejects.toThrow('catalog album scope requires id')
+  })
+
   test('probes a monotonic catalog before enabling ranked date seeks', async () => {
     const client = {
       countMedia: vi.fn(async () => 9),
@@ -90,8 +109,9 @@ describe('EmbeddedEngineProvider', () => {
           '0': '2026-08-03T00:00:00.000Z', '4': '2026-08-02T00:00:00.000Z', '8': '2026-08-01T00:00:00.000Z',
         }[cursor ?? '0'] }],
       })),
+      authorizationStatus: vi.fn(async () => ({ authenticated: true as const, appleId: 'account', displayName: 'Account' })),
     }
-    const provider = new EmbeddedEngineProvider(async () => client as never)
+    const provider = new EmbeddedEngineProvider(async () => client as never, accountId => accountId)
 
     await expect(provider.getCatalogCapabilities?.('account', { type: 'library' })).resolves.toEqual({
       nativeDateRange: false,
@@ -108,8 +128,9 @@ describe('EmbeddedEngineProvider', () => {
           '0': '2026-08-01T00:00:00.000Z', '1': '2026-08-03T00:00:00.000Z', '2': '2026-08-02T00:00:00.000Z',
         }[cursor ?? '0'] }],
       })),
+      authorizationStatus: vi.fn(async () => ({ authenticated: true as const, appleId: 'account', displayName: 'Account' })),
     }
-    const provider = new EmbeddedEngineProvider(async () => client as never)
+    const provider = new EmbeddedEngineProvider(async () => client as never, accountId => accountId)
 
     await expect(provider.getCatalogCapabilities?.('account', { type: 'library' })).resolves.toEqual({
       nativeDateRange: false,
@@ -119,8 +140,11 @@ describe('EmbeddedEngineProvider', () => {
   })
 
   test('falls back when catalog probing cannot obtain a count', async () => {
-    const client = { countMedia: vi.fn(async () => { throw new Error('unavailable') }) }
-    const provider = new EmbeddedEngineProvider(async () => client as never)
+    const client = {
+      countMedia: vi.fn(async () => { throw new Error('unavailable') }),
+      authorizationStatus: vi.fn(async () => ({ authenticated: true as const, appleId: 'account', displayName: 'Account' })),
+    }
+    const provider = new EmbeddedEngineProvider(async () => client as never, accountId => accountId)
 
     await expect(provider.getCatalogCapabilities?.('account', { type: 'library' })).resolves.toEqual({
       nativeDateRange: false,

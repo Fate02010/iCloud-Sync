@@ -1060,7 +1060,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
     }
     const providerFactory = new ProviderFactory({ logger, keychain })
     provider = app.isPackaged && embeddedEngineClient
-      ? new EmbeddedEngineProvider(currentEmbeddedEngineClient)
+      ? new EmbeddedEngineProvider(currentEmbeddedEngineClient, accountId => accountRepo.findById(accountId)?.appleId)
       : providerFactory.create(process.platform)
     auth = new AuthModule({ provider, keychain, logger })
     accountManager = new AccountManager({
