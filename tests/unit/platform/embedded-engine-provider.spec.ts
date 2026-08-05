@@ -58,4 +58,74 @@ describe('EmbeddedEngineProvider', () => {
       },
     })
   })
+
+  test('exposes catalog counts and rank pages within the selected scope', async () => {
+    const client = {
+      countMedia: vi.fn(async () => 9),
+      listMedia: vi.fn(async () => ({ items: [], nextCursor: undefined })),
+    }
+    const provider = new EmbeddedEngineProvider(async () => client as never)
+
+    await expect(provider.getCatalogCount?.('account', { type: 'album', id: 'album-1' })).resolves.toBe(9)
+    await provider.getCatalogPage?.('account', {
+      scope: { type: 'album', id: 'album-1' },
+      cursor: '4',
+      limit: 1,
+      filters: { createdAfter: '2025-01-01T00:00:00.000Z' },
+    })
+
+    expect(client.countMedia).toHaveBeenCalledWith({ albumId: 'album-1' })
+    expect(client.listMedia).toHaveBeenCalledWith({
+      cursor: '4',
+      limit: 1,
+      filters: { albumId: 'album-1', createdAfter: '2025-01-01T00:00:00.000Z' },
+    })
+  })
+
+  test('probes a monotonic catalog before enabling ranked date seeks', async () => {
+    const client = {
+      countMedia: vi.fn(async () => 9),
+      listMedia: vi.fn(async ({ cursor }: { cursor?: string }) => ({
+        items: [{ id: cursor ?? '0', filename: 'a.jpg', mediaType: 'photo', fileSize: 1, createdAt: {
+          '0': '2026-08-03T00:00:00.000Z', '4': '2026-08-02T00:00:00.000Z', '8': '2026-08-01T00:00:00.000Z',
+        }[cursor ?? '0'] }],
+      })),
+    }
+    const provider = new EmbeddedEngineProvider(async () => client as never)
+
+    await expect(provider.getCatalogCapabilities?.('account', { type: 'library' })).resolves.toEqual({
+      nativeDateRange: false,
+      rankedDateSeek: true,
+      direction: 'descending',
+    })
+  })
+
+  test('falls back when catalog rank samples are not monotonic', async () => {
+    const client = {
+      countMedia: vi.fn(async () => 3),
+      listMedia: vi.fn(async ({ cursor }: { cursor?: string }) => ({
+        items: [{ id: cursor ?? '0', filename: 'a.jpg', mediaType: 'photo', fileSize: 1, createdAt: {
+          '0': '2026-08-01T00:00:00.000Z', '1': '2026-08-03T00:00:00.000Z', '2': '2026-08-02T00:00:00.000Z',
+        }[cursor ?? '0'] }],
+      })),
+    }
+    const provider = new EmbeddedEngineProvider(async () => client as never)
+
+    await expect(provider.getCatalogCapabilities?.('account', { type: 'library' })).resolves.toEqual({
+      nativeDateRange: false,
+      rankedDateSeek: false,
+      direction: 'unknown',
+    })
+  })
+
+  test('falls back when catalog probing cannot obtain a count', async () => {
+    const client = { countMedia: vi.fn(async () => { throw new Error('unavailable') }) }
+    const provider = new EmbeddedEngineProvider(async () => client as never)
+
+    await expect(provider.getCatalogCapabilities?.('account', { type: 'library' })).resolves.toEqual({
+      nativeDateRange: false,
+      rankedDateSeek: false,
+      direction: 'unknown',
+    })
+  })
 })

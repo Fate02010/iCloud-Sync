@@ -45,6 +45,7 @@ export interface EmbeddedEngineClient {
   authorizationStatus(): Promise<EmbeddedAuthorizationStatus>
   logout(): Promise<void>
   listMedia(input: { cursor?: string; limit: number; filters: CloudFilters }): Promise<CloudMediaPage>
+  countMedia(filters: CloudFilters): Promise<number>
   listAlbums(): Promise<CloudAlbum[]>
   thumbnail(mediaId: string, size: 256 | 512): Promise<Buffer>
   original(mediaId: string): Promise<NodeJS.ReadableStream>

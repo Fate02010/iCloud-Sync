@@ -365,6 +365,18 @@ def serve(token: str) -> NoReturn:
                     return
                 self._json(HTTPStatus.OK, page)
                 return
+            if self.path == "/media/count":
+                try:
+                    count = media_count(state["icloud"], self._body())
+                except ValueError:
+                    self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid_media_filter"})
+                    return
+                except Exception as error:
+                    status, code = classify_media_failure(error)
+                    self._json(status, {"error": code})
+                    return
+                self._json(HTTPStatus.OK, count)
+                return
             if self.path == "/authorize":
                 flow = secrets.token_urlsafe(32)
                 state["browser_flow"] = flow
@@ -646,6 +658,18 @@ def media_page(
     return {"items": items, **({"nextCursor": str(next_cursor)} if has_more else {})}
 
 
+def media_count(icloud: object, body: bytes) -> dict[str, int]:
+    photo_library = library(icloud)
+    if photo_library is None:
+        return {"count": 0}
+    filters = parse_media_count_request(body)
+    album_id = filters.get("albumId")
+    album = photo_library.albums.get(album_id) if album_id else photo_library.all
+    if album is None:
+        return {"count": 0}
+    return {"count": sum(1 for asset in album if matches_media_filters(asset, filters))}
+
+
 def parse_media_request(body: bytes) -> dict[str, object]:
     try:
         request = json.loads(body or b"{}")
@@ -663,6 +687,20 @@ def parse_media_request(body: bytes) -> dict[str, object]:
         raise ValueError("invalid media filters")
     validate_media_filters(filters)
     return {"limit": limit, "cursor": cursor, "filters": filters}
+
+
+def parse_media_count_request(body: bytes) -> dict[str, object]:
+    try:
+        request = json.loads(body or b"{}")
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError("invalid media count request") from error
+    if not isinstance(request, dict):
+        raise ValueError("invalid media count request")
+    filters = request.get("filters", {})
+    if not isinstance(filters, dict):
+        raise ValueError("invalid media filters")
+    validate_media_filters(filters)
+    return filters
 
 
 def validate_media_filters(filters: dict[str, object]) -> None:

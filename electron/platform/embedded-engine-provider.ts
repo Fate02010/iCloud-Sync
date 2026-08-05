@@ -1,5 +1,5 @@
 import type { Album, AuthResult, PhotoListOptions, PhotoMetadata, StorageInfo } from '@shared/ipc-types'
-import type { ICloudProvider, RemoteCursorPage, RemotePhotoPage } from './icloud-provider'
+import type { CatalogCapabilities, CatalogPageRequest, CatalogScope, ICloudProvider, RemoteCursorPage, RemotePhotoPage } from './icloud-provider'
 import type { CloudFilters, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 
 export class EmbeddedEngineProvider implements ICloudProvider {
@@ -30,6 +30,39 @@ export class EmbeddedEngineProvider implements ICloudProvider {
       ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
     }
   }
+  async getCatalogCount(_accountId: string, scope: CatalogScope): Promise<number> {
+    return (await this.getClient()).countMedia(filtersForScope(scope))
+  }
+  async getCatalogPage(_accountId: string, request: CatalogPageRequest): Promise<RemoteCursorPage> {
+    const page = await (await this.getClient()).listMedia({
+      cursor: request.cursor,
+      limit: request.limit,
+      filters: { ...filtersForScope(request.scope), ...request.filters },
+    })
+    return {
+      items: page.items.map(item => toPhotoMetadata(item, request.scope.type === 'album' ? request.scope.id : undefined)),
+      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+    }
+  }
+  async getCatalogCapabilities(accountId: string, scope: CatalogScope): Promise<CatalogCapabilities> {
+    try {
+      const count = await this.getCatalogCount(accountId, scope)
+      if (count < 2) return unavailableCatalogCapabilities()
+      const ranks = [...new Set([0, Math.floor((count - 1) / 2), count - 1])]
+      const samples = await Promise.all(ranks.map(async cursor => {
+        const page = await this.getCatalogPage(accountId, { scope, cursor: String(cursor), limit: 1 })
+        return page.items[0]?.takenAt
+      }))
+      const direction = monotonicDirection(samples)
+      return {
+        nativeDateRange: false,
+        rankedDateSeek: direction !== 'unknown',
+        direction,
+      }
+    } catch {
+      return unavailableCatalogCapabilities()
+    }
+  }
   async getAlbumList(): Promise<Album[]> { return (await (await this.getClient()).listAlbums()).map(item => ({ id: item.id, remoteId: item.id, name: item.name, photoCount: item.mediaCount, source: 'user' })) }
   async getThumbnail(photoId: string): Promise<Buffer> { return (await this.getClient()).thumbnail(photoId, 256) }
   async downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream> { return (await this.getClient()).original(photoId) }
@@ -37,6 +70,30 @@ export class EmbeddedEngineProvider implements ICloudProvider {
   async getStorageInfo(): Promise<StorageInfo> { return { total: 0, used: 0, photos: 0, videos: 0, other: 0, free: 0 } }
   async getSessionStatus(): Promise<{ valid: boolean; expiresSoon: boolean }> { return { valid: (await (await this.getClient()).authorizationStatus()).authenticated, expiresSoon: false } }
   async refreshSession(): Promise<AuthResult> { return this.authenticate() }
+}
+
+function filtersForScope(scope: CatalogScope): CloudFilters {
+  return scope.type === 'album' && scope.id ? { albumId: scope.id } : {}
+}
+
+function unavailableCatalogCapabilities(): CatalogCapabilities {
+  return { nativeDateRange: false, rankedDateSeek: false, direction: 'unknown' }
+}
+
+function monotonicDirection(samples: Array<string | undefined>): CatalogCapabilities['direction'] {
+  let direction: 'ascending' | 'descending' | undefined
+  let previous: number | undefined
+  for (const sample of samples) {
+    const timestamp = sample ? Date.parse(sample) : Number.NaN
+    if (Number.isNaN(timestamp)) return 'unknown'
+    if (previous !== undefined && timestamp !== previous) {
+      const currentDirection = timestamp > previous ? 'ascending' : 'descending'
+      if (direction && direction !== currentDirection) return 'unknown'
+      direction = currentDirection
+    }
+    previous = timestamp
+  }
+  return direction ?? 'unknown'
 }
 
 function toPhotoMetadata(item: { id: string; filename: string; mediaType: 'photo' | 'video'; fileSize: number; createdAt: string }, albumId?: string): PhotoMetadata {

@@ -77,6 +77,14 @@ export class LoopbackEmbeddedEngineClient implements EmbeddedEngineClient {
     return assertMediaPage(await this.json('/media', { method: 'POST', body: JSON.stringify(input) }))
   }
 
+  async countMedia(filters: CloudFilters): Promise<number> {
+    const value = await this.json('/media/count', { method: 'POST', body: JSON.stringify({ filters }) })
+    if (!isRecord(value) || Object.keys(value).length !== 1 || typeof value.count !== 'number' || !Number.isSafeInteger(value.count) || value.count < 0) {
+      throw new EmbeddedEngineClientError('malformed media count')
+    }
+    return value.count
+  }
+
   async listAlbums(): Promise<CloudAlbum[]> {
     return assertAlbums(await this.json('/albums'))
   }
@@ -196,6 +204,7 @@ function assertMedia(value: unknown): CloudMedia {
     || (value.fileSize !== undefined && (typeof value.fileSize !== 'number' || !Number.isInteger(value.fileSize) || value.fileSize < 0))) {
     throw new EmbeddedEngineClientError('malformed media item')
   }
+  if (Number.isNaN(Date.parse(value.createdAt))) throw new EmbeddedEngineClientError('malformed media item')
   return {
     id: value.id,
     filename: value.filename,

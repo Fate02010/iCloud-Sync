@@ -17,6 +17,44 @@ describe('LoopbackEmbeddedEngineClient', () => {
     }))
   })
 
+  test('posts scoped count requests without accepting sensitive response fields', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ count: 3 }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.countMedia({ albumId: 'album-1' })).resolves.toBe(3)
+    expect(request).toHaveBeenCalledWith('http://127.0.0.1:43001/media/count', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ filters: { albumId: 'album-1' } }),
+      headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
+    }))
+  })
+
+  test('rejects malformed media counts', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ count: -1 }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.countMedia({})).rejects.toThrow('malformed media count')
+  })
+
+  test('preserves arbitrary numeric cursors and optional filters for rank probes', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [] }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await client.listMedia({
+      cursor: '137',
+      limit: 1,
+      filters: { albumId: 'album-1', createdAfter: '2025-01-01T00:00:00.000Z' },
+    })
+
+    expect(request).toHaveBeenCalledWith('http://127.0.0.1:43001/media', expect.objectContaining({
+      body: JSON.stringify({
+        cursor: '137',
+        limit: 1,
+        filters: { albumId: 'album-1', createdAfter: '2025-01-01T00:00:00.000Z' },
+      }),
+    }))
+  })
+
   test('maps a structured loopback failure without exposing fetch implementation errors', async () => {
     const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'engine_service_unavailable' }), { status: 503 }))
     const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
@@ -77,6 +115,15 @@ describe('LoopbackEmbeddedEngineClient', () => {
     const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
 
     await expect(client.listMedia({ limit: 1, filters: {} })).rejects.toThrow('malformed')
+  })
+
+  test('rejects media metadata with an invalid creation timestamp', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      items: [{ id: 'm1', filename: 'a.jpg', mediaType: 'photo', createdAt: 'not-a-date', fileSize: 1 }],
+    }), { status: 200 }))
+    const client = new LoopbackEmbeddedEngineClient(43001, 'test-token', request)
+
+    await expect(client.listMedia({ limit: 1, filters: {} })).rejects.toThrow('malformed media item')
   })
 
   test('fails a stalled thumbnail request after the bounded wait', async () => {
