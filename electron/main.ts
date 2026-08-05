@@ -73,6 +73,7 @@ import { DeleteManager } from '@electron/modules/delete/delete-manager'
 import { deletePhotosIndividually } from '@electron/modules/delete/delete-provider-adapter'
 import { LocalMediaManager } from '@electron/modules/local-media/local-media-manager'
 import { createLocalMediaFileGateway } from '@electron/modules/local-media/local-media-file-gateway'
+import type { LocalMediaFileGateway } from '@electron/modules/local-media/local-media-types'
 import { registerHandlers } from '@electron/ipc/register-handlers'
 import type {
   AuthApi,
@@ -555,9 +556,61 @@ function createFakeAuth(fakeProvider: FakeProvider, keychain: Keychain, logger: 
 }
 
 /** Fake PhotoService：从 FakeProvider 读取照片/相册，支持分页。 */
-function createFakePhotoService(fakeProvider: FakeProvider): PhotoApi {
+interface FakeLocalMediaFixture {
+  repo: PhotoIndexRepository
+  root: string
+}
+
+function seedFakeLocalMediaFixture(
+  accountId: string,
+  fixture: FakeLocalMediaFixture,
+  seededAccounts: Set<string>,
+): void {
+  if (seededAccounts.has(accountId)) return
+  seededAccounts.add(accountId)
+
+  const accountRoot = join(fixture.root, accountId)
+  mkdirSync(accountRoot, { recursive: true })
+  const availablePath = join(accountRoot, 'portrait.jpg')
+  const missingPath = join(accountRoot, 'garden.jpg')
+  if (!existsSync(availablePath)) {
+    writeFileSync(availablePath, Buffer.from('fake-managed-media'))
+  }
+
+  const available = FAKE_PHOTOS.find(photo => photo.id === 'ph-002')
+  const missing = FAKE_PHOTOS.find(photo => photo.id === 'ph-004')
+  if (!available || !missing) return
+
+  fixture.repo.upsert(accountId, { ...available, localPath: availablePath, downloaded: true })
+  fixture.repo.upsert(accountId, { ...missing, localPath: missingPath, downloaded: true })
+  fixture.repo.setLocalFileStatus(accountId, missing.id, 'missing', new Date().toISOString())
+}
+
+/** Fake 本地文件网关：只跟踪隔离夹具的状态，不访问系统废纸篓或删除磁盘文件。 */
+function createFakeLocalMediaFileGateway(): LocalMediaFileGateway {
+  const trashedPaths = new Set<string>()
+  return {
+    async inspect(path: string): Promise<'available' | 'missing'> {
+      return trashedPaths.has(path) || !existsSync(path) ? 'missing' : 'available'
+    },
+    async trashItem(path: string): Promise<void> {
+      if (!existsSync(path)) throw new Error('fake: local file is missing')
+      trashedPaths.add(path)
+    },
+    async showItemInFolder(path: string): Promise<void> {
+      if (!existsSync(path) || trashedPaths.has(path)) throw new Error('fake: local file is missing')
+    },
+  }
+}
+
+function createFakePhotoService(
+  fakeProvider: FakeProvider,
+  fixture?: FakeLocalMediaFixture,
+): PhotoApi {
+  const seededAccounts = new Set<string>()
   return {
     async list(accountId: string, options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>> {
+      if (fixture) seedFakeLocalMediaFixture(accountId, fixture, seededAccounts)
       const all = await fakeProvider.getPhotoList(accountId, options)
       const start = (options.page - 1) * options.pageSize
       const end = start + options.pageSize
@@ -1004,6 +1057,10 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   const syncProfileRepo = new SyncProfileRepository(db)
   const syncRunRepo = new SyncRunRepository(db)
   const syncItemRepo = new SyncItemRepository(db)
+  const fakeLocalMediaFixture = isFakeMode && process.env.ICLOUD_SYNC_FAKE_LOCAL_MEDIA_FIXTURE === '1'
+    ? { repo: photoIndexRepo, root: join(app.getPath('userData'), 'local-media-fixture') }
+    : undefined
+  if (fakeLocalMediaFixture) mkdirSync(fakeLocalMediaFixture.root, { recursive: true })
 
   // 系统服务
   // fake 模式下放宽目录校验：测试设置的 downloadDir 可能尚不存在（如 /tmp/xxx），
@@ -1126,7 +1183,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   let deleteManager: DeleteApi
   const fileWriter = new FileWriter({ logger })
   if (isFakeMode && fakeProvider) {
-    photoService = createFakePhotoService(fakeProvider)
+    photoService = createFakePhotoService(fakeProvider, fakeLocalMediaFixture)
     downloadEngine = createFakeDownloadEngine(fakeProvider, sendEvent)
     syncManager = createFakeSyncManager(sendEvent, syncProfileRepo, syncRunRepo)
     deleteManager = createFakeDeleteManager(fakeProvider, sendEvent)
@@ -1270,7 +1327,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
 
   const localMedia: LocalMediaApi = new LocalMediaManager({
     photos: photoIndexRepo,
-    files: createLocalMediaFileGateway(),
+    files: fakeLocalMediaFixture ? createFakeLocalMediaFileGateway() : createLocalMediaFileGateway(),
     downloads: downloadEngine,
     cloudDelete: deleteManager,
     getCloudDeleteCapability: (accountId) => provider.getCloudDeleteCapability(accountId),
