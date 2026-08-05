@@ -71,6 +71,8 @@ import { SyncManager } from '@electron/modules/sync/sync-manager'
 import { SyncScheduler } from '@electron/modules/sync/sync-scheduler'
 import { DeleteManager } from '@electron/modules/delete/delete-manager'
 import { deletePhotosIndividually } from '@electron/modules/delete/delete-provider-adapter'
+import { LocalMediaManager } from '@electron/modules/local-media/local-media-manager'
+import { createLocalMediaFileGateway } from '@electron/modules/local-media/local-media-file-gateway'
 import { registerHandlers } from '@electron/ipc/register-handlers'
 import type {
   AuthApi,
@@ -80,6 +82,7 @@ import type {
   DirectBackupApi,
   SyncApi,
   DeleteApi,
+  LocalMediaApi,
 } from '@electron/ipc/register-handlers'
 import type { Keychain, Logger } from '@electron/modules/auth/auth-types'
 import {
@@ -1265,6 +1268,25 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
     })
   }
 
+  const localMedia: LocalMediaApi = new LocalMediaManager({
+    photos: photoIndexRepo,
+    files: createLocalMediaFileGateway(),
+    downloads: downloadEngine,
+    cloudDelete: deleteManager,
+    getCloudDeleteCapability: (accountId) => provider.getCloudDeleteCapability(accountId),
+    getDownloadTarget: (accountId) => {
+      const settings = settingsRepo.get(accountId)
+      if (!settings?.downloadDir) return null
+      return {
+        targetDir: settings.downloadDir,
+        directoryStructure: settings.directoryStructure,
+      }
+    },
+    now: () => new Date().toISOString(),
+    onProgress: (progress) => sendEvent(IPC_CHANNELS.LOCAL_MEDIA_PROGRESS, progress),
+    onComplete: (result) => sendEvent(IPC_CHANNELS.LOCAL_MEDIA_COMPLETE, result),
+  })
+
   // Timers are process-owned and only schedule accounts with an explicit cadence.
   syncScheduler = new SyncScheduler({
     syncManager: {
@@ -1350,6 +1372,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
     directBackup,
     syncManager,
     deleteManager,
+    localMedia,
     systemService,
     settingsRepo,
     downloadHistoryRepo,

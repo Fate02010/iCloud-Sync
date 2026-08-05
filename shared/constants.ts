@@ -105,6 +105,20 @@ export const IPC_CHANNELS = {
   DELETE_PROGRESS: 'delete:progress',
   DELETE_RESULT: 'delete:result',
 
+  // Local media: renderer -> main
+  LOCAL_MEDIA_LIST: 'local-media:list',
+  LOCAL_MEDIA_SUMMARY: 'local-media:summary',
+  LOCAL_MEDIA_SCAN: 'local-media:scan',
+  LOCAL_MEDIA_REDOWNLOAD: 'local-media:redownload',
+  LOCAL_MEDIA_CLEAR_RECORDS: 'local-media:clear-records',
+  LOCAL_MEDIA_TRASH: 'local-media:trash',
+  LOCAL_MEDIA_DELETE_BOTH: 'local-media:delete-both',
+  LOCAL_MEDIA_SHOW_IN_FOLDER: 'local-media:show-in-folder',
+  LOCAL_MEDIA_CAPABILITIES: 'local-media:capabilities',
+  // Local media: main -> renderer
+  LOCAL_MEDIA_PROGRESS: 'local-media:progress',
+  LOCAL_MEDIA_COMPLETE: 'local-media:complete',
+
   // System: renderer -> main
   SYSTEM_SELECT_DIRECTORY: 'system:select-directory',
   SYSTEM_GET_DISK_SPACE: 'system:get-disk-space',
@@ -137,5 +151,7 @@ export const MAIN_TO_RENDERER_CHANNELS: readonly string[] = [
   IPC_CHANNELS.SYNC_FAILED,
   IPC_CHANNELS.DELETE_PROGRESS,
   IPC_CHANNELS.DELETE_RESULT,
+  IPC_CHANNELS.LOCAL_MEDIA_PROGRESS,
+  IPC_CHANNELS.LOCAL_MEDIA_COMPLETE,
   IPC_CHANNELS.NETWORK_MODE_CHANGED,
 ] as const

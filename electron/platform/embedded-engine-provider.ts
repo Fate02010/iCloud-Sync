@@ -1,4 +1,4 @@
-import type { Album, AuthResult, PhotoListOptions, PhotoMetadata, StorageInfo } from '@shared/ipc-types'
+import type { Album, AuthResult, CloudDeleteCapability, PhotoListOptions, PhotoMetadata, StorageInfo } from '@shared/ipc-types'
 import type { CatalogCapabilities, CatalogPageRequest, CatalogScope, ICloudProvider, RemoteCursorPage, RemotePhotoPage } from './icloud-provider'
 import type { CloudFilters, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 import type { Logger } from '@electron/utils/logger'
@@ -95,6 +95,12 @@ export class EmbeddedEngineProvider implements ICloudProvider {
   async getThumbnail(photoId: string): Promise<Buffer> { return (await this.getClient()).thumbnail(photoId, 256) }
   async downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream> { return (await this.getClient()).original(photoId) }
   async deletePhotos(): Promise<{ deleted: number; failed: number }> { throw new Error('deleting cloud media is not supported') }
+  async getCloudDeleteCapability(_accountId: string): Promise<CloudDeleteCapability> {
+    return {
+      canDeleteCloud: false,
+      reason: '嵌入式 iCloud 引擎未验证云端删除接口，云端删除已禁用',
+    }
+  }
   async getStorageInfo(): Promise<StorageInfo> { return { total: 0, used: 0, photos: 0, videos: 0, other: 0, free: 0 } }
   async getSessionStatus(): Promise<{ valid: boolean; expiresSoon: boolean }> { return { valid: (await (await this.getClient()).authorizationStatus()).authenticated, expiresSoon: false } }
   async refreshSession(): Promise<AuthResult> { return this.authenticate() }

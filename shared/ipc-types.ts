@@ -119,6 +119,17 @@ export interface ElectronAPI {
   delete: {
     execute(fileIds: string[]): Promise<void>
   }
+  localMedia: {
+    list(options: LocalMediaListOptions): Promise<PaginatedResult<LocalMediaItem>>
+    summary(): Promise<LocalMediaSummary>
+    scan(fileIds?: string[]): Promise<LocalMediaBatchResult>
+    redownload(fileIds: string[]): Promise<{ taskId: string }>
+    clearRecords(fileIds: string[]): Promise<LocalMediaBatchResult>
+    trash(fileIds: string[]): Promise<LocalMediaBatchResult>
+    deleteBoth(fileIds: string[], confirmation: string): Promise<LocalMediaBatchResult>
+    showInFolder(fileId: string): Promise<void>
+    capabilities(): Promise<CloudDeleteCapability>
+  }
   system: {
     selectDirectory(): Promise<string | null>
     getDiskSpace(path: string): Promise<DiskSpaceInfo>
@@ -155,6 +166,8 @@ export interface MainToRendererEvents {
   'sync:failed': (failure: SyncFailure) => void
   'delete:progress': (progress: DeleteProgress) => void
   'delete:result': (result: DeleteResult) => void
+  'local-media:progress': (progress: LocalMediaProgress) => void
+  'local-media:complete': (result: LocalMediaBatchResult) => void
   'network:mode-changed': (mode: NetworkMode) => void
 }
 

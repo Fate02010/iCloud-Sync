@@ -97,7 +97,7 @@ export class LocalMediaManager implements LocalMediaManagerPort {
         continue
       }
       const remoteResult = await this.deps.cloudDelete.execute(accountId, [row.id])
-      if (remoteResult.failed > 0) {
+      if (remoteResult.failed !== 0 || remoteResult.deleted !== 1) {
         this.addFailure(result, row.id, 'local-media:cloud_delete_failed', 'cloud deletion failed; local file was not changed')
         continue
       }
@@ -112,6 +112,7 @@ export class LocalMediaManager implements LocalMediaManagerPort {
       }
     }
     this.emitProgress('delete-both', fileIds.length, fileIds.length)
+    this.deps.onComplete?.(result)
     return result
   }
 
@@ -174,6 +175,7 @@ export class LocalMediaManager implements LocalMediaManagerPort {
       }
       this.emitProgress(operation, index + 1, fileIds.length, fileId)
     }
+    this.deps.onComplete?.(result)
     return result
   }
 

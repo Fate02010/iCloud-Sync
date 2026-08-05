@@ -3,6 +3,7 @@ import type {
   AuthResult,
   PhotoMetadata,
   Album,
+  CloudDeleteCapability,
   StorageInfo,
   PhotoListOptions,
 } from '@shared/ipc-types'
@@ -181,6 +182,16 @@ export class NativeProvider implements ICloudProvider {
       this.requirePhotosPermission()
       return this.addon.deletePhotos(photoIds)
     }, { photoCount: photoIds.length })
+  }
+
+  async getCloudDeleteCapability(_accountId: string): Promise<CloudDeleteCapability> {
+    const status = this.addon.getPhotosPermissionStatus()
+    return status === 'granted'
+      ? { canDeleteCloud: true }
+      : {
+          canDeleteCloud: false,
+          reason: `Photos permission is not granted (status: ${status})`,
+        }
   }
 
   async getStorageInfo(accountId: string): Promise<StorageInfo> {

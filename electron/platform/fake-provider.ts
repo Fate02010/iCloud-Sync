@@ -3,6 +3,7 @@ import type {
   AuthResult,
   PhotoMetadata,
   Album,
+  CloudDeleteCapability,
   StorageInfo,
   PhotoListOptions,
 } from '@shared/ipc-types'
@@ -184,6 +185,13 @@ export class FakeProvider implements ICloudProvider {
       }
     }
     return { deleted, failed }
+  }
+
+  async getCloudDeleteCapability(_accountId: string): Promise<CloudDeleteCapability> {
+    return {
+      canDeleteCloud: false,
+      reason: 'Fake Provider 禁止自动化测试执行云端删除',
+    }
   }
 
   async getStorageInfo(_accountId: string): Promise<StorageInfo> {

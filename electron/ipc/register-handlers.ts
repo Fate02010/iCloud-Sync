@@ -43,6 +43,7 @@ import type { AlbumRepository } from '@electron/database/repositories/album-repo
 import type { ListOptions } from '@electron/database/repositories/photo-index-repo'
 import type { AddAccountResult, RemoveResult, SwitchResult } from '@electron/modules/account/account-types'
 import type { PhotoListOptions } from '@shared/ipc-types'
+import type { LocalMediaManagerPort } from '@electron/modules/local-media/local-media-types'
 
 import { registerAuthHandlers } from './handlers/auth-handlers'
 import { registerAccountHandlers } from './handlers/account-handlers'
@@ -56,6 +57,7 @@ import { registerHistoryHandlers } from './handlers/history-handlers'
 import { registerDirectBackupHandlers } from './handlers/direct-backup-handlers'
 import { registerPreviewCacheHandlers } from './handlers/preview-cache-handlers'
 import { registerNetworkSettingsHandlers } from './handlers/network-settings-handlers'
+import { registerLocalMediaHandlers } from './handlers/local-media-handlers'
 
 /** 共享错误类型：handler 抛出此错误，由 wrapHandler 转为 { code, message } 透传到渲染进程。 */
 export class HandlerError extends Error {
@@ -143,6 +145,8 @@ export interface PreviewCacheApi {
   clear(): Promise<void>
 }
 
+export type LocalMediaApi = Pick<LocalMediaManagerPort, 'list' | 'summary' | 'scan' | 'redownload' | 'clearRecords' | 'trash' | 'deleteBoth' | 'showInFolder' | 'capabilities'>
+
 export interface HandlerDeps {
   auth: AuthApi
   accountManager: AccountApi
@@ -151,6 +155,7 @@ export interface HandlerDeps {
   directBackup: DirectBackupApi
   syncManager: SyncApi
   deleteManager: DeleteApi
+  localMedia: LocalMediaApi
   systemService: SystemService
   settingsRepo: SettingsApi
   downloadHistoryRepo: HistoryApi
@@ -235,6 +240,7 @@ export function registerHandlers(deps: HandlerDeps, ipc: IpcMain = ipcMain): voi
   registerDirectBackupHandlers(deps, register)
   registerSyncHandlers(deps, register)
   registerDeleteHandlers(deps, register)
+  registerLocalMediaHandlers(deps, register)
   registerSystemHandlers(deps, register)
   registerSettingsHandlers(deps, register)
   registerNetworkSettingsHandlers(deps, register)

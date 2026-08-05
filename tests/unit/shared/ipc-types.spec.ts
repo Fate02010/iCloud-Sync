@@ -126,6 +126,8 @@ test('MainToRendererEvents keys match event channels', () => {
     'sync:complete',
     'delete:progress',
     'delete:result',
+    'local-media:progress',
+    'local-media:complete',
   ]
-  expect(_typeCheck).toHaveLength(11)
+  expect(_typeCheck).toHaveLength(13)
 })

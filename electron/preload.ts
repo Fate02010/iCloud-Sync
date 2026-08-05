@@ -64,6 +64,17 @@ const api: ElectronAPI = {
   delete: {
     execute: (fileIds) => ipcRenderer.invoke(IPC_CHANNELS.DELETE_EXECUTE, fileIds),
   },
+  localMedia: {
+    list: (options) => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_LIST, options),
+    summary: () => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_SUMMARY),
+    scan: (fileIds) => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_SCAN, fileIds),
+    redownload: (fileIds) => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_REDOWNLOAD, fileIds),
+    clearRecords: (fileIds) => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_CLEAR_RECORDS, fileIds),
+    trash: (fileIds) => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_TRASH, fileIds),
+    deleteBoth: (fileIds, confirmation) => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_DELETE_BOTH, fileIds, confirmation),
+    showInFolder: (fileId) => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_SHOW_IN_FOLDER, fileId),
+    capabilities: () => ipcRenderer.invoke(IPC_CHANNELS.LOCAL_MEDIA_CAPABILITIES),
+  },
   system: {
     selectDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_SELECT_DIRECTORY),
     getDiskSpace: (path) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_GET_DISK_SPACE, path),

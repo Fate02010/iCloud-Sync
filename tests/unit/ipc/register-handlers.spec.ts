@@ -116,6 +116,17 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
   const deleteManager = {
     execute: vi.fn(async () => ({ total: 0, deleted: 0, failed: 0, errors: [] })),
   }
+  const localMedia = {
+    list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 })),
+    summary: vi.fn(async () => ({ availableItems: 0, missingItems: 0, availableBytes: 0, lastCheckedAt: null })),
+    scan: vi.fn(async () => ({ total: 0, succeeded: [], failed: [], remoteDeleted: [], localTrashed: [] })),
+    redownload: vi.fn(async () => ({ taskId: 'local-task-1' })),
+    clearRecords: vi.fn(async () => ({ total: 0, succeeded: [], failed: [], remoteDeleted: [], localTrashed: [] })),
+    trash: vi.fn(async () => ({ total: 0, succeeded: [], failed: [], remoteDeleted: [], localTrashed: [] })),
+    deleteBoth: vi.fn(async () => ({ total: 0, succeeded: [], failed: [], remoteDeleted: [], localTrashed: [] })),
+    showInFolder: vi.fn(async () => undefined),
+    capabilities: vi.fn(async () => ({ canDeleteCloud: false, reason: 'disabled' })),
+  }
   const directBackup = {
     start: vi.fn(async () => ({ state: 'running' as const, volumeIdentity: 'volume-a' })),
     stop: vi.fn(() => undefined),
@@ -175,6 +186,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
     downloadEngine,
     syncManager,
     deleteManager,
+    localMedia,
     directBackup,
     systemService,
     settingsRepo,

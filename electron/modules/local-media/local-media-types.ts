@@ -28,6 +28,7 @@ export interface LocalMediaManagerDeps {
   getDownloadTarget(accountId: string): { targetDir: string; directoryStructure: DownloadDirectoryStructure } | null
   now(): string
   onProgress(progress: LocalMediaProgress): void
+  onComplete?(result: LocalMediaBatchResult): void
 }
 
 export interface LocalMediaManagerPort {

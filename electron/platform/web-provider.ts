@@ -2,6 +2,7 @@ import type {
   AuthResult,
   PhotoMetadata,
   Album,
+  CloudDeleteCapability,
   StorageInfo,
   PhotoListOptions,
 } from '@shared/ipc-types'
@@ -154,6 +155,13 @@ export class WebProvider implements ICloudProvider {
     throw new Error(
       'WebProvider.deletePhotos: delete is out of T17 scope and unverified',
     )
+  }
+
+  async getCloudDeleteCapability(_accountId: string): Promise<CloudDeleteCapability> {
+    return {
+      canDeleteCloud: false,
+      reason: 'Web iCloud 删除接口尚未验证，云端删除已禁用',
+    }
   }
 
   async getStorageInfo(_accountId: string): Promise<StorageInfo> {

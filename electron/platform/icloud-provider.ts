@@ -1,4 +1,11 @@
-import type { AuthResult, PhotoMetadata, Album, StorageInfo, PhotoListOptions } from '@shared/ipc-types'
+import type {
+  AuthResult,
+  Album,
+  CloudDeleteCapability,
+  PhotoListOptions,
+  PhotoMetadata,
+  StorageInfo,
+} from '@shared/ipc-types'
 
 export interface RemotePhotoPage {
   items: PhotoMetadata[]
@@ -44,6 +51,7 @@ export interface ICloudProvider {
   getThumbnail(photoId: string): Promise<Buffer>
   downloadOriginal(photoId: string): Promise<NodeJS.ReadableStream>
   deletePhotos(photoIds: string[]): Promise<{ deleted: number; failed: number }>
+  getCloudDeleteCapability(accountId: string): Promise<CloudDeleteCapability>
   getStorageInfo(accountId: string): Promise<StorageInfo>
   getSessionStatus(): Promise<{ valid: boolean; expiresSoon: boolean }>
   refreshSession(): Promise<AuthResult>

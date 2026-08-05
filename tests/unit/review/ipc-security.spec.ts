@@ -15,7 +15,7 @@ describe('IPC security review', () => {
       .filter((line) => line.startsWith('  ') && line.endsWith(': {'))
       .map((line) => line.trim().slice(0, -3))
     expect(apiDomainKeys).toEqual([
-      'auth', 'account', 'photo', 'previewCache', 'download', 'directBackup', 'sync', 'delete', 'system', 'settings', 'network', 'history',
+      'auth', 'account', 'photo', 'previewCache', 'download', 'directBackup', 'sync', 'delete', 'localMedia', 'system', 'settings', 'network', 'history',
     ])
     expect(preloadSource).toContain("process.env.ICLOUD_SYNC_FAKE_PROVIDER !== '1'")
     expect(preloadSource).not.toMatch(/ipcRenderer\.(send|sendSync)\(/)
