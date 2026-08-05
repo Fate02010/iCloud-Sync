@@ -117,6 +117,10 @@ describe('CloudCatalogCoordinator', () => {
 
     await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2024, cursor: first.nextCursor })
     expect(mocks.local).toHaveBeenLastCalledWith('account-a', expect.anything(), undefined)
+
+    mocks.state.mockReturnValue({ id: 'new-scan', accountId: 'account-a', scope: { type: 'library' }, kind: 'full', status: 'completed', cursor: null, boundary: null, scanned: 2, indexed: 2, errorCode: null, startedAt: '', completedAt: '' })
+    await mocks.coordinator.list('account-a', { page: 2, pageSize: 20, year: 2025, cursor: first.nextCursor })
+    expect(mocks.local).toHaveBeenLastCalledWith('account-a', expect.anything(), undefined)
   })
 
   test('cold start indexes and returns the first 20 items as partial', async () => {

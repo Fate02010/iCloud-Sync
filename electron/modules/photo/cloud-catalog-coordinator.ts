@@ -69,9 +69,9 @@ export class CloudCatalogCoordinator {
 
   async list(accountId: string, options: PhotoListOptions): Promise<PhotoListResult> {
     const listOptions = toListOptions(options)
-    const localCursor = parseCursor(options.cursor, accountId, options)
-    const local = this.listLocal(accountId, listOptions, options.page, localCursor)
     const state = this.options.catalogRepo.getState(accountId, scopeFor(options))
+    const localCursor = parseCursor(options.cursor, accountId, options, state?.id)
+    const local = this.listLocal(accountId, listOptions, options.page, localCursor)
     if (state?.status === 'completed' && state.kind === 'full') return this.localResult(local, 'complete', 'local', state, accountId, options)
 
     const fullScan = this.fullActive.get(accountId)
@@ -288,7 +288,7 @@ export class CloudCatalogCoordinator {
     return {
       ...page,
       items: local.items.map(toPhotoMetadata),
-      ...(hasMore && cursor ? { nextCursor: makeCursor(cursor, accountId, options) } : {}),
+      ...(hasMore && cursor ? { nextCursor: makeCursor(cursor, accountId, options, state?.id) } : {}),
       indexedTotal: local.total,
       completeness,
       source,
@@ -325,18 +325,19 @@ interface OpaqueCursor {
   version: 1
   accountId: string
   filter: string
+  scanId?: string
   position: PhotoKeysetCursor
 }
 
-function makeCursor(position: PhotoKeysetCursor, accountId: string, options: PhotoListOptions): string {
-  return Buffer.from(JSON.stringify({ version: 1, accountId, filter: filterKey(options), position } satisfies OpaqueCursor)).toString('base64url')
+function makeCursor(position: PhotoKeysetCursor, accountId: string, options: PhotoListOptions, scanId?: string): string {
+  return Buffer.from(JSON.stringify({ version: 1, accountId, filter: filterKey(options), ...(scanId ? { scanId } : {}), position } satisfies OpaqueCursor)).toString('base64url')
 }
 
-function parseCursor(value: string | undefined, accountId: string, options: PhotoListOptions): PhotoKeysetCursor | undefined {
+function parseCursor(value: string | undefined, accountId: string, options: PhotoListOptions, scanId?: string): PhotoKeysetCursor | undefined {
   if (!value) return undefined
   try {
     const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'))
-    if (!isOpaqueCursor(parsed) || parsed.accountId !== accountId || parsed.filter !== filterKey(options)) return undefined
+    if (!isOpaqueCursor(parsed) || parsed.accountId !== accountId || parsed.filter !== filterKey(options) || parsed.scanId !== scanId) return undefined
     return parsed.position
   } catch {
     return undefined
@@ -349,6 +350,7 @@ function isOpaqueCursor(value: unknown): value is OpaqueCursor {
   return cursor.version === 1
     && typeof cursor.accountId === 'string'
     && typeof cursor.filter === 'string'
+    && (cursor.scanId === undefined || typeof cursor.scanId === 'string')
     && Boolean(cursor.position)
     && typeof cursor.position?.remoteId === 'string'
     && (typeof cursor.position?.takenAt === 'string' || cursor.position?.takenAt === null)
