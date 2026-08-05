@@ -217,6 +217,26 @@ describe('CloudCatalogCoordinator', () => {
     expect(mocks.page).toHaveBeenCalledWith('account-a', expect.objectContaining({ limit: 20 }))
   })
 
+  test('stops ranked scans after crossing the target date range', async () => {
+    const mocks = makeCoordinator()
+    const items = [
+      ...Array.from({ length: 5 }, (_, index) => ({ ...photo(index), takenAt: `2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z` })),
+      ...Array.from({ length: 5 }, (_, index) => ({ ...photo(index + 5), takenAt: `2025-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z` })),
+      ...Array.from({ length: 40 }, (_, index) => ({ ...photo(index + 10), takenAt: `2024-01-${String((index % 28) + 1).padStart(2, '0')}T00:00:00.000Z` })),
+    ]
+    mocks.capabilities.mockResolvedValue({ nativeDateRange: false, rankedDateSeek: true, direction: 'descending' })
+    mocks.page.mockImplementation(async (_accountId: string, request: { cursor?: string; limit: number }) => {
+      const start = Number(request.cursor ?? 0)
+      const slice = items.slice(start, start + request.limit)
+      return { items: slice, ...(start + request.limit < items.length ? { nextCursor: String(start + request.limit) } : {}) }
+    })
+
+    await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2025 })
+
+    const lastProgress = mocks.updateProgress.mock.calls.at(-1)?.[2] as { scanned: number } | undefined
+    expect(lastProgress?.scanned).toBe(20)
+  })
+
   test('restarts a running full scan from the safe boundary', async () => {
     const mocks = makeCoordinator()
     mocks.state.mockReturnValue({

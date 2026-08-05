@@ -247,7 +247,16 @@ export class CloudCatalogCoordinator {
       }
     }
 
-    await this.consumeTargeted(request, run, request.options, String(Math.max(0, low - 2)), undefined)
+    await this.consumeTargeted(
+      request,
+      run,
+      request.options,
+      String(Math.max(0, low - 2)),
+      undefined,
+      capabilities.direction === 'ascending'
+        ? { direction: 'ascending', boundary: rankUpperBoundary(request.options) }
+        : { direction: 'descending', boundary: rankLowerBoundary(request.options) },
+    )
   }
 
   private async consumeTargeted(
@@ -256,6 +265,7 @@ export class CloudCatalogCoordinator {
     options: PhotoListOptions,
     initialCursor?: string,
     remoteOptions?: PhotoListOptions,
+    stopAt?: { direction: CatalogCapabilities['direction']; boundary?: number },
   ): Promise<void> {
     let cursor = initialCursor
     const limit = COLD_START_SIZE
@@ -276,7 +286,12 @@ export class CloudCatalogCoordinator {
       })
       this.options.catalogRepo.updateProgress(request.accountId, run.id, { cursor: page.nextCursor ?? cursor, scanned: run.scannedCount, indexed: run.indexedCount })
       matchedCount += items.length
-      if (matchedCount >= COLD_START_SIZE || !page.nextCursor) break
+      const crossedBoundary = stopAt?.boundary !== undefined && page.items.some(item => {
+        const timestamp = Date.parse(item.takenAt)
+        if (Number.isNaN(timestamp)) return false
+        return stopAt.direction === 'ascending' ? timestamp > stopAt.boundary! : timestamp < stopAt.boundary!
+      })
+      if (matchedCount >= COLD_START_SIZE || crossedBoundary || !page.nextCursor) break
       cursor = page.nextCursor
     }
   }
@@ -576,6 +591,24 @@ function rankBoundary(options: PhotoListOptions, direction: CatalogCapabilities[
       : Date.UTC(options.year, options.month === undefined ? 11 : options.month, 0, 23, 59, 59, 999)
   const boundary = direction === 'ascending' ? (from ?? to) : (to ?? from)
   return boundary !== undefined && !Number.isNaN(boundary) ? boundary : undefined
+}
+
+function rankLowerBoundary(options: PhotoListOptions): number | undefined {
+  const value = options.dateFrom
+    ? Date.parse(options.dateFrom)
+    : options.year === undefined
+      ? undefined
+      : Date.UTC(options.year, options.month === undefined ? 0 : options.month - 1, 1)
+  return value !== undefined && !Number.isNaN(value) ? value : undefined
+}
+
+function rankUpperBoundary(options: PhotoListOptions): number | undefined {
+  const value = options.dateTo
+    ? Date.parse(options.dateTo)
+    : options.year === undefined
+      ? undefined
+      : Date.UTC(options.year, options.month === undefined ? 11 : options.month, 0, 23, 59, 59, 999)
+  return value !== undefined && !Number.isNaN(value) ? value : undefined
 }
 
 function makeSnapshot(accountId: string, run: ScanRun, status: CatalogSnapshot['status'], scope: CatalogScope, errorCode?: string): CatalogScanSnapshot {
