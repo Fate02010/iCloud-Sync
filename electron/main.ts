@@ -25,6 +25,7 @@ import { SettingsRepository } from '@electron/database/repositories/settings-rep
 import { GlobalSettingsRepository } from '@electron/database/repositories/global-settings-repo'
 import { DownloadHistoryRepository } from '@electron/database/repositories/download-history-repo'
 import { AlbumRepository } from '@electron/database/repositories/album-repo'
+import { CatalogRepository } from '@electron/database/repositories/catalog-repo'
 import { PhotoIndexRepository } from '@electron/database/repositories/photo-index-repo'
 import { EncryptedSecretRepository } from '@electron/database/repositories/encrypted-secret-repo'
 import { SyncProfileRepository } from '@electron/database/repositories/sync-profile-repo'
@@ -61,6 +62,7 @@ import { EmbeddedEngineClientError, LoopbackEmbeddedEngineClient } from '@electr
 import type { EmbeddedAuthorizationFailure, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
 import { EmbeddedEngineProvider } from '@electron/platform/embedded-engine-provider'
 import { PhotoService } from '@electron/modules/photo/photo-service'
+import { CloudCatalogCoordinator } from '@electron/modules/photo/cloud-catalog-coordinator'
 import { DownloadEngine } from '@electron/modules/download/download-engine'
 import { FileWriter } from '@electron/modules/download/file-writer'
 import { IcloudPdBackupAgent } from '@electron/modules/download/direct-backup-agent'
@@ -994,6 +996,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   const downloadHistoryRepo = new DownloadHistoryRepository(db)
   const albumRepo = new AlbumRepository(db)
   const photoIndexRepo = new PhotoIndexRepository(db)
+  const catalogRepo = new CatalogRepository(db)
   const encryptedSecretRepo = new EncryptedSecretRepository(db)
   const syncProfileRepo = new SyncProfileRepository(db)
   const syncRunRepo = new SyncRunRepository(db)
@@ -1125,11 +1128,28 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
     syncManager = createFakeSyncManager(sendEvent, syncProfileRepo, syncRunRepo)
     deleteManager = createFakeDeleteManager(fakeProvider, sendEvent)
   } else {
+    const catalog = new CloudCatalogCoordinator({
+      provider,
+      photoRepo: photoIndexRepo,
+      catalogRepo,
+      reconcileFullScan: (accountId, scanId) => {
+        db.prepare(
+          `UPDATE photo_index
+           SET remote_deleted = 1, updated_at = datetime('now')
+           WHERE account_id = ? AND (last_seen_full_scan_id IS NULL OR last_seen_full_scan_id != ?)`,
+        ).run(accountId, scanId)
+      },
+      logger: {
+        debug: (message, fields) => logger.debug(message, fields),
+        warn: (message, fields) => logger.warn(message, fields),
+      },
+    })
     const photos = new PhotoService({
       photoRepo: photoIndexRepo,
       albumRepo,
       provider,
       previewCache,
+      coordinator: catalog,
     })
     const engine = new DownloadEngine({
       store: downloadHistoryRepo,

@@ -43,6 +43,9 @@ export class PhotoService {
     accountId: string,
     options: PhotoListOptions,
   ): Promise<PaginatedResult<PhotoMetadata>> {
+    if (this.options.coordinator) {
+      return await this.options.coordinator.list(accountId, options)
+    }
     const listOptions: ListOptions = {
       page: options.page,
       pageSize: options.pageSize || DEFAULT_PAGE_SIZE,

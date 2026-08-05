@@ -25,6 +25,30 @@ import type {
 } from '@electron/database/repositories/album-repo'
 import type { PreviewCache } from '@electron/utils/preview-cache'
 
+export interface CatalogSnapshot {
+  status: 'idle' | 'locating' | 'partial' | 'scanning' | 'paused' | 'failed' | 'complete'
+  strategy: 'local' | 'native-date-range' | 'ranked-date-seek' | 'sequential'
+  scope: string
+  indexedCount: number
+  scannedCount: number
+  totalCount?: number
+  updatedAt?: string
+  errorCode?: string
+}
+
+export interface PhotoListResult {
+  items: PhotoMetadata[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+  nextCursor?: string
+  indexedTotal: number
+  completeness: 'complete' | 'partial'
+  source: 'local' | 'cold-start' | 'targeted'
+  catalog: CatalogSnapshot
+}
+
 /** 照片筛选条件；与 PhotoListOptions 的非分页字段对齐。 */
 export interface PhotoFilter {
   type?: 'photo' | 'video'
@@ -39,6 +63,9 @@ export interface PhotoServiceOptions {
   albumRepo: Pick<AlbumRepository, 'upsert' | 'list'>
   provider: Pick<ICloudProvider, 'getPhotoList' | 'getPhotoPage' | 'getAlbumList' | 'getThumbnail'>
   previewCache: PreviewCache
+  coordinator?: {
+    list(accountId: string, options: import('@shared/ipc-types').PhotoListOptions): Promise<PhotoListResult>
+  }
 }
 
 /** 远端 PhotoMetadata → 本地 PhotoIndexInput（用于 upsert）。 */
