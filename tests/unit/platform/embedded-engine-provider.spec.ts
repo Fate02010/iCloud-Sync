@@ -167,9 +167,9 @@ describe('EmbeddedEngineProvider', () => {
       accountId => accountId === 'account-secret' ? 'apple-account' : undefined,
       {
         logger: {
-          info: (message, fields) => records.push({ message, fields }),
-          warn: (message, fields) => records.push({ message, fields }),
-          debug: (message, fields) => records.push({ message, fields }),
+          info: (message, ...args) => records.push({ message, fields: args[0] as Record<string, unknown> | undefined }),
+          warn: (message, ...args) => records.push({ message, fields: args[0] as Record<string, unknown> | undefined }),
+          debug: (message, ...args) => records.push({ message, fields: args[0] as Record<string, unknown> | undefined }),
           error: () => undefined,
         },
         now: (() => {

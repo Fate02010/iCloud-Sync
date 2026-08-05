@@ -185,12 +185,13 @@ export class CloudCatalogCoordinator {
     try {
       if (capabilities.nativeDateRange && this.options.provider.getCatalogPage && hasDateFilter) {
         run.strategy = 'native-date-range'
-        await this.consumeTargeted(request, run, request.options, initialCursor)
+        await this.consumeTargeted(request, run, request.options, initialCursor, request.options)
+      } else if (capabilities.rankedDateSeek && hasDateFilter && !initialCursor
+        && this.options.provider.getCatalogPage && this.options.provider.getCatalogCount) {
+        run.strategy = 'ranked-date-seek'
+        await this.consumeRanked(request, run, capabilities)
       } else {
-        // Catalog count is scope-wide, while the page request may be filtered.
-        // Without a separately verified filtered-count contract, rank seeking
-        // cannot prove a lower bound and must fall back to a correct scan.
-        await this.consumeTargeted(request, run, request.options, initialCursor)
+        await this.consumeTargeted(request, run, request.options, initialCursor, request.options)
       }
       if (this.isTargetedCancelled(request.accountId)) throw new Error('catalog_cancelled')
       this.options.catalogRepo.completeScan(request.accountId, run.id)
@@ -215,13 +216,53 @@ export class CloudCatalogCoordinator {
     return { source: run.strategy === 'sequential' ? 'cold-start' : 'targeted', catalog: snapshot, state: this.options.catalogRepo.getState(request.accountId, request.scope) }
   }
 
-  private async consumeTargeted(request: TargetedRequest, run: ScanRun, options: PhotoListOptions, initialCursor?: string): Promise<void> {
+  private async consumeRanked(request: TargetedRequest, run: ScanRun, capabilities: CatalogCapabilities): Promise<void> {
+    const count = await this.withRetry(() => this.options.provider.getCatalogCount!(request.accountId, request.scope))
+    run.totalCount = count
+    const boundary = rankBoundary(request.options, capabilities.direction)
+    if (!boundary || count <= 0) {
+      run.strategy = 'sequential'
+      await this.consumeTargeted(request, run, request.options, undefined, request.options)
+      return
+    }
+
+    let low = 0
+    let high = count
+    while (low < high && !this.isTargetedCancelled(request.accountId)) {
+      const rank = Math.floor((low + high) / 2)
+      const page = await this.fetchCatalogPage(request, String(rank), 1, run.strategy, undefined)
+      const timestamp = page.items[0]?.takenAt
+      if (!timestamp || Number.isNaN(Date.parse(timestamp))) {
+        run.strategy = 'sequential'
+        await this.consumeTargeted(request, run, request.options, undefined, request.options)
+        return
+      }
+      const timestampMs = Date.parse(timestamp)
+      if (capabilities.direction === 'ascending') {
+        if (timestampMs < boundary) low = rank + 1
+        else high = rank
+      } else {
+        if (timestampMs > boundary) low = rank + 1
+        else high = rank
+      }
+    }
+
+    await this.consumeTargeted(request, run, request.options, String(Math.max(0, low - 2)), undefined)
+  }
+
+  private async consumeTargeted(
+    request: TargetedRequest,
+    run: ScanRun,
+    options: PhotoListOptions,
+    initialCursor?: string,
+    remoteOptions?: PhotoListOptions,
+  ): Promise<void> {
     let cursor = initialCursor
     const limit = COLD_START_SIZE
     let matchedCount = 0
     while (!this.isTargetedCancelled(request.accountId)) {
-      const page = await this.fetchCatalogPage(request, cursor, limit, run.strategy)
-      const items = page.items.filter(item => matchesDate(item, options))
+      const page = await this.fetchCatalogPage(request, cursor, limit, run.strategy, remoteOptions)
+      const items = page.items.filter(item => matchesOptions(item, options))
       const writeStartedAt = this.now()
       for (const item of page.items) {
         this.upsert(request.accountId, item)
@@ -299,8 +340,8 @@ export class CloudCatalogCoordinator {
     }
   }
 
-  private async fetchCatalogPage(request: TargetedRequest, cursor: string | undefined, limit: number, strategy: CatalogSnapshot['strategy']): Promise<RemoteCursorPage> {
-    return await this.fetchPage(request.accountId, request.scope, cursor, limit, request.options, strategy)
+  private async fetchCatalogPage(request: TargetedRequest, cursor: string | undefined, limit: number, strategy: CatalogSnapshot['strategy'], options = request.options): Promise<RemoteCursorPage> {
+    return await this.fetchPage(request.accountId, request.scope, cursor, limit, options, strategy)
   }
 
   private async fetchPage(accountId: string, scope: CatalogScope, cursor: string | undefined, limit: number, options?: PhotoListOptions, strategy: CatalogSnapshot['strategy'] = 'sequential'): Promise<RemoteCursorPage> {
@@ -511,7 +552,8 @@ function dateRangeFor(options: PhotoListOptions): Pick<NonNullable<CatalogPageRe
   }
 }
 
-function matchesDate(item: PhotoMetadata, options: PhotoListOptions): boolean {
+function matchesOptions(item: PhotoMetadata, options: PhotoListOptions): boolean {
+  if (options.type && options.type !== 'all' && item.fileType !== options.type) return false
   const time = Date.parse(item.takenAt)
   if (Number.isNaN(time)) return false
   if (options.dateFrom && time < Date.parse(options.dateFrom)) return false
@@ -519,6 +561,21 @@ function matchesDate(item: PhotoMetadata, options: PhotoListOptions): boolean {
   if (options.year !== undefined && new Date(time).getUTCFullYear() !== options.year) return false
   if (options.month !== undefined && new Date(time).getUTCMonth() + 1 !== options.month) return false
   return true
+}
+
+function rankBoundary(options: PhotoListOptions, direction: CatalogCapabilities['direction']): number | undefined {
+  const from = options.dateFrom
+    ? Date.parse(options.dateFrom)
+    : options.year === undefined
+      ? undefined
+      : Date.UTC(options.year, options.month === undefined ? 0 : options.month - 1, 1)
+  const to = options.dateTo
+    ? Date.parse(options.dateTo)
+    : options.year === undefined
+      ? undefined
+      : Date.UTC(options.year, options.month === undefined ? 11 : options.month, 0, 23, 59, 59, 999)
+  const boundary = direction === 'ascending' ? (from ?? to) : (to ?? from)
+  return boundary !== undefined && !Number.isNaN(boundary) ? boundary : undefined
 }
 
 function makeSnapshot(accountId: string, run: ScanRun, status: CatalogSnapshot['status'], scope: CatalogScope, errorCode?: string): CatalogScanSnapshot {

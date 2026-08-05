@@ -205,15 +205,16 @@ describe('CloudCatalogCoordinator', () => {
     )
   })
 
-  test('falls back to sequential scanning when rank capabilities lack filtered-count proof', async () => {
+  test('uses verified rank seeking before consuming the target window', async () => {
     const mocks = makeCoordinator()
     mocks.capabilities.mockResolvedValue({ nativeDateRange: false, rankedDateSeek: true, direction: 'descending' })
 
     const result = await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2025 })
 
-    expect(result.catalog.strategy).toBe('sequential')
-    expect(mocks.count).not.toHaveBeenCalled()
-    expect(mocks.page).toHaveBeenCalledWith('account-a', expect.objectContaining({ cursor: undefined, limit: 20 }))
+    expect(result.catalog.strategy).toBe('ranked-date-seek')
+    expect(mocks.count).toHaveBeenCalledWith('account-a', { type: 'library' })
+    expect(mocks.page).toHaveBeenCalledWith('account-a', expect.objectContaining({ limit: 1 }))
+    expect(mocks.page).toHaveBeenCalledWith('account-a', expect.objectContaining({ limit: 20 }))
   })
 
   test('restarts a running full scan from the safe boundary', async () => {
