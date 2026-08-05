@@ -208,6 +208,8 @@ export interface PhotoListOptions {
   dateTo?: string
   type?: 'photo' | 'video' | 'all'
   albumId?: string
+  /** Opaque, account/filter-bound continuation cursor returned by photo.list. */
+  cursor?: string
 }
 
 export interface PhotoMetadata {
@@ -253,6 +255,22 @@ export interface PaginatedResult<T> {
   page: number
   pageSize: number
   totalPages: number
+  nextCursor?: string
+  indexedTotal?: number
+  completeness?: 'complete' | 'partial'
+  source?: 'local' | 'cold-start' | 'targeted'
+  catalog?: CatalogSnapshot
+}
+
+export interface CatalogSnapshot {
+  status: 'idle' | 'locating' | 'partial' | 'scanning' | 'paused' | 'failed' | 'complete'
+  strategy: 'local' | 'native-date-range' | 'ranked-date-seek' | 'sequential'
+  scope: string
+  indexedCount: number
+  scannedCount: number
+  totalCount?: number
+  updatedAt?: string
+  errorCode?: string
 }
 
 export interface DiskSpaceInfo {

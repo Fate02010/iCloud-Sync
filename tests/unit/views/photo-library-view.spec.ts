@@ -76,7 +76,7 @@ describe('PhotoLibraryView', () => {
     const firstPage = mediaItems(20, 0)
     const secondPage = mediaItems(20, 20)
     ;(window.electronAPI.photo.list as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({ items: firstPage, total: 21, page: 1, pageSize: 20, totalPages: 2 })
+      .mockResolvedValueOnce({ items: firstPage, total: 21, page: 1, pageSize: 20, totalPages: 2, nextCursor: 'cursor-1' })
       .mockResolvedValueOnce({ items: secondPage, total: 41, page: 2, pageSize: 20, totalPages: 3 })
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -95,7 +95,29 @@ describe('PhotoLibraryView', () => {
     await wrapper.get('[data-testid="load-more"]').trigger('click')
     await vi.waitFor(() => expect(usePhotoStore().photos).toHaveLength(40))
     expect(usePhotoStore().total).toBe(41)
-    expect(wrapper.get('[data-testid="load-more"]').isVisible()).toBe(true)
+    expect(wrapper.find('[data-testid="load-more"]').exists()).toBe(false)
+  })
+
+  test('keeps load more available for a partial catalog even when indexed total equals the visible items', async () => {
+    const firstPage = mediaItems(20, 0)
+    ;(window.electronAPI.photo.list as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      items: firstPage, total: 20, page: 1, pageSize: 20, totalPages: 1,
+      completeness: 'partial', source: 'cold-start', nextCursor: 'opaque-next',
+    })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAccountStore().currentAccount = {
+      id: 'account-1', appleId: 'test@example.com', displayName: 'Test', status: 'online', isActive: true,
+    }
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(PhotoLibraryView, {
+      global: { plugins: [pinia, router, makeI18n()], stubs: { VirtualScroller: true, PhotoGrid: true, PhotoDetail: true } },
+    })
+
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="load-more"]').isVisible()).toBe(true))
   })
 
   test('clears queued thumbnails when the active account changes', async () => {

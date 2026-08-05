@@ -12,6 +12,7 @@ import type {
   PhotoIndexInput,
   PhotoIndexRepository,
   PhotoIndexRow,
+  PhotoKeysetCursor,
 } from '@electron/database/repositories/photo-index-repo'
 import type { PhotoListOptions, PhotoMetadata, PaginatedResult } from '@shared/ipc-types'
 import { toPhotoIndexInput, toPhotoMetadata } from './photo-types'
@@ -68,9 +69,10 @@ export class CloudCatalogCoordinator {
 
   async list(accountId: string, options: PhotoListOptions): Promise<PhotoListResult> {
     const listOptions = toListOptions(options)
-    const local = this.listLocal(accountId, listOptions, options.page)
+    const localCursor = parseCursor(options.cursor, accountId, options)
+    const local = this.listLocal(accountId, listOptions, options.page, localCursor)
     const state = this.options.catalogRepo.getState(accountId, scopeFor(options))
-    if (state?.status === 'completed' && state.kind === 'full') return this.localResult(local, 'complete', 'local', state)
+    if (state?.status === 'completed' && state.kind === 'full') return this.localResult(local, 'complete', 'local', state, accountId, options)
 
     const fullScan = this.fullActive.get(accountId)
     if (fullScan) {
@@ -79,24 +81,25 @@ export class CloudCatalogCoordinator {
         scan = await fullScan
       } catch (error) {
         this.options.logger?.warn?.('cloud catalog full scan did not complete', { accountId, error: safeErrorCode(error) })
-        const refreshed = this.listLocal(accountId, listOptions, options.page)
-        return this.localResult(refreshed, 'partial', 'local', this.options.catalogRepo.getState(accountId, scopeFor(options)))
+        const refreshed = this.listLocal(accountId, listOptions, options.page, localCursor)
+        return this.localResult(refreshed, 'partial', 'local', this.options.catalogRepo.getState(accountId, scopeFor(options)), accountId, options)
       }
-      const refreshed = this.listLocal(accountId, listOptions, options.page)
+      const refreshed = this.listLocal(accountId, listOptions, options.page, localCursor)
       const refreshedState = this.options.catalogRepo.getState(accountId, scopeFor(options))
       const complete = scan.status === 'complete' && refreshedState?.status === 'completed' && refreshedState.kind === 'full'
-      return this.localResult(refreshed, complete ? 'complete' : 'partial', 'local', refreshedState)
+      return this.localResult(refreshed, complete ? 'complete' : 'partial', 'local', refreshedState, accountId, options)
     }
 
-    if (local.items.length > 0 || options.page > 1) {
-      return this.localResult(local, 'partial', 'local', state)
+    if (local.items.length > 0) {
+      return this.localResult(local, 'partial', 'local', state, accountId, options)
     }
 
     const request: TargetedRequest = { accountId, options, scope: scopeFor(options) }
-    const targeted = await this.runTargetedSingleFlight(accountId, () => this.loadTargeted(request), targetedKey(request))
-    const refreshed = this.listLocal(accountId, listOptions, options.page)
+    const continuation = state?.kind === 'incremental' && state.status === 'completed' ? state.cursor ?? undefined : undefined
+    const targeted = await this.runTargetedSingleFlight(accountId, () => this.loadTargeted(request, continuation), targetedKey(request))
+    const refreshed = this.listLocal(accountId, listOptions, options.page, localCursor)
     return {
-      ...this.localResult(refreshed, 'partial', targeted.source, targeted.state),
+      ...this.localResult(refreshed, 'partial', targeted.source, targeted.state, accountId, options),
       catalog: targeted.catalog,
     }
   }
@@ -127,22 +130,22 @@ export class CloudCatalogCoordinator {
     if (this.fullActive.has(accountId)) this.fullCancelled.add(accountId)
   }
 
-  private async loadTargeted(request: TargetedRequest): Promise<{ source: 'cold-start' | 'targeted'; state?: CatalogState; catalog: CatalogSnapshot }> {
+  private async loadTargeted(request: TargetedRequest, initialCursor?: string): Promise<{ source: 'cold-start' | 'targeted'; state?: CatalogState; catalog: CatalogSnapshot }> {
     const capabilities = await this.capabilities(request.accountId, request.scope)
     const hasDateFilter = request.options.dateFrom !== undefined || request.options.dateTo !== undefined || request.options.year !== undefined
     const run: ScanRun = {
-      id: this.options.catalogRepo.startScan({ accountId: request.accountId, scope: request.scope, kind: 'incremental' }),
+      id: this.options.catalogRepo.startScan({ accountId: request.accountId, scope: request.scope, kind: 'incremental', cursor: initialCursor }),
       strategy: 'sequential', scannedCount: 0, indexedCount: 0,
     }
     try {
       if (capabilities.nativeDateRange && this.options.provider.getCatalogPage && hasDateFilter) {
         run.strategy = 'native-date-range'
-        await this.consumeTargeted(request, run, request.options, undefined)
+        await this.consumeTargeted(request, run, request.options, initialCursor)
       } else {
         // Catalog count is scope-wide, while the page request may be filtered.
         // Without a separately verified filtered-count contract, rank seeking
         // cannot prove a lower bound and must fall back to a correct scan.
-        await this.consumeTargeted(request, run, request.options, undefined)
+        await this.consumeTargeted(request, run, request.options, initialCursor)
       }
       if (this.isTargetedCancelled(request.accountId)) throw new Error('catalog_cancelled')
       this.options.catalogRepo.completeScan(request.accountId, run.id)
@@ -268,16 +271,25 @@ export class CloudCatalogCoordinator {
     return await this.runFullScan(accountId, consumer)
   }
 
-  private listLocal(accountId: string, options: ListOptions, page: number): KeysetPaginatedResult<PhotoIndexRow> | PaginatedResult<PhotoIndexRow> {
-    if (this.options.photoRepo.listKeyset) return this.options.photoRepo.listKeyset(accountId, options)
+  private listLocal(accountId: string, options: ListOptions, page: number, cursor?: PhotoKeysetCursor): KeysetPaginatedResult<PhotoIndexRow> | PaginatedResult<PhotoIndexRow> {
+    if (this.options.photoRepo.listKeyset) return this.options.photoRepo.listKeyset(accountId, options, cursor)
     return this.options.photoRepo.list(accountId, { ...options, page })
   }
 
-  private localResult(local: KeysetPaginatedResult<PhotoIndexRow> | PaginatedResult<PhotoIndexRow>, completeness: 'complete' | 'partial', source: PhotoListResult['source'], state?: CatalogState): PhotoListResult {
+  private localResult(local: KeysetPaginatedResult<PhotoIndexRow> | PaginatedResult<PhotoIndexRow>, completeness: 'complete' | 'partial', source: PhotoListResult['source'], state: CatalogState | undefined, accountId: string, options: PhotoListOptions): PhotoListResult {
     const snapshot = state ? snapshotFromState(state) : {
       status: completeness === 'complete' ? 'complete' : 'partial', strategy: 'local', scope: 'library', indexedCount: local.total, scannedCount: local.total,
     } satisfies CatalogSnapshot
-    return { ...local, items: local.items.map(toPhotoMetadata), indexedTotal: local.total, completeness, source, catalog: snapshot }
+    const { cursor, ...page } = local as KeysetPaginatedResult<PhotoIndexRow>
+    return {
+      ...page,
+      items: local.items.map(toPhotoMetadata),
+      ...(cursor ? { nextCursor: makeCursor(cursor, accountId, options) } : {}),
+      indexedTotal: local.total,
+      completeness,
+      source,
+      catalog: snapshot,
+    }
   }
 
   private upsert(accountId: string, item: PhotoMetadata): void {
@@ -303,6 +315,43 @@ function targetedKey(request: TargetedRequest): string {
     dateFrom: request.options.dateFrom ?? null,
     dateTo: request.options.dateTo ?? null,
   })
+}
+
+interface OpaqueCursor {
+  version: 1
+  accountId: string
+  filter: string
+  position: PhotoKeysetCursor
+}
+
+function makeCursor(position: PhotoKeysetCursor, accountId: string, options: PhotoListOptions): string {
+  return Buffer.from(JSON.stringify({ version: 1, accountId, filter: filterKey(options), position } satisfies OpaqueCursor)).toString('base64url')
+}
+
+function parseCursor(value: string | undefined, accountId: string, options: PhotoListOptions): PhotoKeysetCursor | undefined {
+  if (!value) return undefined
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'))
+    if (!isOpaqueCursor(parsed) || parsed.accountId !== accountId || parsed.filter !== filterKey(options)) return undefined
+    return parsed.position
+  } catch {
+    return undefined
+  }
+}
+
+function isOpaqueCursor(value: unknown): value is OpaqueCursor {
+  if (!value || typeof value !== 'object') return false
+  const cursor = value as Partial<OpaqueCursor>
+  return cursor.version === 1
+    && typeof cursor.accountId === 'string'
+    && typeof cursor.filter === 'string'
+    && Boolean(cursor.position)
+    && typeof cursor.position?.remoteId === 'string'
+    && (typeof cursor.position?.takenAt === 'string' || cursor.position?.takenAt === null)
+}
+
+function filterKey(options: PhotoListOptions): string {
+  return JSON.stringify({ type: options.type ?? 'all', albumId: options.albumId ?? null, year: options.year ?? null, month: options.month ?? null, dateFrom: options.dateFrom ?? null, dateTo: options.dateTo ?? null })
 }
 
 function toListOptions(options: PhotoListOptions): ListOptions {

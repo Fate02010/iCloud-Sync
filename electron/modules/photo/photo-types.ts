@@ -9,6 +9,8 @@
 
 import type {
   Album,
+  CatalogSnapshot,
+  PaginatedResult,
   PhotoDetail,
   PhotoMetadata,
 } from '@shared/ipc-types'
@@ -25,29 +27,14 @@ import type {
 } from '@electron/database/repositories/album-repo'
 import type { PreviewCache } from '@electron/utils/preview-cache'
 
-export interface CatalogSnapshot {
-  status: 'idle' | 'locating' | 'partial' | 'scanning' | 'paused' | 'failed' | 'complete'
-  strategy: 'local' | 'native-date-range' | 'ranked-date-seek' | 'sequential'
-  scope: string
-  indexedCount: number
-  scannedCount: number
-  totalCount?: number
-  updatedAt?: string
-  errorCode?: string
-}
-
-export interface PhotoListResult {
-  items: PhotoMetadata[]
-  total: number
-  page: number
-  pageSize: number
-  totalPages: number
-  nextCursor?: string
+export interface PhotoListResult extends PaginatedResult<PhotoMetadata> {
   indexedTotal: number
   completeness: 'complete' | 'partial'
   source: 'local' | 'cold-start' | 'targeted'
   catalog: CatalogSnapshot
 }
+
+export type { CatalogSnapshot }
 
 /** 照片筛选条件；与 PhotoListOptions 的非分页字段对齐。 */
 export interface PhotoFilter {

@@ -52,5 +52,8 @@ function validatePhotoListOptions(value: unknown): PhotoListOptions {
   const obj = value as PhotoListOptions
   requirePositiveInt(obj.page, 'page', 'photo:invalid_request')
   requirePositiveInt(obj.pageSize, 'pageSize', 'photo:invalid_request')
+  if (obj.cursor !== undefined && (typeof obj.cursor !== 'string' || obj.cursor.length > 4096)) {
+    throw new HandlerError('photo:invalid_request', 'cursor must be a bounded string')
+  }
   return obj
 }

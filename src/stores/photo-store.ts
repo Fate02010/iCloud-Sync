@@ -36,12 +36,16 @@ export const usePhotoStore = defineStore('photo', () => {
   const filter = ref<PhotoFilter | null>(null)
   const currentPage = ref(1)
   const total = ref(0)
+  const nextCursor = ref<string | undefined>(undefined)
+  const completeness = ref<'complete' | 'partial'>('complete')
+  const source = ref<'local' | 'cold-start' | 'targeted'>('local')
+  const catalog = ref<PaginatedResult<PhotoMetadata>['catalog']>(undefined)
   const loading = ref(false)
   const error = ref<string | undefined>(undefined)
   const deleting = ref(false)
   const deleteError = ref<string | undefined>(undefined)
 
-  function buildOptions(accountId: string, page: number, currentFilter: PhotoFilter | null): PhotoListOptions {
+  function buildOptions(accountId: string, page: number, currentFilter: PhotoFilter | null, cursor?: string): PhotoListOptions {
     return {
       accountId,
       page,
@@ -52,11 +56,12 @@ export const usePhotoStore = defineStore('photo', () => {
       month: currentFilter?.month,
       dateFrom: currentFilter?.dateFrom,
       dateTo: currentFilter?.dateTo,
+      cursor,
     }
   }
 
-  async function fetchPage(accountId: string, page: number): Promise<PaginatedResult<PhotoMetadata>> {
-    const options = buildOptions(accountId, page, filter.value)
+  async function fetchPage(accountId: string, page: number, cursor?: string): Promise<PaginatedResult<PhotoMetadata>> {
+    const options = buildOptions(accountId, page, filter.value, cursor)
     return await window.electronAPI.photo.list(options)
   }
 
@@ -66,6 +71,10 @@ export const usePhotoStore = defineStore('photo', () => {
     selectedIds.value = new Set()
     currentPage.value = 1
     total.value = 0
+    nextCursor.value = undefined
+    completeness.value = 'complete'
+    source.value = 'local'
+    catalog.value = undefined
     error.value = undefined
   }
 
@@ -75,9 +84,7 @@ export const usePhotoStore = defineStore('photo', () => {
     loading.value = true
     try {
       const result = await fetchPage(accountId, 1)
-      photos.value = result.items
-      total.value = result.total
-      currentPage.value = 1
+      applyResult(result, false)
     } catch (e) {
       error.value = (e as Error).message
     } finally {
@@ -88,14 +95,12 @@ export const usePhotoStore = defineStore('photo', () => {
   async function loadMore(): Promise<void> {
     if (!currentAccountId.value) return
     if (loading.value) return
-    if (photos.value.length >= total.value) return
+    if (!nextCursor.value) return
     loading.value = true
     try {
       const nextPage = currentPage.value + 1
-      const result = await fetchPage(currentAccountId.value, nextPage)
-      photos.value = [...photos.value, ...result.items]
-      total.value = result.total
-      currentPage.value = nextPage
+      const result = await fetchPage(currentAccountId.value, nextPage, nextCursor.value)
+      applyResult(result, true)
     } catch (e) {
       error.value = (e as Error).message
     } finally {
@@ -131,9 +136,7 @@ export const usePhotoStore = defineStore('photo', () => {
     loading.value = true
     try {
       const result = await fetchPage(currentAccountId.value, 1)
-      photos.value = result.items
-      total.value = result.total
-      currentPage.value = 1
+      applyResult(result, false)
     } catch (e) {
       error.value = (e as Error).message
     } finally {
@@ -147,6 +150,16 @@ export const usePhotoStore = defineStore('photo', () => {
     if (currentAccountId.value) {
       void loadPhotos(currentAccountId.value)
     }
+  }
+
+  function applyResult(result: PaginatedResult<PhotoMetadata>, append: boolean): void {
+    photos.value = append ? [...photos.value, ...result.items] : result.items
+    total.value = result.total
+    currentPage.value = result.page
+    nextCursor.value = result.nextCursor
+    completeness.value = result.completeness ?? 'complete'
+    source.value = result.source ?? 'local'
+    catalog.value = result.catalog
   }
 
   /**
@@ -183,6 +196,10 @@ export const usePhotoStore = defineStore('photo', () => {
     filter,
     currentPage,
     total,
+    nextCursor,
+    completeness,
+    source,
+    catalog,
     loading,
     error,
     deleting,

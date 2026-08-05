@@ -65,6 +65,26 @@ describe('CloudCatalogCoordinator', () => {
     expect(mocks.page).not.toHaveBeenCalled()
   })
 
+  test('binds local continuation cursors to the account and active filters', async () => {
+    const mocks = makeCoordinator()
+    mocks.state.mockReturnValue({ id: 'scan', accountId: 'account-a', scope: { type: 'library' }, kind: 'full', status: 'completed', cursor: null, boundary: null, scanned: 2, indexed: 2, errorCode: null, startedAt: '', completedAt: '' })
+    mocks.local.mockReturnValue({
+      items: [localRow(photo(1))], total: 2, page: 1, pageSize: 20, totalPages: 1,
+      cursor: { takenAt: '2025-01-02T00:00:00.000Z', remoteId: 'r-1' },
+    })
+
+    const first = await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2025 })
+
+    expect(first.nextCursor).toEqual(expect.any(String))
+    await mocks.coordinator.list('account-a', { page: 2, pageSize: 20, year: 2025, cursor: first.nextCursor })
+    expect(mocks.local).toHaveBeenLastCalledWith('account-a', expect.anything(), {
+      takenAt: '2025-01-02T00:00:00.000Z', remoteId: 'r-1',
+    })
+
+    await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2024, cursor: first.nextCursor })
+    expect(mocks.local).toHaveBeenLastCalledWith('account-a', expect.anything(), undefined)
+  })
+
   test('cold start indexes and returns the first 20 items as partial', async () => {
     const mocks = makeCoordinator()
     const result = await mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })

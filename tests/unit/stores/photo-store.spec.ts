@@ -52,7 +52,7 @@ describe('photoStore filters', () => {
 
   test('keeps the latest cloud total after loading another page', async () => {
     list
-      .mockResolvedValueOnce(page(0, 21, 1))
+      .mockResolvedValueOnce({ ...page(0, 21, 1), nextCursor: 'cursor-1' })
       .mockResolvedValueOnce(page(20, 41, 2))
     const store = usePhotoStore()
 
@@ -62,6 +62,20 @@ describe('photoStore filters', () => {
     expect(store.photos).toHaveLength(40)
     expect(store.total).toBe(41)
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 20 }))
+  })
+
+  test('continues only while the catalog returns an opaque next cursor', async () => {
+    list
+      .mockResolvedValueOnce({ ...page(0, 20, 1), completeness: 'partial', nextCursor: 'cursor-1' })
+      .mockResolvedValueOnce({ ...page(20, 40, 2), completeness: 'partial' })
+    const store = usePhotoStore()
+
+    await store.loadPhotos('account-1')
+    await store.loadMore()
+    await store.loadMore()
+
+    expect(list).toHaveBeenNthCalledWith(2, expect.objectContaining({ page: 2, cursor: 'cursor-1' }))
+    expect(list).toHaveBeenCalledTimes(2)
   })
 })
 

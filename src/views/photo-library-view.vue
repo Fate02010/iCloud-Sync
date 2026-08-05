@@ -35,8 +35,8 @@ const detailPhoto = ref<PhotoMetadata | null>(null)
 let offNetworkModeChanged: (() => void) | undefined
 
 const downloadDisabled = computed(() => selection.selectedCount.value === 0)
-const useVirtualMode = computed(() => photoStore.photos.length > 200 || photoStore.total > photoStore.photos.length)
-const canLoadMore = computed(() => !photoStore.loading && photoStore.photos.length < photoStore.total)
+const useVirtualMode = computed(() => photoStore.photos.length > 200 || photoStore.total > photoStore.photos.length || Boolean(photoStore.nextCursor))
+const canLoadMore = computed(() => !photoStore.loading && Boolean(photoStore.nextCursor))
 
 async function loadAlbums(): Promise<void> {
   try {
@@ -153,7 +153,7 @@ async function handleDownload(): Promise<void> {
     </div>
 
     <div v-else-if="photoStore.photos.length === 0" class="empty-state">
-      {{ t('photos.empty') }}
+      {{ photoStore.completeness === 'partial' ? t('photos.loading') : t('photos.empty') }}
     </div>
 
     <template v-else>
