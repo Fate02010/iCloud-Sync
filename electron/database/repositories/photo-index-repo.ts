@@ -33,6 +33,15 @@ export interface PhotoIndexRow {
   updatedAt: string
 }
 
+export interface PhotoKeysetCursor {
+  takenAt: string | null
+  remoteId: string
+}
+
+export type KeysetPaginatedResult<T> = PaginatedResult<T> & {
+  cursor?: PhotoKeysetCursor
+}
+
 export interface PhotoIndexInput {
   id: string
   remoteId: string
@@ -173,6 +182,35 @@ export class PhotoIndexRepository {
     }
   }
 
+  listKeyset(
+    accountId: string,
+    options: ListOptions,
+    cursor?: PhotoKeysetCursor,
+  ): KeysetPaginatedResult<PhotoIndexRow> {
+    const { clause, params } = buildListFilter(accountId, options)
+    const keyset = buildKeysetFilter(cursor)
+    const allParams = [...params, ...keyset.params]
+    const countRow = this.db
+      .prepare(`SELECT COUNT(*) AS total FROM photo_index WHERE ${clause}`)
+      .get(...params) as { total: number }
+    const rows = this.db.prepare(
+      `SELECT * FROM photo_index
+       WHERE ${clause}${keyset.clause}
+       ORDER BY taken_at DESC, remote_id DESC
+       LIMIT ?`,
+    ).all(...allParams, options.pageSize) as PhotoDBRow[]
+    const items = rows.map(mapPhoto)
+    const last = items.at(-1)
+    return {
+      items,
+      total: countRow.total,
+      page: options.page,
+      pageSize: options.pageSize,
+      totalPages: countRow.total === 0 ? 1 : Math.ceil(countRow.total / options.pageSize),
+      cursor: last ? { takenAt: last.takenAt, remoteId: last.remoteId } : undefined,
+    }
+  }
+
   summary(accountId: string): CloudLibrarySummary {
     const row = this.db.prepare(
       `SELECT
@@ -216,6 +254,14 @@ export class PhotoIndexRepository {
       )
       .run(localPath, accountId, id)
   }
+
+  markSeenInFullScan(accountId: string, remoteId: string, scanId: string): void {
+    this.db.prepare(
+      `UPDATE photo_index
+       SET last_seen_full_scan_id = ?, updated_at = datetime('now')
+       WHERE account_id = ? AND remote_id = ?`,
+    ).run(scanId, accountId, remoteId)
+  }
 }
 
 function buildListFilter(
@@ -233,7 +279,21 @@ function buildListFilter(
     params.push(options.type)
   }
   if (options.albumId) {
-    conditions.push('album_id = ?')
+    conditions.push(
+      `(EXISTS (
+          SELECT 1 FROM photo_album_memberships memberships
+          WHERE memberships.account_id = photo_index.account_id
+            AND memberships.photo_remote_id = photo_index.remote_id
+            AND memberships.album_remote_id = ?
+        ) OR (
+          NOT EXISTS (
+            SELECT 1 FROM photo_album_memberships memberships
+            WHERE memberships.account_id = photo_index.account_id
+              AND memberships.photo_remote_id = photo_index.remote_id
+          ) AND album_id = ?
+        ))`,
+    )
+    params.push(options.albumId)
     params.push(options.albumId)
   }
   if (options.year !== undefined) {
@@ -253,4 +313,20 @@ function buildListFilter(
     params.push(options.dateTo)
   }
   return { clause: conditions.join(' AND '), params }
+}
+
+function buildKeysetFilter(cursor?: PhotoKeysetCursor): { clause: string; params: string[] } {
+  if (!cursor) return { clause: '', params: [] }
+  if (cursor.takenAt === null) {
+    return {
+      clause: ' AND taken_at IS NULL AND remote_id < ?',
+      params: [cursor.remoteId],
+    }
+  }
+  return {
+    clause: ` AND (
+      taken_at < ? OR (taken_at = ? AND remote_id < ?) OR taken_at IS NULL
+    )`,
+    params: [cursor.takenAt, cursor.takenAt, cursor.remoteId],
+  }
 }

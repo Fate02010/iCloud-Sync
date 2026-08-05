@@ -61,10 +61,26 @@ describe('database migrations', () => {
     expect(() => runMigrations(db)).not.toThrow()
   })
 
-  test('schema_version is recorded as 5 after bundled migrations', () => {
+  test('schema_version is recorded as 6 after bundled migrations', () => {
     expect(getSchemaVersion(db)).toBe(0)
     runMigrations(db)
-    expect(getSchemaVersion(db)).toBe(5)
+    expect(getSchemaVersion(db)).toBe(6)
+  })
+
+  test('catalog migration adds scan persistence, memberships, and keyset support', () => {
+    runMigrations(db)
+
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>
+    const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as Array<{ name: string }>
+    const photoColumns = db.prepare('PRAGMA table_info(photo_index)').all() as Array<{ name: string }>
+
+    expect(tables.map(table => table.name)).toEqual(expect.arrayContaining(['catalog_scans', 'photo_album_memberships']))
+    expect(indexes.map(index => index.name)).toEqual(expect.arrayContaining([
+      'idx_catalog_scans_account_scope_status',
+      'idx_photo_album_memberships_account_album',
+      'idx_photo_index_account_deleted_taken_remote',
+    ]))
+    expect(photoColumns.map(column => column.name)).toContain('last_seen_full_scan_id')
   })
 
   test('settings migration persists download directory structure', () => {
@@ -104,7 +120,7 @@ describe('database migrations', () => {
 
     const failingMigrations: Migration[] = [
       {
-        version: 6,
+        version: 7,
         description: 'failing migration for rollback test',
         up: `
           CREATE TABLE migration_rollback_probe (id TEXT PRIMARY KEY);
