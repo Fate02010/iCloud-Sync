@@ -263,4 +263,40 @@ describe('CloudCatalogCoordinator', () => {
     expect(reconcile).toHaveBeenCalledTimes(1)
     expect(failing.failScan).toHaveBeenCalled()
   })
+
+  test('emits account-safe performance records for catalog pages and writes', async () => {
+    const records: Array<{ message: string; fields?: Record<string, unknown> }> = []
+    const logger = {
+      debug: (message: string, fields?: Record<string, unknown>) => records.push({ message, fields }),
+      info: (message: string, fields?: Record<string, unknown>) => records.push({ message, fields }),
+      warn: (message: string, fields?: Record<string, unknown>) => records.push({ message, fields }),
+    }
+    const mocks = makeCoordinator({ logger, now: (() => {
+      let value = 100
+      return () => value += 5
+    })() })
+
+    await mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })
+
+    const page = records.find(record => record.message === 'cloud catalog page completed')
+    const write = records.find(record => record.message === 'cloud catalog database page indexed')
+    expect(page?.fields).toMatchObject({
+      operation: 'catalog-page',
+      strategy: 'sequential',
+      scopeType: 'library',
+      outcome: 'success',
+      itemCount: 20,
+      hasNextPage: true,
+    })
+    expect(page?.fields?.durationMs).toEqual(expect.any(Number))
+    expect(write?.fields).toMatchObject({
+      operation: 'catalog-db-write',
+      itemCount: 20,
+      indexedCount: 20,
+    })
+    expect(write?.fields?.durationMs).toEqual(expect.any(Number))
+    const serialized = JSON.stringify(records)
+    expect(serialized).not.toContain('account-a')
+    expect(serialized).toMatch(/accountHash/)
+  })
 })

@@ -15,6 +15,7 @@ import type {
   PhotoKeysetCursor,
 } from '@electron/database/repositories/photo-index-repo'
 import type { PhotoListOptions, PhotoMetadata, PaginatedResult } from '@shared/ipc-types'
+import { hashLogIdentifier } from '@electron/utils/logger'
 import { toPhotoIndexInput, toPhotoMetadata } from './photo-types'
 import type { CatalogSnapshot, PhotoListResult } from './photo-types'
 
@@ -39,7 +40,12 @@ export interface CloudCatalogCoordinatorOptions {
   catalogRepo: Pick<CatalogRepository, 'getState' | 'startScan' | 'updateProgress' | 'completeScan' | 'failScan'>
   reconcileFullScan?: (accountId: string, scanId: string) => void | Promise<void>
   sleep?: (milliseconds: number) => Promise<void>
-  logger?: { debug?: (message: string, fields?: Record<string, unknown>) => void; warn?: (message: string, fields?: Record<string, unknown>) => void }
+  now?: () => number
+  logger?: {
+    debug?: (message: string, fields?: Record<string, unknown>) => void
+    info?: (message: string, fields?: Record<string, unknown>) => void
+    warn?: (message: string, fields?: Record<string, unknown>) => void
+  }
 }
 
 interface TargetedRequest {
@@ -68,9 +74,11 @@ export class CloudCatalogCoordinator {
   private readonly targetedCancelled = new Set<string>()
   private readonly fullCancelled = new Set<string>()
   private readonly sleep: (milliseconds: number) => Promise<void>
+  private readonly now: () => number
 
   constructor(private readonly options: CloudCatalogCoordinatorOptions) {
     this.sleep = options.sleep ?? ((milliseconds) => new Promise(resolve => setTimeout(resolve, milliseconds)))
+    this.now = options.now ?? Date.now
   }
 
   async list(accountId: string, options: PhotoListOptions): Promise<PhotoListResult> {
@@ -86,7 +94,9 @@ export class CloudCatalogCoordinator {
       try {
         scan = await fullScan
       } catch (error) {
-        this.options.logger?.warn?.('cloud catalog full scan did not complete', { accountId, error: safeErrorCode(error) })
+        this.logWarn('cloud catalog full scan did not complete', accountId, {
+          operation: 'catalog-list', outcome: 'failed', errorCode: safeErrorCode(error),
+        })
         const refreshed = this.listLocal(accountId, listOptions, options.page, localCursor)
         return this.localResult(refreshed, 'partial', 'local', this.options.catalogRepo.getState(accountId, scopeFor(options)), accountId, options)
       }
@@ -165,6 +175,7 @@ export class CloudCatalogCoordinator {
   }
 
   private async loadTargeted(request: TargetedRequest, initialCursor?: string): Promise<{ source: 'cold-start' | 'targeted'; state?: CatalogState; catalog: CatalogSnapshot }> {
+    const startedAt = this.now()
     const capabilities = await this.capabilities(request.accountId, request.scope)
     const hasDateFilter = request.options.dateFrom !== undefined || request.options.dateTo !== undefined || request.options.year !== undefined
     const run: ScanRun = {
@@ -183,8 +194,19 @@ export class CloudCatalogCoordinator {
       }
       if (this.isTargetedCancelled(request.accountId)) throw new Error('catalog_cancelled')
       this.options.catalogRepo.completeScan(request.accountId, run.id)
+      this.logInfo('cloud catalog targeted completed', request.accountId, {
+        operation: 'catalog-targeted', strategy: run.strategy, scopeType: request.scope.type,
+        outcome: 'success', durationMs: this.now() - startedAt,
+        scannedCount: run.scannedCount, indexedCount: run.indexedCount,
+      })
     } catch (error) {
-      this.options.catalogRepo.failScan(request.accountId, run.id, safeErrorCode(error))
+      const errorCode = safeErrorCode(error)
+      this.options.catalogRepo.failScan(request.accountId, run.id, errorCode)
+      this.logWarn('cloud catalog targeted failed', request.accountId, {
+        operation: 'catalog-targeted', strategy: run.strategy, scopeType: request.scope.type,
+        outcome: 'failed', durationMs: this.now() - startedAt, errorCode,
+        scannedCount: run.scannedCount, indexedCount: run.indexedCount,
+      })
       throw error
     } finally {
       this.targetedCancelled.delete(request.accountId)
@@ -198,13 +220,19 @@ export class CloudCatalogCoordinator {
     const limit = COLD_START_SIZE
     let matchedCount = 0
     while (!this.isTargetedCancelled(request.accountId)) {
-      const page = await this.fetchCatalogPage(request, cursor, limit)
+      const page = await this.fetchCatalogPage(request, cursor, limit, run.strategy)
       const items = page.items.filter(item => matchesDate(item, options))
+      const writeStartedAt = this.now()
       for (const item of page.items) {
         this.upsert(request.accountId, item)
         run.scannedCount++
         run.indexedCount++
       }
+      this.logDebug('cloud catalog database page indexed', request.accountId, {
+        operation: 'catalog-db-write', strategy: run.strategy, scopeType: request.scope.type,
+        outcome: 'success', durationMs: this.now() - writeStartedAt,
+        itemCount: page.items.length, indexedCount: run.indexedCount,
+      })
       this.options.catalogRepo.updateProgress(request.accountId, run.id, { cursor: page.nextCursor ?? cursor, scanned: run.scannedCount, indexed: run.indexedCount })
       matchedCount += items.length
       if (matchedCount >= COLD_START_SIZE || !page.nextCursor) break
@@ -213,6 +241,7 @@ export class CloudCatalogCoordinator {
   }
 
   private async runFullScan(accountId: string, consumer?: CatalogPageConsumer): Promise<CatalogScanSnapshot> {
+    const startedAt = this.now()
     const scope: CatalogScope = { type: 'library' }
     const previous = this.options.catalogRepo.getState(accountId, scope)
     if (previous?.status === 'running') {
@@ -227,12 +256,18 @@ export class CloudCatalogCoordinator {
     try {
       while (!this.isFullCancelled(accountId)) {
         const page = await this.fetchPage(accountId, scope, cursor, FULL_SCAN_PAGE_SIZE)
+        const writeStartedAt = this.now()
         for (const item of page.items) {
           this.upsert(accountId, item)
           this.options.photoRepo.markSeenInFullScan(accountId, item.remoteId, id)
           run.scannedCount++
           run.indexedCount++
         }
+        this.logDebug('cloud catalog database page indexed', accountId, {
+          operation: 'catalog-db-write', strategy: run.strategy, scopeType: scope.type,
+          outcome: 'success', durationMs: this.now() - writeStartedAt,
+          itemCount: page.items.length, indexedCount: run.indexedCount,
+        })
         this.options.catalogRepo.updateProgress(accountId, id, { cursor: page.nextCursor ?? cursor, scanned: run.scannedCount, indexed: run.indexedCount })
         if (consumer) await consumer(page.items, makeSnapshot(accountId, run, 'scanning', scope))
         if (!page.nextCursor) break
@@ -244,35 +279,81 @@ export class CloudCatalogCoordinator {
       }
       if (this.options.reconcileFullScan) await this.options.reconcileFullScan(accountId, id)
       this.options.catalogRepo.completeScan(accountId, id)
+      this.logInfo('cloud catalog full scan completed', accountId, {
+        operation: 'catalog-full-scan', strategy: run.strategy, scopeType: scope.type,
+        outcome: 'success', durationMs: this.now() - startedAt,
+        scannedCount: run.scannedCount, indexedCount: run.indexedCount,
+      })
       return makeSnapshot(accountId, run, 'complete', scope)
     } catch (error) {
-      this.options.catalogRepo.failScan(accountId, id, safeErrorCode(error))
+      const errorCode = safeErrorCode(error)
+      this.options.catalogRepo.failScan(accountId, id, errorCode)
+      this.logWarn('cloud catalog full scan failed', accountId, {
+        operation: 'catalog-full-scan', strategy: run.strategy, scopeType: scope.type,
+        outcome: 'failed', durationMs: this.now() - startedAt, errorCode,
+        scannedCount: run.scannedCount, indexedCount: run.indexedCount,
+      })
       throw error
     } finally {
       this.fullCancelled.delete(accountId)
     }
   }
 
-  private async fetchCatalogPage(request: TargetedRequest, cursor: string | undefined, limit: number): Promise<RemoteCursorPage> {
-    return await this.fetchPage(request.accountId, request.scope, cursor, limit, request.options)
+  private async fetchCatalogPage(request: TargetedRequest, cursor: string | undefined, limit: number, strategy: CatalogSnapshot['strategy']): Promise<RemoteCursorPage> {
+    return await this.fetchPage(request.accountId, request.scope, cursor, limit, request.options, strategy)
   }
 
-  private async fetchPage(accountId: string, scope: CatalogScope, cursor: string | undefined, limit: number, options?: PhotoListOptions): Promise<RemoteCursorPage> {
-    if (this.options.provider.getCatalogPage) {
-      return await this.withRetry(() => this.options.provider.getCatalogPage!(accountId, {
-        scope, cursor, limit, filters: options ? filtersFor(options) : undefined,
-      } as CatalogPageRequest))
+  private async fetchPage(accountId: string, scope: CatalogScope, cursor: string | undefined, limit: number, options?: PhotoListOptions, strategy: CatalogSnapshot['strategy'] = 'sequential'): Promise<RemoteCursorPage> {
+    const startedAt = this.now()
+    try {
+      let page: RemoteCursorPage
+      if (this.options.provider.getCatalogPage) {
+        page = await this.withRetry(() => this.options.provider.getCatalogPage!(accountId, {
+          scope, cursor, limit, filters: options ? filtersFor(options) : undefined,
+        } as CatalogPageRequest))
+      } else if (this.options.provider.getCursorPage) {
+        page = await this.withRetry(() => this.options.provider.getCursorPage!(accountId, cursor, limit))
+      } else {
+        const numericCursor = cursor ? Number(cursor) : 0
+        const pageNumber = Number.isSafeInteger(numericCursor) && numericCursor >= 0 ? Math.floor(numericCursor / limit) + 1 : 1
+        const items = await this.withRetry(() => this.options.provider.getPhotoList(accountId, { ...(options ?? { page: pageNumber, pageSize: limit }), page: pageNumber, pageSize: limit, accountId }))
+        page = { items, ...(items.length === limit ? { nextCursor: String(pageNumber * limit) } : {}) }
+      }
+      this.logDebug('cloud catalog page completed', accountId, {
+        operation: 'catalog-page', strategy, scopeType: scope.type, outcome: 'success',
+        durationMs: this.now() - startedAt, itemCount: page.items.length,
+        hasNextPage: Boolean(page.nextCursor),
+      })
+      return page
+    } catch (error) {
+      this.logWarn('cloud catalog page failed', accountId, {
+        operation: 'catalog-page', strategy, scopeType: scope.type, outcome: 'failed',
+        durationMs: this.now() - startedAt, errorCode: safeErrorCode(error),
+      })
+      throw error
     }
-    if (this.options.provider.getCursorPage) return await this.withRetry(() => this.options.provider.getCursorPage!(accountId, cursor, limit))
-    const numericCursor = cursor ? Number(cursor) : 0
-    const pageNumber = Number.isSafeInteger(numericCursor) && numericCursor >= 0 ? Math.floor(numericCursor / limit) + 1 : 1
-    const page = await this.withRetry(() => this.options.provider.getPhotoList(accountId, { ...(options ?? { page: pageNumber, pageSize: limit }), page: pageNumber, pageSize: limit, accountId }))
-    return { items: page, ...(page.length === limit ? { nextCursor: String(pageNumber * limit) } : {}) }
   }
 
   private async capabilities(accountId: string, scope: CatalogScope): Promise<CatalogCapabilities> {
-    if (this.options.provider.getCatalogCapabilities) return await this.withRetry(() => this.options.provider.getCatalogCapabilities!(accountId, scope))
-    return { nativeDateRange: false, rankedDateSeek: false, direction: 'unknown' }
+    const startedAt = this.now()
+    if (!this.options.provider.getCatalogCapabilities) {
+      return { nativeDateRange: false, rankedDateSeek: false, direction: 'unknown' }
+    }
+    try {
+      const capabilities = await this.withRetry(() => this.options.provider.getCatalogCapabilities!(accountId, scope))
+      this.logDebug('cloud catalog capability probe completed', accountId, {
+        operation: 'catalog-capability-probe', scopeType: scope.type, outcome: 'success',
+        durationMs: this.now() - startedAt, nativeDateRange: capabilities.nativeDateRange,
+        rankedDateSeek: capabilities.rankedDateSeek, direction: capabilities.direction,
+      })
+      return capabilities
+    } catch (error) {
+      this.logWarn('cloud catalog capability probe failed', accountId, {
+        operation: 'catalog-capability-probe', scopeType: scope.type, outcome: 'failed',
+        durationMs: this.now() - startedAt, errorCode: safeErrorCode(error),
+      })
+      throw error
+    }
   }
 
   private async withRetry<T>(operation: () => Promise<T>): Promise<T> {
@@ -338,6 +419,22 @@ export class CloudCatalogCoordinator {
   private isTargetedCancelled(accountId: string): boolean { return this.targetedCancelled.has(accountId) }
 
   private isFullCancelled(accountId: string): boolean { return this.fullCancelled.has(accountId) }
+
+  private logDebug(message: string, accountId: string, fields: Record<string, unknown>): void {
+    this.options.logger?.debug?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+  }
+
+  private logInfo(message: string, accountId: string, fields: Record<string, unknown>): void {
+    this.options.logger?.info?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+  }
+
+  private logWarn(message: string, accountId: string, fields: Record<string, unknown>): void {
+    this.options.logger?.warn?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+  }
+
+  private accountFields(accountId: string): Record<string, string> {
+    return { accountHash: hashLogIdentifier(accountId) }
+  }
 }
 
 function scopeFor(options: PhotoListOptions): CatalogScope {
@@ -439,4 +536,7 @@ function snapshotFromState(state: CatalogState): CatalogSnapshot {
   }
 }
 
-function safeErrorCode(error: unknown): string { return error instanceof Error && error.name ? error.name : 'catalog_request_failed' }
+function safeErrorCode(error: unknown): string {
+  const value = error instanceof Error && error.name ? error.name : 'catalog_request_failed'
+  return /^[a-z0-9:_-]{1,64}$/i.test(value) ? value : 'catalog_request_failed'
+}

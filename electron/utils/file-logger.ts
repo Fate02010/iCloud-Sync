@@ -11,6 +11,7 @@ const SAFE_STRING_KEYS = new Set([
   'module',
   'operation',
   'accountId',
+  'accountHash',
   'requestId',
   'hostname',
   'method',
@@ -18,6 +19,13 @@ const SAFE_STRING_KEYS = new Set([
   'errorCode',
   'code',
   'networkMode',
+  'strategy',
+  'scopeType',
+  'direction',
+  'status',
+  'scanKind',
+  'provider',
+  'source',
 ])
 
 export interface FileLoggerOptions {

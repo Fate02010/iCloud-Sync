@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 /**
  * 日志模块：定义 Logger 接口并提供默认的 ConsoleLogger 实现。
  *
@@ -34,6 +36,12 @@ const SENSITIVE_KEYS = [
   'localpath',
   'url',
   '2fa',
+  'remoteid',
+  'remoteidentifier',
+  'photoid',
+  'albumid',
+  'signedurl',
+  'signature',
 ] as const
 
 const REDACTED = '[REDACTED]'
@@ -56,6 +64,14 @@ export function redact(value: unknown, depth = 0): unknown {
     return out
   }
   return value
+}
+
+/**
+ * Returns a short one-way identifier for correlating account-scoped diagnostics.
+ * Account IDs, Apple IDs and other identity values must never be logged directly.
+ */
+export function hashLogIdentifier(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 16)
 }
 
 /** Logger 接口：实现方必须保证不记录 token / cookie / 密码 / 完整 Apple API header。 */

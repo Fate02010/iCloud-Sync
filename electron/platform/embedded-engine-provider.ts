@@ -1,12 +1,26 @@
 import type { Album, AuthResult, PhotoListOptions, PhotoMetadata, StorageInfo } from '@shared/ipc-types'
 import type { CatalogCapabilities, CatalogPageRequest, CatalogScope, ICloudProvider, RemoteCursorPage, RemotePhotoPage } from './icloud-provider'
 import type { CloudFilters, EmbeddedEngineClient } from '@electron/modules/engine/engine-types'
+import type { Logger } from '@electron/utils/logger'
+import { hashLogIdentifier } from '@electron/utils/logger'
+
+export interface EmbeddedEngineProviderOptions {
+  logger?: Logger
+  now?: () => number
+}
 
 export class EmbeddedEngineProvider implements ICloudProvider {
+  private readonly logger?: Logger
+  private readonly now: () => number
+
   constructor(
     private readonly getClient: () => Promise<EmbeddedEngineClient>,
     private readonly appleIdForAccount: (accountId: string) => string | undefined,
-  ) {}
+    options: EmbeddedEngineProviderOptions = {},
+  ) {
+    this.logger = options.logger
+    this.now = options.now ?? Date.now
+  }
 
   async authenticate(): Promise<AuthResult> {
     return { status: 'not_authenticated', error: { code: 'auth:browser_required', message: 'complete authorization in the browser' } }
@@ -34,35 +48,45 @@ export class EmbeddedEngineProvider implements ICloudProvider {
     }
   }
   async getCatalogCount(accountId: string, scope: CatalogScope): Promise<number> {
-    return (await this.catalogClient(accountId, scope)).countMedia(filtersForScope(scope))
+    return await this.runCatalog(accountId, scope, 'catalog-count', async () => {
+      return await (await this.catalogClient(accountId, scope)).countMedia(filtersForScope(scope))
+    }, count => ({ itemCount: count }))
   }
   async getCatalogPage(accountId: string, request: CatalogPageRequest): Promise<RemoteCursorPage> {
-    const page = await (await this.catalogClient(accountId, request.scope)).listMedia({
-      cursor: request.cursor,
-      limit: request.limit,
-      filters: { ...request.filters, ...filtersForScope(request.scope) },
-    })
-    return {
-      items: page.items.map(item => toPhotoMetadata(item, request.scope.type === 'album' ? request.scope.id : undefined)),
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-    }
+    return await this.runCatalog(accountId, request.scope, 'catalog-page', async () => {
+      const page = await (await this.catalogClient(accountId, request.scope)).listMedia({
+        cursor: request.cursor,
+        limit: request.limit,
+        filters: { ...request.filters, ...filtersForScope(request.scope) },
+      })
+      return {
+        items: page.items.map(item => toPhotoMetadata(item, request.scope.type === 'album' ? request.scope.id : undefined)),
+        ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+      }
+    }, page => ({ itemCount: page.items.length, hasNextPage: Boolean(page.nextCursor) }))
   }
   async getCatalogCapabilities(accountId: string, scope: CatalogScope): Promise<CatalogCapabilities> {
-    const client = await this.catalogClient(accountId, scope)
     try {
-      const count = await client.countMedia(filtersForScope(scope))
-      if (count < 2) return unavailableCatalogCapabilities()
-      const ranks = [...new Set([0, Math.floor((count - 1) / 2), count - 1])]
-      const samples = await Promise.all(ranks.map(async cursor => {
-        const page = await client.listMedia({ cursor: String(cursor), limit: 1, filters: filtersForScope(scope) })
-        return page.items[0]?.createdAt
+      return await this.runCatalog(accountId, scope, 'catalog-capability-probe', async () => {
+        const client = await this.catalogClient(accountId, scope)
+        const count = await client.countMedia(filtersForScope(scope))
+        if (count < 2) return unavailableCatalogCapabilities()
+        const ranks = [...new Set([0, Math.floor((count - 1) / 2), count - 1])]
+        const samples = await Promise.all(ranks.map(async cursor => {
+          const page = await client.listMedia({ cursor: String(cursor), limit: 1, filters: filtersForScope(scope) })
+          return page.items[0]?.createdAt
+        }))
+        const direction = monotonicDirection(samples)
+        return {
+          nativeDateRange: false,
+          rankedDateSeek: direction !== 'unknown',
+          direction,
+        }
+      }, capabilities => ({
+        nativeDateRange: capabilities.nativeDateRange,
+        rankedDateSeek: capabilities.rankedDateSeek,
+        direction: capabilities.direction,
       }))
-      const direction = monotonicDirection(samples)
-      return {
-        nativeDateRange: false,
-        rankedDateSeek: direction !== 'unknown',
-        direction,
-      }
     } catch {
       return unavailableCatalogCapabilities()
     }
@@ -79,10 +103,48 @@ export class EmbeddedEngineProvider implements ICloudProvider {
     assertCatalogScope(scope)
     const appleId = this.appleIdForAccount(accountId)
     if (!appleId) throw new Error('catalog account unavailable')
+    const startedAt = this.now()
     const client = await this.getClient()
     const status = await client.authorizationStatus()
-    if (!status.authenticated || status.appleId !== appleId) throw new Error('catalog account mismatch')
+    if (!status.authenticated || status.appleId !== appleId) {
+      this.logger?.warn('embedded catalog session validation failed', {
+        module: 'embedded-provider', operation: 'catalog-session', scopeType: scope.type,
+        accountHash: hashLogIdentifier(accountId), outcome: 'failed',
+        durationMs: this.now() - startedAt, errorCode: 'catalog_account_mismatch',
+      })
+      throw new Error('catalog account mismatch')
+    }
+    this.logger?.debug('embedded catalog session validated', {
+      module: 'embedded-provider', operation: 'catalog-session', scopeType: scope.type,
+      accountHash: hashLogIdentifier(accountId), outcome: 'success', durationMs: this.now() - startedAt,
+    })
     return client
+  }
+
+  private async runCatalog<T>(
+    accountId: string,
+    scope: CatalogScope,
+    operation: string,
+    action: () => Promise<T>,
+    summarize: (value: T) => Record<string, unknown>,
+  ): Promise<T> {
+    const startedAt = this.now()
+    try {
+      const value = await action()
+      this.logger?.info('embedded catalog operation completed', {
+        module: 'embedded-provider', operation, scopeType: scope.type,
+        accountHash: hashLogIdentifier(accountId), outcome: 'success',
+        durationMs: this.now() - startedAt, ...summarize(value),
+      })
+      return value
+    } catch (error) {
+      this.logger?.warn('embedded catalog operation failed', {
+        module: 'embedded-provider', operation, scopeType: scope.type,
+        accountHash: hashLogIdentifier(accountId), outcome: 'failed',
+        durationMs: this.now() - startedAt, errorCode: safeErrorCode(error),
+      })
+      throw error
+    }
   }
 }
 
@@ -138,6 +200,11 @@ function toCloudFilters(options: PhotoListOptions): CloudFilters {
     ...(range.createdAfter ? { createdAfter: range.createdAfter } : {}),
     ...(range.createdBefore ? { createdBefore: range.createdBefore } : {}),
   }
+}
+
+function safeErrorCode(error: unknown): string {
+  const value = error instanceof Error && error.name ? error.name : 'catalog_request_failed'
+  return /^[a-z0-9:_-]{1,64}$/i.test(value) ? value : 'catalog_request_failed'
 }
 
 function dateRangeFor(options: PhotoListOptions): Pick<CloudFilters, 'createdAfter' | 'createdBefore'> {

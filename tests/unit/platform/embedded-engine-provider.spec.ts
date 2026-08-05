@@ -152,4 +152,50 @@ describe('EmbeddedEngineProvider', () => {
       direction: 'unknown',
     })
   })
+
+  test('emits safe catalog timing records without account or media identifiers', async () => {
+    const records: Array<{ message: string; fields?: Record<string, unknown> }> = []
+    const client = {
+      listMedia: vi.fn(async () => ({
+        items: [{ id: 'remote-asset', filename: 'private.jpg', mediaType: 'photo', fileSize: 1, createdAt: '2026-08-01T00:00:00Z' }],
+        nextCursor: 'next',
+      })),
+      authorizationStatus: vi.fn(async () => ({ authenticated: true as const, appleId: 'apple-account', displayName: 'Account' })),
+    }
+    const provider = new EmbeddedEngineProvider(
+      async () => client as never,
+      accountId => accountId === 'account-secret' ? 'apple-account' : undefined,
+      {
+        logger: {
+          info: (message, fields) => records.push({ message, fields }),
+          warn: (message, fields) => records.push({ message, fields }),
+          debug: (message, fields) => records.push({ message, fields }),
+          error: () => undefined,
+        },
+        now: (() => {
+          let value = 10
+          return () => value += 2
+        })(),
+      },
+    )
+
+    await provider.getCatalogPage('account-secret', {
+      scope: { type: 'library' }, cursor: undefined, limit: 20,
+    })
+
+    const operation = records.find(record => record.message === 'embedded catalog operation completed')
+    expect(operation?.fields).toMatchObject({
+      operation: 'catalog-page',
+      scopeType: 'library',
+      outcome: 'success',
+      itemCount: 1,
+      hasNextPage: true,
+    })
+    expect(operation?.fields?.durationMs).toEqual(expect.any(Number))
+    const serialized = JSON.stringify(records)
+    expect(serialized).not.toContain('account-secret')
+    expect(serialized).not.toContain('remote-asset')
+    expect(serialized).not.toContain('private.jpg')
+    expect(serialized).toMatch(/accountHash/)
+  })
 })

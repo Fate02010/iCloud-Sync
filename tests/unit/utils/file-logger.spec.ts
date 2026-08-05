@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import { FileLogger } from '@electron/utils/file-logger'
+import { hashLogIdentifier } from '@electron/utils/logger'
 
 const tempDirs: string[] = []
 
@@ -50,6 +51,26 @@ describe('FileLogger', () => {
       },
     })
     expect(content).not.toContain('must-not-appear')
+  })
+
+  test('persists an account hash while keeping the original identifier out of context', async () => {
+    const logDir = await createLogDir()
+    const accountId = 'account-secret'
+    const logger = new FileLogger({
+      logDir,
+      now: () => new Date('2026-07-31T10:15:30.123Z'),
+    })
+
+    logger.info('catalog page completed', {
+      accountHash: hashLogIdentifier(accountId),
+      operation: 'catalog-page',
+      itemCount: 20,
+    })
+    await logger.flush()
+
+    const content = await readFile(join(logDir, 'app-2026-07-31.log'), 'utf8')
+    expect(content).toContain(hashLogIdentifier(accountId))
+    expect(content).not.toContain(accountId)
   })
 
   test('does not persist debug records unless diagnostics are enabled', async () => {
