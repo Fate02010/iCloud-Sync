@@ -234,6 +234,54 @@ export interface PhotoMetadata {
   localPath?: string
 }
 
+export type LocalMediaStatus = 'unknown' | 'available' | 'missing'
+
+export interface LocalMediaListOptions {
+  page: number
+  pageSize: number
+  status?: LocalMediaStatus | 'all'
+  type?: 'photo' | 'video' | 'all'
+}
+
+export interface LocalMediaItem extends PhotoMetadata {
+  localPath: string
+  localFileStatus: LocalMediaStatus
+  localCheckedAt: string | null
+}
+
+export interface LocalMediaSummary {
+  availableItems: number
+  missingItems: number
+  availableBytes: number
+  lastCheckedAt: string | null
+}
+
+export interface CloudDeleteCapability {
+  canDeleteCloud: boolean
+  reason?: string
+}
+
+export interface LocalMediaFailure {
+  fileId: string
+  code: string
+  message: string
+}
+
+export interface LocalMediaBatchResult {
+  total: number
+  succeeded: string[]
+  failed: LocalMediaFailure[]
+  remoteDeleted: string[]
+  localTrashed: string[]
+}
+
+export interface LocalMediaProgress {
+  operation: 'scan' | 'redownload' | 'clear-records' | 'trash' | 'delete-both'
+  completed: number
+  total: number
+  currentFileId?: string
+}
+
 export interface PhotoDetail extends PhotoMetadata {
   checksum: string
   thumbnailUrl: string

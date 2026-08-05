@@ -23,6 +23,8 @@ function makePhotoRow(overrides: Partial<PhotoIndexRow> = {}): PhotoIndexRow {
     localPath: '/tmp/photo.jpg',
     checksum: null,
     downloaded: true,
+    localFileStatus: 'available',
+    localCheckedAt: '2024-01-01T00:00:00.000Z',
     remoteDeleted: false,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-01T00:00:00.000Z',

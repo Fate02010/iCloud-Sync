@@ -51,6 +51,7 @@ describe('database migrations', () => {
 
     expect(indexNames.has('idx_photo_index_account_taken')).toBe(true)
     expect(indexNames.has('idx_photo_index_account_downloaded')).toBe(true)
+    expect(indexNames.has('idx_photo_index_account_local_status')).toBe(true)
     expect(indexNames.has('idx_photo_index_account_album')).toBe(true)
     expect(indexNames.has('idx_download_tasks_account_status')).toBe(true)
     expect(indexNames.has('idx_download_items_task_status')).toBe(true)
@@ -61,10 +62,10 @@ describe('database migrations', () => {
     expect(() => runMigrations(db)).not.toThrow()
   })
 
-  test('schema_version is recorded as 6 after bundled migrations', () => {
+  test('schema_version is recorded as 7 after bundled migrations', () => {
     expect(getSchemaVersion(db)).toBe(0)
     runMigrations(db)
-    expect(getSchemaVersion(db)).toBe(6)
+    expect(getSchemaVersion(db)).toBe(7)
   })
 
   test('catalog migration adds scan persistence, memberships, and keyset support', () => {
@@ -120,7 +121,7 @@ describe('database migrations', () => {
 
     const failingMigrations: Migration[] = [
       {
-        version: 7,
+        version: 8,
         description: 'failing migration for rollback test',
         up: `
           CREATE TABLE migration_rollback_probe (id TEXT PRIMARY KEY);

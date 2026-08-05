@@ -1,5 +1,11 @@
 import type Database from 'better-sqlite3'
-import type { CloudLibrarySummary, PaginatedResult } from '@shared/ipc-types'
+import type {
+  CloudLibrarySummary,
+  LocalMediaListOptions,
+  LocalMediaStatus,
+  LocalMediaSummary,
+  PaginatedResult,
+} from '@shared/ipc-types'
 
 export interface ListOptions {
   page: number
@@ -28,6 +34,8 @@ export interface PhotoIndexRow {
   localPath: string | null
   checksum: string | null
   downloaded: boolean
+  localFileStatus: LocalMediaStatus
+  localCheckedAt: string | null
   remoteDeleted: boolean
   createdAt: string
   updatedAt: string
@@ -74,6 +82,8 @@ interface PhotoDBRow {
   local_path: string | null
   checksum: string | null
   downloaded: number
+  local_file_status: LocalMediaStatus
+  local_checked_at: string | null
   remote_deleted: number
   created_at: string
   updated_at: string
@@ -85,6 +95,13 @@ interface SummaryDBRow {
   indexed_videos: number
   downloaded_items: number
   downloaded_bytes: number
+}
+
+interface LocalMediaSummaryDBRow {
+  available_items: number
+  missing_items: number
+  available_bytes: number
+  last_checked_at: string | null
 }
 
 function mapPhoto(row: PhotoDBRow): PhotoIndexRow {
@@ -103,6 +120,8 @@ function mapPhoto(row: PhotoDBRow): PhotoIndexRow {
     localPath: row.local_path,
     checksum: row.checksum,
     downloaded: row.downloaded === 1,
+    localFileStatus: row.local_file_status,
+    localCheckedAt: row.local_checked_at,
     remoteDeleted: row.remote_deleted === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -133,10 +152,27 @@ export class PhotoIndexRepository {
           height = excluded.height,
           taken_at = excluded.taken_at,
           album_id = excluded.album_id,
-          local_path = excluded.local_path,
           checksum = excluded.checksum,
-          downloaded = excluded.downloaded,
           remote_deleted = excluded.remote_deleted,
+          local_path = CASE
+            WHEN excluded.downloaded = 1 AND excluded.local_path IS NOT NULL
+              THEN excluded.local_path
+            ELSE photo_index.local_path
+          END,
+          downloaded = CASE
+            WHEN excluded.downloaded = 1 THEN 1
+            ELSE photo_index.downloaded
+          END,
+          local_file_status = CASE
+            WHEN excluded.downloaded = 1 AND excluded.local_path IS NOT NULL
+              THEN 'available'
+            ELSE photo_index.local_file_status
+          END,
+          local_checked_at = CASE
+            WHEN excluded.downloaded = 1 AND excluded.local_path IS NOT NULL
+              THEN datetime('now')
+            ELSE photo_index.local_checked_at
+          END,
           updated_at = datetime('now')`,
       )
       .run({
@@ -231,6 +267,91 @@ export class PhotoIndexRepository {
     }
   }
 
+  listLocalMedia(accountId: string, options: LocalMediaListOptions): PaginatedResult<PhotoIndexRow> {
+    const offset = (options.page - 1) * options.pageSize
+    const conditions = [
+      'account_id = ?',
+      'downloaded = 1',
+      'local_path IS NOT NULL',
+      'remote_deleted = 0',
+    ]
+    const params: Array<string | number> = [accountId]
+
+    if (options.status && options.status !== 'all') {
+      conditions.push('local_file_status = ?')
+      params.push(options.status)
+    }
+    if (options.type && options.type !== 'all') {
+      conditions.push('file_type = ?')
+      params.push(options.type)
+    }
+
+    const clause = conditions.join(' AND ')
+    const countRow = this.db
+      .prepare(`SELECT COUNT(*) AS total FROM photo_index WHERE ${clause}`)
+      .get(...params) as { total: number }
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM photo_index
+         WHERE ${clause}
+         ORDER BY taken_at DESC, created_at DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(...params, options.pageSize, offset) as PhotoDBRow[]
+
+    return {
+      items: rows.map(mapPhoto),
+      total: countRow.total,
+      page: options.page,
+      pageSize: options.pageSize,
+      totalPages: countRow.total === 0 ? 1 : Math.ceil(countRow.total / options.pageSize),
+    }
+  }
+
+  getLocalMediaSummary(accountId: string): LocalMediaSummary {
+    const row = this.db
+      .prepare(
+        `SELECT
+           COALESCE(SUM(CASE WHEN downloaded = 1 AND local_path IS NOT NULL
+             AND local_file_status = 'available' AND remote_deleted = 0 THEN 1 ELSE 0 END), 0) AS available_items,
+           COALESCE(SUM(CASE WHEN downloaded = 1 AND local_path IS NOT NULL
+             AND local_file_status = 'missing' AND remote_deleted = 0 THEN 1 ELSE 0 END), 0) AS missing_items,
+           COALESCE(SUM(CASE WHEN downloaded = 1 AND local_path IS NOT NULL
+             AND local_file_status = 'available' AND remote_deleted = 0 THEN file_size ELSE 0 END), 0) AS available_bytes,
+           MAX(local_checked_at) AS last_checked_at
+         FROM photo_index
+         WHERE account_id = ? AND downloaded = 1 AND local_path IS NOT NULL AND remote_deleted = 0`,
+      )
+      .get(accountId) as LocalMediaSummaryDBRow
+    return {
+      availableItems: row.available_items,
+      missingItems: row.missing_items,
+      availableBytes: row.available_bytes,
+      lastCheckedAt: row.last_checked_at,
+    }
+  }
+
+  setLocalFileStatus(accountId: string, id: string, status: LocalMediaStatus, checkedAt: string): void {
+    this.db
+      .prepare(
+        `UPDATE photo_index
+         SET local_file_status = ?, local_checked_at = ?, updated_at = datetime('now')
+         WHERE account_id = ? AND id = ? AND downloaded = 1 AND local_path IS NOT NULL`,
+      )
+      .run(status, checkedAt, accountId, id)
+  }
+
+  clearLocalRecord(accountId: string, id: string): void {
+    this.db
+      .prepare(
+        `UPDATE photo_index
+         SET downloaded = 0, local_path = NULL, local_file_status = 'unknown',
+             local_checked_at = NULL, updated_at = datetime('now')
+         WHERE account_id = ? AND id = ?`,
+      )
+      .run(accountId, id)
+  }
+
   findById(accountId: string, id: string): PhotoIndexRow | undefined {
     const row = this.db
       .prepare('SELECT * FROM photo_index WHERE account_id = ? AND id = ?')
@@ -249,7 +370,8 @@ export class PhotoIndexRepository {
     this.db
       .prepare(
         `UPDATE photo_index
-         SET downloaded = 1, local_path = ?, updated_at = datetime('now')
+         SET downloaded = 1, local_path = ?, local_file_status = 'available',
+             local_checked_at = datetime('now'), updated_at = datetime('now')
          WHERE account_id = ? AND id = ?`,
       )
       .run(localPath, accountId, id)
