@@ -29,6 +29,7 @@ function makeCoordinator(overrides: Record<string, unknown> = {}) {
   const updateProgress = vi.fn()
   const completeScan = vi.fn()
   const failScan = vi.fn()
+  const upsertMembership = vi.fn()
   const capabilities = vi.fn().mockResolvedValue({ nativeDateRange: false, rankedDateSeek: false, direction: 'unknown' })
   const count = vi.fn().mockResolvedValue(items.length)
   const coordinator = new CloudCatalogCoordinator({
@@ -45,11 +46,11 @@ function makeCoordinator(overrides: Record<string, unknown> = {}) {
       upsert: vi.fn(),
       markSeenInFullScan: vi.fn(),
     },
-    catalogRepo: { getState: state, startScan, updateProgress, completeScan, failScan },
+    catalogRepo: { getState: state, startScan, updateProgress, completeScan, failScan, upsertMembership },
     sleep: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   })
-  return { coordinator, page, local, state, startScan, updateProgress, completeScan, failScan, capabilities, count }
+  return { coordinator, page, local, state, startScan, updateProgress, completeScan, failScan, upsertMembership, capabilities, count }
 }
 
 describe('CloudCatalogCoordinator', () => {
@@ -235,6 +236,14 @@ describe('CloudCatalogCoordinator', () => {
 
     const lastProgress = mocks.updateProgress.mock.calls.at(-1)?.[2] as { scanned: number } | undefined
     expect(lastProgress?.scanned).toBe(20)
+  })
+
+  test('persists album membership while indexing an album scope', async () => {
+    const mocks = makeCoordinator()
+
+    await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, albumId: 'album-a' })
+
+    expect(mocks.upsertMembership).toHaveBeenCalledWith('account-a', 'r-0', 'album-a', 'scan-1')
   })
 
   test('restarts a running full scan from the safe boundary', async () => {

@@ -38,6 +38,7 @@ export interface CloudCatalogCoordinatorOptions {
   provider: Pick<ICloudProvider, 'getCatalogCapabilities' | 'getCatalogPage' | 'getCatalogCount' | 'getCursorPage' | 'getPhotoList'>
   photoRepo: Pick<PhotoIndexRepository, 'list' | 'listKeyset' | 'upsert' | 'markSeenInFullScan'>
   catalogRepo: Pick<CatalogRepository, 'getState' | 'startScan' | 'updateProgress' | 'completeScan' | 'failScan'>
+    & Partial<Pick<CatalogRepository, 'upsertMembership'>>
   reconcileFullScan?: (accountId: string, scanId: string) => void | Promise<void>
   sleep?: (milliseconds: number) => Promise<void>
   now?: () => number
@@ -275,7 +276,7 @@ export class CloudCatalogCoordinator {
       const items = page.items.filter(item => matchesOptions(item, options))
       const writeStartedAt = this.now()
       for (const item of page.items) {
-        this.upsert(request.accountId, item)
+        this.upsert(request.accountId, item, run.id, request.scope)
         run.scannedCount++
         run.indexedCount++
       }
@@ -314,7 +315,7 @@ export class CloudCatalogCoordinator {
         const page = await this.fetchPage(accountId, scope, cursor, FULL_SCAN_PAGE_SIZE)
         const writeStartedAt = this.now()
         for (const item of page.items) {
-          this.upsert(accountId, item)
+          this.upsert(accountId, item, id, scope)
           this.options.photoRepo.markSeenInFullScan(accountId, item.remoteId, id)
           run.scannedCount++
           run.indexedCount++
@@ -467,9 +468,11 @@ export class CloudCatalogCoordinator {
     }
   }
 
-  private upsert(accountId: string, item: PhotoMetadata): void {
+  private upsert(accountId: string, item: PhotoMetadata, scanId: string, scope: CatalogScope): void {
     const input: PhotoIndexInput = toPhotoIndexInput(item)
     this.options.photoRepo.upsert(accountId, input)
+    const albumId = scope.type === 'album' ? scope.id : item.albumId
+    if (albumId) this.options.catalogRepo.upsertMembership?.(accountId, item.remoteId, albumId, scanId)
   }
 
   private isTargetedCancelled(accountId: string): boolean { return this.targetedCancelled.has(accountId) }
