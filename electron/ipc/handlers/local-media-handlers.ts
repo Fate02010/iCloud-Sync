@@ -5,7 +5,7 @@
  * 本地路径由 LocalMediaManager 从 PhotoIndexRepository 读取。
  */
 
-import type { LocalMediaListOptions, LocalMediaStatus } from '@shared/ipc-types'
+import type { LocalMediaListOptions } from '@shared/ipc-types'
 import { IPC_CHANNELS } from '@shared/constants'
 import type { HandlerDeps, RegisterFn } from '../register-handlers'
 import {

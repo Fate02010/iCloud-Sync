@@ -19,7 +19,7 @@ describe('local media preload contract', () => {
   })
 
   test('does not expose file paths, filesystem objects, providers, or delete managers', () => {
-    const localMediaBlock = source.match(/localMedia:\s*\{([\s\S]*?)\n  \},\n  system:/)?.[1] ?? ''
+    const localMediaBlock = source.match(/localMedia:\s*\{([\s\S]*?)\n\s{2}\},\n\s{2}system:/)?.[1] ?? ''
     expect(localMediaBlock).not.toMatch(/localPath|path|shell|provider|deleteManager|accountId/)
   })
 })

@@ -72,4 +72,21 @@ describe('AppSidebar', () => {
 
     expect(wrapper.findAll('a').some(link => link.text().includes('同步中心'))).toBe(true)
   })
+
+  test('shows the local media library under tools', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const accountStore = useAccountStore()
+    accountStore.currentAccount = {
+      id: 'account-1', appleId: 'test@example.com', displayName: 'Test', status: 'online', isActive: true,
+    }
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(AppSidebar, { global: { plugins: [pinia, router, makeI18n()] } })
+
+    const link = wrapper.findAll('a').find(candidate => candidate.attributes('href')?.includes('local-media'))
+    expect(link).toBeDefined()
+    expect(link?.text()).toContain('本地媒体库')
+  })
 })

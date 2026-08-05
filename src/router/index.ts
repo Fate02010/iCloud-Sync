@@ -31,6 +31,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/local-media',
+    name: 'local-media',
+    component: () => import('@/views/local-media-library-view.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/sync',
     name: 'sync',
     component: () => import('@/views/sync-view.vue'),

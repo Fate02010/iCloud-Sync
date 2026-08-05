@@ -33,4 +33,13 @@ describe('settings route access', () => {
 
     expect(router.currentRoute.value.name).toBe('login')
   })
+
+  test('redirects an unauthenticated user away from the local media library', async () => {
+    const router = createAppRouter(createMemoryHistory())
+
+    await router.push('/local-media')
+    await router.isReady()
+
+    expect(router.currentRoute.value.name).toBe('login')
+  })
 })

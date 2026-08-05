@@ -36,6 +36,7 @@ const sections: NavSection[] = [
     items: [
       { name: 'sync', labelKey: 'nav.sync' },
       { name: 'downloads', labelKey: 'nav.downloads' },
+      { name: 'local-media', labelKey: 'nav.localMedia' },
       { name: 'icloud', labelKey: 'nav.icloud' },
       { name: 'history', labelKey: 'nav.history' },
     ],

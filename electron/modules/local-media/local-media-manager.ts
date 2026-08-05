@@ -4,7 +4,6 @@ import type {
   LocalMediaFailure,
   LocalMediaListOptions,
   LocalMediaProgress,
-  LocalMediaStatus,
   PaginatedResult,
 } from '@shared/ipc-types'
 import type { LocalMediaItem } from '@shared/ipc-types'
