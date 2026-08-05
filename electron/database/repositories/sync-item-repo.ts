@@ -123,6 +123,18 @@ export class SyncItemRepository {
     return rows.map(mapItem)
   }
 
+  listPendingByRun(accountId: string, runId: string, limit: number): SyncItemRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sync_items
+         WHERE account_id = ? AND candidate_run_id = ? AND state = 'pending'
+         ORDER BY relative_path, remote_id
+         LIMIT ?`,
+      )
+      .all(accountId, runId, limit) as SyncItemDbRow[]
+    return rows.map(mapItem)
+  }
+
   listPendingByRemoteIds(accountId: string, runId: string, remoteIds: string[]): SyncItemRow[] {
     if (remoteIds.length === 0) return []
     const placeholders = remoteIds.map(() => '?').join(', ')

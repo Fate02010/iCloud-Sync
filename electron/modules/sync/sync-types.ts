@@ -190,6 +190,7 @@ export interface SyncTransferRunnerDeps {
   runRepo: Pick<SyncRunRepository, 'get' | 'updateStatus' | 'updateCounters' | 'listRecoverable'>
   itemRepo: Pick<SyncItemRepository, 'listPendingByRemoteIds' | 'markCompleted' | 'markFailed' | 'resetFailed'> & {
     listForRun?: (accountId: string, runId: string) => SyncItemRow[]
+    listPendingByRun?: (accountId: string, runId: string, limit: number) => SyncItemRow[]
   }
   provider: Pick<ICloudProvider, 'getCursorPage' | 'downloadOriginal' | 'getSessionStatus'>
   fileWriter: Pick<FileWriter, 'write'>

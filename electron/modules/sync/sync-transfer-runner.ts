@@ -156,6 +156,15 @@ export class SyncTransferRunner {
   }
 
   private async transferPages(state: RunState): Promise<void> {
+    if (this.deps.itemRepo.listPendingByRun) {
+      while (!state.stop) {
+        const pending = this.deps.itemRepo.listPendingByRun(state.run.accountId, state.run.id, PAGE_SIZE)
+        if (pending.length === 0) return
+        await this.transferPage(state, pending)
+      }
+      return
+    }
+
     if (this.deps.itemRepo.listForRun) {
       const pending = this.deps.itemRepo.listForRun(state.run.accountId, state.run.id)
         .filter(item => item.state === 'pending')
