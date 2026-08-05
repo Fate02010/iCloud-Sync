@@ -29,11 +29,13 @@ function makeCoordinator(overrides: Record<string, unknown> = {}) {
   const updateProgress = vi.fn()
   const completeScan = vi.fn()
   const failScan = vi.fn()
+  const capabilities = vi.fn().mockResolvedValue({ nativeDateRange: false, rankedDateSeek: false, direction: 'unknown' })
+  const count = vi.fn().mockResolvedValue(items.length)
   const coordinator = new CloudCatalogCoordinator({
     provider: {
-      getCatalogCapabilities: vi.fn().mockResolvedValue({ nativeDateRange: false, rankedDateSeek: false, direction: 'unknown' }),
+      getCatalogCapabilities: capabilities,
       getCatalogPage: page,
-      getCatalogCount: vi.fn().mockResolvedValue(items.length),
+      getCatalogCount: count,
       getCursorPage: undefined,
       getPhotoList: vi.fn(),
     },
@@ -47,7 +49,7 @@ function makeCoordinator(overrides: Record<string, unknown> = {}) {
     sleep: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   })
-  return { coordinator, page, local, state, startScan, updateProgress, completeScan, failScan }
+  return { coordinator, page, local, state, startScan, updateProgress, completeScan, failScan, capabilities, count }
 }
 
 describe('CloudCatalogCoordinator', () => {
@@ -93,6 +95,72 @@ describe('CloudCatalogCoordinator', () => {
     await mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })
 
     expect(mocks.page).toHaveBeenCalledTimes(4)
+  })
+
+  test('does not start two full scans while targeted loading is draining', async () => {
+    const mocks = makeCoordinator()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    mocks.page.mockImplementationOnce(async () => {
+      await gate
+      return { items: [photo(1)] }
+    })
+
+    const list = mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })
+    const first = mocks.coordinator.startFullScan('account-a')
+    const second = mocks.coordinator.startFullScan('account-a')
+    release()
+    await Promise.all([list, first, second])
+
+    // One targeted page and one full page; a second full scan would add a third.
+    expect(mocks.page).toHaveBeenCalledTimes(2)
+    expect(mocks.startScan).toHaveBeenCalledTimes(2)
+  })
+
+  test('falls back to sequential scanning when rank capabilities lack filtered-count proof', async () => {
+    const mocks = makeCoordinator()
+    mocks.capabilities.mockResolvedValue({ nativeDateRange: false, rankedDateSeek: true, direction: 'descending' })
+
+    const result = await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2025 })
+
+    expect(result.catalog.strategy).toBe('sequential')
+    expect(mocks.count).not.toHaveBeenCalled()
+    expect(mocks.page).toHaveBeenCalledWith('account-a', expect.objectContaining({ cursor: undefined, limit: 20 }))
+  })
+
+  test('restarts a running full scan from the safe boundary', async () => {
+    const mocks = makeCoordinator()
+    mocks.state.mockReturnValue({
+      id: 'old-scan', accountId: 'account-a', scope: { type: 'library' }, kind: 'full', status: 'running',
+      cursor: '100', boundary: null, scanned: 100, indexed: 100, errorCode: null,
+      startedAt: '', completedAt: null,
+    })
+
+    await mocks.coordinator.startFullScan('account-a')
+
+    expect(mocks.failScan).toHaveBeenCalledWith('account-a', 'old-scan', 'catalog_resume_restart')
+    expect(mocks.page).toHaveBeenCalledWith('account-a', expect.objectContaining({ cursor: undefined, limit: 100 }))
+  })
+
+  test('returns partial results while a full scan is paused', async () => {
+    const mocks = makeCoordinator()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    mocks.page.mockImplementationOnce(async () => {
+      await gate
+      return { items: [photo(1)] }
+    })
+
+    const full = mocks.coordinator.startFullScan('account-a')
+    await vi.waitFor(() => expect(mocks.page).toHaveBeenCalledTimes(1))
+    const list = mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })
+    mocks.coordinator.cancelFullScan('account-a')
+    release()
+
+    const [scan, result] = await Promise.all([full, list])
+    expect(scan.status).toBe('paused')
+    expect(result.completeness).toBe('partial')
+    expect(mocks.completeScan).not.toHaveBeenCalled()
   })
 
   test('reconciles deletions only after a successful full scan', async () => {
