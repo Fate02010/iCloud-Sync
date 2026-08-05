@@ -118,11 +118,14 @@ export class CatalogRepository {
     this.db.prepare(
       `INSERT INTO photo_album_memberships (
          account_id, photo_remote_id, album_remote_id, last_seen_scan_id
-       ) VALUES (?, ?, ?, ?)
+       ) VALUES (?, ?, ?, CASE WHEN EXISTS (
+         SELECT 1 FROM catalog_scans
+         WHERE id = ? AND account_id = ?
+       ) THEN ? END)
        ON CONFLICT(account_id, photo_remote_id, album_remote_id) DO UPDATE SET
          last_seen_scan_id = excluded.last_seen_scan_id,
          updated_at = datetime('now')`,
-    ).run(accountId, photoRemoteId, albumRemoteId, scanId ?? null)
+    ).run(accountId, photoRemoteId, albumRemoteId, scanId ?? null, accountId, scanId ?? null)
   }
 
   listMembershipPhotoIds(accountId: string, albumRemoteId: string): Set<string> {

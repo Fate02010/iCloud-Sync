@@ -72,6 +72,8 @@ describe('catalog repositories', () => {
   })
 
   test('tracks several album memberships for one photo and isolates accounts', () => {
+    catalog.startScan({ id: 'scan-a', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    catalog.startScan({ id: 'scan-b', accountId: ACCOUNT_B, scope: { type: 'library' }, kind: 'full' })
     catalog.upsertMembership(ACCOUNT_A, 'photo-1', 'album-1', 'scan-a')
     catalog.upsertMembership(ACCOUNT_A, 'photo-1', 'album-2', 'scan-a')
     catalog.upsertMembership(ACCOUNT_B, 'photo-1', 'album-1', 'scan-b')
@@ -81,15 +83,49 @@ describe('catalog repositories', () => {
     expect(catalog.listMembershipPhotoIds(ACCOUNT_B, 'album-1')).toEqual(new Set(['photo-1']))
   })
 
-  test('marks a photo as seen only for the owning account and full scan', () => {
+  test('does not persist a membership scan ID from another account', () => {
+    catalog.startScan({ id: 'scan-a', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    catalog.startScan({ id: 'scan-b', accountId: ACCOUNT_B, scope: { type: 'library' }, kind: 'full' })
+
+    catalog.upsertMembership(ACCOUNT_A, 'photo-1', 'album-1', 'scan-b')
+    catalog.upsertMembership(ACCOUNT_A, 'photo-2', 'album-1', 'scan-a')
+
+    const rows = db.prepare(
+      'SELECT photo_remote_id, last_seen_scan_id FROM photo_album_memberships WHERE account_id = ? ORDER BY photo_remote_id',
+    ).all(ACCOUNT_A)
+    expect(rows).toEqual([
+      { photo_remote_id: 'photo-1', last_seen_scan_id: null },
+      { photo_remote_id: 'photo-2', last_seen_scan_id: 'scan-a' },
+    ])
+  })
+
+  test('marks a photo as seen only for a full scan owned by its account', () => {
     photos.upsert(ACCOUNT_A, photo('photo-a', 'remote-a', '2024-01-01T00:00:00.000Z'))
     photos.upsert(ACCOUNT_B, photo('photo-b', 'remote-b', '2024-01-01T00:00:00.000Z'))
+    catalog.startScan({ id: 'full-a', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    catalog.startScan({ id: 'incremental-a', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'incremental' })
+    catalog.startScan({ id: 'full-b', accountId: ACCOUNT_B, scope: { type: 'library' }, kind: 'full' })
 
-    photos.markSeenInFullScan(ACCOUNT_A, 'remote-a', 'scan-a')
-    photos.markSeenInFullScan(ACCOUNT_B, 'remote-a', 'scan-b')
+    photos.markSeenInFullScan(ACCOUNT_A, 'remote-a', 'incremental-a')
+    photos.markSeenInFullScan(ACCOUNT_A, 'remote-a', 'full-b')
+    expect(lastSeen('photo-a')).toBeNull()
 
-    expect(db.prepare('SELECT last_seen_full_scan_id FROM photo_index WHERE id = ?').get('photo-a')).toEqual({ last_seen_full_scan_id: 'scan-a' })
-    expect(db.prepare('SELECT last_seen_full_scan_id FROM photo_index WHERE id = ?').get('photo-b')).toEqual({ last_seen_full_scan_id: null })
+    photos.markSeenInFullScan(ACCOUNT_A, 'remote-a', 'full-a')
+    photos.markSeenInFullScan(ACCOUNT_B, 'remote-a', 'full-b')
+
+    expect(lastSeen('photo-a')).toBe('full-a')
+    expect(lastSeen('photo-b')).toBeNull()
+  })
+
+  test('uses memberships instead of a conflicting legacy album ID', () => {
+    photos.upsert(ACCOUNT_A, {
+      ...photo('photo-a', 'remote-a', '2024-01-01T00:00:00.000Z'),
+      albumId: 'legacy-album-a',
+    })
+    catalog.upsertMembership(ACCOUNT_A, 'remote-a', 'authoritative-album-b')
+
+    expect(photos.list(ACCOUNT_A, { page: 1, pageSize: 50, albumId: 'legacy-album-a' }).items).toEqual([])
+    expect(photos.list(ACCOUNT_A, { page: 1, pageSize: 50, albumId: 'authoritative-album-b' }).items.map(photo => photo.remoteId)).toEqual(['remote-a'])
   })
 
   test('continues after the keyset cursor when a newer row is inserted', () => {
@@ -104,6 +140,13 @@ describe('catalog repositories', () => {
     expect(first.items.map(item => item.remoteId)).toEqual(['remote-3', 'remote-2'])
     expect(second.items.map(item => item.remoteId)).toEqual(['remote-1'])
   })
+
+  function lastSeen(photoId: string): string | null {
+    const row = db.prepare('SELECT last_seen_full_scan_id FROM photo_index WHERE id = ?').get(photoId) as {
+      last_seen_full_scan_id: string | null
+    }
+    return row.last_seen_full_scan_id
+  }
 })
 
 function photo(id: string, remoteId: string, takenAt: string) {

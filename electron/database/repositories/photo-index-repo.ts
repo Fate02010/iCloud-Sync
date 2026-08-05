@@ -259,8 +259,12 @@ export class PhotoIndexRepository {
     this.db.prepare(
       `UPDATE photo_index
        SET last_seen_full_scan_id = ?, updated_at = datetime('now')
-       WHERE account_id = ? AND remote_id = ?`,
-    ).run(scanId, accountId, remoteId)
+       WHERE account_id = ? AND remote_id = ?
+         AND EXISTS (
+           SELECT 1 FROM catalog_scans
+           WHERE id = ? AND account_id = ? AND kind = 'full'
+         )`,
+    ).run(scanId, accountId, remoteId, scanId, accountId)
   }
 }
 
