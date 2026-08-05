@@ -26,6 +26,7 @@ const props = defineProps<{
   albums: Album[]
   selectedCount: number
   downloadDisabled: boolean
+  loading: boolean
 }>()
 
 const emit = defineEmits<{
@@ -33,6 +34,7 @@ const emit = defineEmits<{
   'select-all': []
   'clear-selection': []
   download: []
+  refresh: []
 }>()
 
 const { t } = useI18n()
@@ -352,6 +354,13 @@ onBeforeUnmount(() => {
         <option v-for="alb in props.albums" :key="alb.id" :value="alb.id">{{ alb.name }}</option>
       </select>
     </div>
+
+    <button
+      data-testid="refresh-photos"
+      class="tb-btn tb-btn-ghost"
+      :disabled="props.loading"
+      @click="emit('refresh')"
+    >{{ t('photos.refresh') }}</button>
 
     <button
       data-testid="select-all"

@@ -11,6 +11,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type {
+  CatalogProgressEvent,
   PaginatedResult,
   PhotoListOptions,
   PhotoMetadata,
@@ -162,6 +163,13 @@ export const usePhotoStore = defineStore('photo', () => {
     catalog.value = result.catalog
   }
 
+  function applyCatalogProgress(progress: CatalogProgressEvent): void {
+    if (currentAccountId.value !== progress.accountId) return
+    catalog.value = progress.catalog
+    completeness.value = progress.catalog.status === 'complete' ? 'complete' : 'partial'
+    if (progress.catalog.status === 'complete') source.value = 'local'
+  }
+
   /**
    * 从 iCloud 远端删除指定照片，完成后刷新当前列表。
    *
@@ -212,6 +220,7 @@ export const usePhotoStore = defineStore('photo', () => {
     switchAccount,
     setFilter,
     clearFilter,
+    applyCatalogProgress,
     deleteFromICloud,
   }
 })

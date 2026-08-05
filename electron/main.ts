@@ -1132,6 +1132,9 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
       provider,
       photoRepo: photoIndexRepo,
       catalogRepo,
+      onProgress: (accountId, catalogSnapshot) => {
+        sendEvent(IPC_CHANNELS.PHOTO_CATALOG_PROGRESS, { accountId, catalog: catalogSnapshot })
+      },
       reconcileFullScan: (accountId, scanId) => {
         db.prepare(
           `UPDATE photo_index

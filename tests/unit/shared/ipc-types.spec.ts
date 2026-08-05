@@ -59,6 +59,7 @@ test('main-to-renderer event channels are defined', () => {
   const channels = Object.values(IPC_CHANNELS)
   expect(channels).toContain('auth:status-changed')
   expect(channels).toContain('account:switched')
+  expect(channels).toContain('photo:catalog-progress')
   expect(channels).toContain('download:progress')
   expect(channels).toContain('download:complete')
   expect(channels).toContain('download:error')
@@ -116,6 +117,7 @@ test('MainToRendererEvents keys match event channels', () => {
   const _typeCheck: EventKeys[] = [
     'auth:status-changed',
     'account:switched',
+    'photo:catalog-progress',
     'download:progress',
     'download:complete',
     'download:error',
@@ -125,5 +127,5 @@ test('MainToRendererEvents keys match event channels', () => {
     'delete:progress',
     'delete:result',
   ]
-  expect(_typeCheck).toHaveLength(10)
+  expect(_typeCheck).toHaveLength(11)
 })

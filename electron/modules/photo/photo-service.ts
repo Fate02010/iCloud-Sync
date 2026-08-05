@@ -44,7 +44,9 @@ export class PhotoService {
     options: PhotoListOptions,
   ): Promise<PaginatedResult<PhotoMetadata>> {
     if (this.options.coordinator) {
-      return await this.options.coordinator.list(accountId, options)
+      const result = await this.options.coordinator.list(accountId, options)
+      this.options.coordinator.startBackgroundScan?.(accountId)
+      return result
     }
     const listOptions: ListOptions = {
       page: options.page,

@@ -147,6 +147,32 @@ function createMocks(options: {
 }
 
 describe('PhotoService.getPhotoList', () => {
+  test('starts the shared full catalog scan after returning the first page', async () => {
+    const backgroundScan = vi.fn().mockResolvedValue(undefined)
+    const mocks = createMocks()
+    const coordinator = {
+      list: vi.fn().mockResolvedValue({
+        items: [makePhoto()], total: 1, page: 1, pageSize: 20, totalPages: 1,
+        completeness: 'partial' as const, source: 'cold-start' as const,
+        catalog: { status: 'partial' as const, strategy: 'sequential' as const, scope: 'library', indexedCount: 1, scannedCount: 1 },
+      }),
+      startBackgroundScan: backgroundScan,
+    }
+    const service = new PhotoService({
+      photoRepo: mocks.photoRepo,
+      albumRepo: mocks.albumRepo,
+      provider: mocks.provider,
+      previewCache: mocks.previewCache,
+      coordinator,
+    } as ConstructorParameters<typeof PhotoService>[0])
+
+    const result = await service.getPhotoList(ACCOUNT_ID, { page: 1, pageSize: 20 })
+    await Promise.resolve()
+
+    expect(result.completeness).toBe('partial')
+    expect(backgroundScan).toHaveBeenCalledWith(ACCOUNT_ID)
+  })
+
   test('returns a cloud page immediately instead of indexing the whole library', async () => {
     const first = makePhoto({ id: 'first', remoteId: 'remote-first' })
     const mocks = createMocks()

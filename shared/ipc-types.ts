@@ -145,6 +145,7 @@ export type PreviewCacheLimitMB = 512 | 1024 | 2048 | 5120
 export interface MainToRendererEvents {
   'auth:status-changed': (status: AuthStatus) => void
   'account:switched': (account: AccountInfo) => void
+  'photo:catalog-progress': (progress: CatalogProgressEvent) => void
   'download:progress': (progress: DownloadProgress) => void
   'download:complete': (result: DownloadResult) => void
   'download:error': (error: DownloadError) => void
@@ -155,6 +156,12 @@ export interface MainToRendererEvents {
   'delete:progress': (progress: DeleteProgress) => void
   'delete:result': (result: DeleteResult) => void
   'network:mode-changed': (mode: NetworkMode) => void
+}
+
+/** Progress emitted while the account-scoped cloud metadata catalog is indexed. */
+export interface CatalogProgressEvent {
+  accountId: string
+  catalog: CatalogSnapshot
 }
 
 export type AuthStatus =

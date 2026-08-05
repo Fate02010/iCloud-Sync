@@ -134,6 +134,39 @@ describe('CloudCatalogCoordinator', () => {
     expect(mocks.updateProgress).toHaveBeenCalled()
   })
 
+  test('returns a locating partial result when targeted loading exceeds the list wait budget', async () => {
+    const mocks = makeCoordinator({ targetedListWaitMs: 0 })
+    mocks.startScan.mockImplementation(() => {
+      mocks.state.mockReturnValue({
+        id: 'scan-1', accountId: 'account-a', scope: { type: 'library' }, kind: 'incremental', status: 'running',
+        cursor: null, boundary: null, scanned: 0, indexed: 0, errorCode: null, startedAt: '', completedAt: null,
+      })
+      return 'scan-1'
+    })
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    mocks.page.mockImplementationOnce(async () => {
+      await gate
+      return { items: [photo(1)] }
+    })
+
+    const list = mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2025 })
+    const raced = await Promise.race([list, delay('blocked', 5)])
+
+    try {
+      expect(raced).not.toBe('blocked')
+      expect(raced).toMatchObject({
+        items: [],
+        completeness: 'partial',
+        source: 'targeted',
+        catalog: expect.objectContaining({ status: 'locating' }),
+      })
+    } finally {
+      release()
+      await list.catch(() => undefined)
+    }
+  })
+
   test('shares one remote request when two cold starts overlap', async () => {
     const mocks = makeCoordinator()
     let release!: () => void
@@ -218,6 +251,16 @@ describe('CloudCatalogCoordinator', () => {
     expect(mocks.page).toHaveBeenCalledWith('account-a', expect.objectContaining({ limit: 20 }))
   })
 
+  test('rank probes use raw catalog positions without date filters', async () => {
+    const mocks = makeCoordinator()
+    mocks.capabilities.mockResolvedValue({ nativeDateRange: false, rankedDateSeek: true, direction: 'descending' })
+
+    await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2025 })
+
+    const rankProbe = mocks.page.mock.calls.find(([, request]) => (request as { limit: number }).limit === 1)?.[1] as { filters?: unknown } | undefined
+    expect(rankProbe?.filters).toBeUndefined()
+  })
+
   test('stops ranked scans after crossing the target date range', async () => {
     const mocks = makeCoordinator()
     const items = [
@@ -281,6 +324,62 @@ describe('CloudCatalogCoordinator', () => {
     expect(mocks.completeScan).not.toHaveBeenCalled()
   })
 
+  test('publishes full catalog progress before and after the scan', async () => {
+    const progress = vi.fn()
+    const mocks = makeCoordinator({ onProgress: progress })
+
+    await mocks.coordinator.startFullScan('account-a')
+
+    expect(progress).toHaveBeenCalledWith('account-a', expect.objectContaining({ status: 'scanning', indexedCount: 25 }))
+    expect(progress).toHaveBeenLastCalledWith('account-a', expect.objectContaining({ status: 'complete', indexedCount: 25 }))
+  })
+
+  test('does not wait for an active full scan before returning local partial results', async () => {
+    const mocks = makeCoordinator()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    mocks.page.mockImplementationOnce(async () => {
+      await gate
+      return { items: [photo(1)] }
+    })
+
+    const full = mocks.coordinator.startFullScan('account-a')
+    await vi.waitFor(() => expect(mocks.page).toHaveBeenCalledTimes(1))
+    const list = mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })
+    let settled = false
+    list.then(() => { settled = true }, () => { settled = true })
+    await Promise.resolve()
+
+    expect(settled).toBe(true)
+    const result = await list
+    mocks.coordinator.cancelFullScan('account-a')
+    release()
+    await full
+    expect(result.completeness).toBe('partial')
+  })
+
+  test('prioritizes an empty filtered request over the background full scan', async () => {
+    const mocks = makeCoordinator()
+    let releaseFullPage!: () => void
+    const fullPageGate = new Promise<void>(resolve => { releaseFullPage = resolve })
+    mocks.page.mockImplementationOnce(async () => {
+      await fullPageGate
+      return { items: [photo(1)] }
+    })
+
+    const full = mocks.coordinator.startFullScan('account-a')
+    await vi.waitFor(() => expect(mocks.page).toHaveBeenCalledTimes(1))
+    const target = mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2025 })
+    releaseFullPage()
+
+    const result = await target
+    await full
+
+    expect(result.source).toBe('targeted')
+    expect(mocks.failScan).toHaveBeenCalledWith('account-a', 'scan-1', 'catalog_cancelled')
+    expect(mocks.page.mock.calls.length).toBeGreaterThan(1)
+  })
+
   test('reconciles deletions only after a successful full scan', async () => {
     const reconcile = vi.fn()
     const mocks = makeCoordinator({ reconcileFullScan: reconcile })
@@ -330,3 +429,7 @@ describe('CloudCatalogCoordinator', () => {
     expect(serialized).toMatch(/accountHash/)
   })
 })
+
+function delay<T>(value: T, milliseconds: number): Promise<T> {
+  return new Promise(resolve => setTimeout(() => resolve(value), milliseconds))
+}

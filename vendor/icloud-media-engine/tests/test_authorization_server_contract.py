@@ -65,7 +65,7 @@ class AuthorizationServerContractTests(unittest.TestCase):
             Path(directory, "session-profile.json").write_text('{"appleId":"user@example.com","domain":"cn"}', encoding="utf-8")
             passwords: list[object] = []
 
-            def factory(domain: str, apple_id: str, password_provider, cookie_directory: str):
+            def factory(domain: str, apple_id: str, password_provider, *, cookie_directory: str):
                 self.assertEqual(domain, "cn")
                 self.assertEqual(apple_id, "user@example.com")
                 self.assertEqual(cookie_directory, directory)

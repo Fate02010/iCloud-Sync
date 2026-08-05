@@ -58,6 +58,8 @@ export const IPC_CHANNELS = {
   PHOTO_ALBUMS: 'photo:albums',
   PHOTO_THUMBNAIL: 'photo:thumbnail',
   PHOTO_DETAIL: 'photo:detail',
+  // Photo: main -> renderer
+  PHOTO_CATALOG_PROGRESS: 'photo:catalog-progress',
   PREVIEW_CACHE_GET_LIMIT: 'preview-cache:get-limit',
   PREVIEW_CACHE_SET_LIMIT: 'preview-cache:set-limit',
   PREVIEW_CACHE_CLEAR: 'preview-cache:clear',
@@ -125,6 +127,7 @@ export const IPC_CHANNELS = {
 export const MAIN_TO_RENDERER_CHANNELS: readonly string[] = [
   IPC_CHANNELS.AUTH_STATUS_CHANGED,
   IPC_CHANNELS.ACCOUNT_SWITCHED,
+  IPC_CHANNELS.PHOTO_CATALOG_PROGRESS,
   IPC_CHANNELS.DOWNLOAD_PROGRESS,
   IPC_CHANNELS.DOWNLOAD_COMPLETE,
   IPC_CHANNELS.DOWNLOAD_ERROR,

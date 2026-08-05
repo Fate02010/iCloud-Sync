@@ -209,7 +209,7 @@ def load_saved_session(
         domain = profile.get("domain")
         if not isinstance(apple_id, str) or not apple_id or domain not in {"com", "cn"}:
             return None
-        icloud = factory(domain, apple_id, lambda: None, data_directory)
+        icloud = factory(domain, apple_id, lambda: None, cookie_directory=data_directory)
         session = getattr(icloud, "session", None)
         if session is not None:
             configure_requests_session(session, network_mode_from_environment(os.environ))

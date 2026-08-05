@@ -52,6 +52,7 @@ export interface PhotoServiceOptions {
   previewCache: PreviewCache
   coordinator?: {
     list(accountId: string, options: import('@shared/ipc-types').PhotoListOptions): Promise<PhotoListResult>
+    startBackgroundScan?(accountId: string): void
   }
 }
 

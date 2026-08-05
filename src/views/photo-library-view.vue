@@ -33,10 +33,30 @@ const albums = ref<Album[]>([])
 const detailOpen = ref(false)
 const detailPhoto = ref<PhotoMetadata | null>(null)
 let offNetworkModeChanged: (() => void) | undefined
+let offCatalogProgress: (() => void) | undefined
 
 const downloadDisabled = computed(() => selection.selectedCount.value === 0)
 const useVirtualMode = computed(() => photoStore.photos.length > 200 || photoStore.total > photoStore.photos.length || Boolean(photoStore.nextCursor))
 const canLoadMore = computed(() => !photoStore.loading && Boolean(photoStore.nextCursor))
+const partialEmptyText = computed(() => {
+  if (photoStore.completeness !== 'partial') return t('photos.empty')
+  if (photoStore.catalog?.status === 'locating' && photoStore.filter?.year !== undefined) {
+    return t('photos.locatingYear', { year: photoStore.filter.year })
+  }
+  if (photoStore.catalog?.status === 'locating') return t('photos.locating')
+  return t('photos.catalogUpdating')
+})
+const showPartialRefresh = computed(() => !photoStore.loading && photoStore.photos.length === 0 && photoStore.completeness === 'partial')
+const showCatalogProgress = computed(() => {
+  const status = photoStore.catalog?.status
+  return status === 'locating' || status === 'scanning'
+})
+const catalogProgressLabel = computed(() => {
+  const catalog = photoStore.catalog
+  if (!catalog) return ''
+  if (catalog.totalCount !== undefined) return t('photos.catalogProgress', { indexed: catalog.indexedCount, total: catalog.totalCount })
+  return t('photos.catalogScanned', { indexed: catalog.indexedCount })
+})
 
 async function loadAlbums(): Promise<void> {
   try {
@@ -53,7 +73,12 @@ async function ensureLoaded(): Promise<void> {
   await photoStore.loadPhotos(accountId)
 }
 
-async function retryLoad(): Promise<void> {
+async function loadPhotosManually(): Promise<void> {
+  const accountId = accountStore.currentAccount?.id
+  if (accountId) await photoStore.loadPhotos(accountId)
+}
+
+async function refreshPhotos(): Promise<void> {
   const accountId = accountStore.currentAccount?.id
   if (accountId) await photoStore.loadPhotos(accountId)
 }
@@ -69,11 +94,19 @@ onMounted(async () => {
     thumbnailQueue.invalidateAccount(accountId)
     void photoStore.loadPhotos(accountId)
   })
+  offCatalogProgress = window.electronEvents?.on('photo:catalog-progress', (progress) => {
+    if (progress.accountId !== accountStore.currentAccount?.id) return
+    photoStore.applyCatalogProgress(progress)
+    if (progress.catalog.status === 'complete' && !photoStore.loading) void photoStore.loadPhotos(progress.accountId)
+  })
   await loadAlbums()
   await ensureLoaded()
 })
 
-onUnmounted(() => offNetworkModeChanged?.())
+onUnmounted(() => {
+  offNetworkModeChanged?.()
+  offCatalogProgress?.()
+})
 
 watch(
   () => accountStore.currentAccount?.id,
@@ -129,11 +162,23 @@ async function handleDownload(): Promise<void> {
       :albums="albums"
       :selected-count="selection.selectedCount.value"
       :download-disabled="downloadDisabled"
+      :loading="photoStore.loading"
       @apply="applyFilter"
+      @refresh="refreshPhotos"
       @select-all="selectAll"
       @clear-selection="selection.clear()"
       @download="handleDownload"
     />
+
+    <div v-if="showCatalogProgress" class="catalog-progress" data-testid="catalog-progress">
+      <span>{{ catalogProgressLabel }}</span>
+      <span v-if="photoStore.catalog?.totalCount !== undefined" class="catalog-progress-track">
+        <span
+          class="catalog-progress-fill"
+          :style="{ width: `${Math.min(100, (photoStore.catalog.indexedCount / Math.max(1, photoStore.catalog.totalCount)) * 100)}%` }"
+        />
+      </span>
+    </div>
 
     <div v-if="selection.selectedCount.value > 0" class="selection-bar">
       <span class="sel-count">{{ t('common.selected', { count: selection.selectedCount.value }) }}</span>
@@ -149,11 +194,20 @@ async function handleDownload(): Promise<void> {
 
     <div v-else-if="photoStore.error" class="empty-state load-error" data-testid="photo-load-error">
       <p>{{ t('photos.loadFailed') }}</p>
-      <button type="button" class="retry-button" @click="retryLoad">{{ t('photos.retry') }}</button>
+      <button type="button" class="retry-button" data-testid="photo-load-action" @click="loadPhotosManually">{{ t('photos.loadPhotos') }}</button>
     </div>
 
-    <div v-else-if="photoStore.photos.length === 0" class="empty-state">
-      {{ photoStore.completeness === 'partial' ? t('photos.loading') : t('photos.empty') }}
+    <div v-else-if="photoStore.photos.length === 0" class="empty-state empty-state-column" data-testid="photo-partial-empty">
+      <p>{{ partialEmptyText }}</p>
+      <button
+        v-if="showPartialRefresh"
+        type="button"
+        class="retry-button"
+        data-testid="photo-partial-refresh"
+        @click="refreshPhotos"
+      >
+        {{ t('photos.refresh') }}
+      </button>
     </div>
 
     <template v-else>
@@ -216,6 +270,34 @@ async function handleDownload(): Promise<void> {
   flex-shrink: 0;
 }
 
+.catalog-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 24px;
+  color: var(--color-text-secondary);
+  background: var(--color-statusbar-bg);
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.catalog-progress-track {
+  width: 120px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-blue-soft);
+}
+
+.catalog-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-blue);
+  transition: width 180ms ease;
+}
+
 .sel-count {
   font-weight: 700;
 }
@@ -253,6 +335,15 @@ async function handleDownload(): Promise<void> {
   justify-content: center;
   color: var(--color-text-tertiary);
   font-size: 14px;
+}
+
+.empty-state p {
+  margin: 0;
+}
+
+.empty-state-column {
+  flex-direction: column;
+  gap: 12px;
 }
 
 .load-error {

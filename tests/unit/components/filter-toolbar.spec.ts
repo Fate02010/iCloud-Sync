@@ -26,6 +26,7 @@ interface ToolbarProps {
   albums: Album[]
   selectedCount: number
   downloadDisabled: boolean
+  loading: boolean
 }
 
 function mountToolbar(props: Partial<ToolbarProps> = {}) {
@@ -34,6 +35,7 @@ function mountToolbar(props: Partial<ToolbarProps> = {}) {
       albums: makeAlbums(),
       selectedCount: 0,
       downloadDisabled: true,
+      loading: false,
       ...props,
     },
     global: { plugins: [makeI18n()] },
@@ -161,5 +163,15 @@ describe('FilterToolbar', () => {
     await wrapper.get('[data-testid=select-all]').trigger('click')
 
     expect(wrapper.emitted('select-all')).toBeTruthy()
+  })
+
+  test('emits refresh unless a cloud request is already loading', async () => {
+    const wrapper = mountToolbar()
+
+    await wrapper.get('[data-testid=refresh-photos]').trigger('click')
+
+    expect(wrapper.emitted('refresh')).toBeTruthy()
+    await wrapper.setProps({ loading: true })
+    expect((wrapper.get('[data-testid=refresh-photos]').element as HTMLButtonElement).disabled).toBe(true)
   })
 })
