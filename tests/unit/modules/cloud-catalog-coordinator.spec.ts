@@ -65,6 +65,40 @@ describe('CloudCatalogCoordinator', () => {
     expect(mocks.page).not.toHaveBeenCalled()
   })
 
+  test('does not return a cursor after the last complete local page', async () => {
+    const mocks = makeCoordinator()
+    mocks.state.mockReturnValue({ id: 'scan', accountId: 'account-a', scope: { type: 'library' }, kind: 'full', status: 'completed', cursor: null, boundary: null, scanned: 20, indexed: 20, errorCode: null, startedAt: '', completedAt: '' })
+    mocks.local.mockReturnValue({
+      items: Array.from({ length: 20 }, (_, index) => localRow(photo(index))),
+      total: 20,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+      cursor: { takenAt: '2025-01-20T00:00:00.000Z', remoteId: 'r-19' },
+    })
+
+    const result = await mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })
+
+    expect(result.nextCursor).toBeUndefined()
+  })
+
+  test('keeps a cursor for a full partial page so targeted scanning can continue', async () => {
+    const mocks = makeCoordinator()
+    mocks.local.mockReturnValue({
+      items: Array.from({ length: 20 }, (_, index) => localRow(photo(index))),
+      total: 20,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+      cursor: { takenAt: '2025-01-20T00:00:00.000Z', remoteId: 'r-19' },
+    })
+
+    const result = await mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })
+
+    expect(result.completeness).toBe('partial')
+    expect(result.nextCursor).toEqual(expect.any(String))
+  })
+
   test('binds local continuation cursors to the account and active filters', async () => {
     const mocks = makeCoordinator()
     mocks.state.mockReturnValue({ id: 'scan', accountId: 'account-a', scope: { type: 'library' }, kind: 'full', status: 'completed', cursor: null, boundary: null, scanned: 2, indexed: 2, errorCode: null, startedAt: '', completedAt: '' })

@@ -281,10 +281,14 @@ export class CloudCatalogCoordinator {
       status: completeness === 'complete' ? 'complete' : 'partial', strategy: 'local', scope: 'library', indexedCount: local.total, scannedCount: local.total,
     } satisfies CatalogSnapshot
     const { cursor, ...page } = local as KeysetPaginatedResult<PhotoIndexRow>
+    const consumed = (local.page - 1) * local.pageSize + local.items.length
+    const hasMore = Boolean(cursor) && (completeness === 'partial'
+      ? local.items.length === local.pageSize
+      : local.total > consumed)
     return {
       ...page,
       items: local.items.map(toPhotoMetadata),
-      ...(cursor ? { nextCursor: makeCursor(cursor, accountId, options) } : {}),
+      ...(hasMore && cursor ? { nextCursor: makeCursor(cursor, accountId, options) } : {}),
       indexedTotal: local.total,
       completeness,
       source,
