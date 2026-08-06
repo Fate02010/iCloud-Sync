@@ -33,6 +33,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const timeFilter = ref<TimeFilterValue>({ mode: 'all' })
+const timeFilterResetKey = ref(0)
 const typePhoto = ref(false)
 const typeVideo = ref(false)
 const selectedAlbumId = ref('')
@@ -55,6 +56,7 @@ function toggleType(type: 'photo' | 'video'): void {
 
 function resetFilter(): void {
   timeFilter.value = { mode: 'all' }
+  timeFilterResetKey.value++
   typePhoto.value = false
   typeVideo.value = false
   selectedAlbumId.value = ''
@@ -93,7 +95,7 @@ function setAlbum(event: Event): void {
     <span class="toolbar-title">{{ t('photos.title') }}</span>
 
     <div class="filter-group">
-      <TimeFilterPicker test-id-prefix="photo" @change="applyTimeFilter" />
+      <TimeFilterPicker test-id-prefix="photo" :reset-key="timeFilterResetKey" @change="applyTimeFilter" />
       <button data-testid="filter-reset" class="filter-reset" @click="resetFilter">{{ t('photos.reset') }}</button>
       <button
         data-testid="type-photo"

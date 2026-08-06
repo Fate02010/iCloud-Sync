@@ -69,4 +69,14 @@ describe('TimeFilterPicker', () => {
       dateTo: '2025-03-01',
     }]])
   })
+
+  test('重置标记变化后清除已选时间', async () => {
+    const wrapper = mountPicker()
+
+    await wrapper.get('[data-testid=photo-time-mode]').setValue('year')
+    await wrapper.setProps({ resetKey: 1 })
+
+    expect((wrapper.get('[data-testid=photo-time-mode]').element as HTMLSelectElement).value).toBe('all')
+    expect(wrapper.find('[data-testid=photo-time-picker]').exists()).toBe(false)
+  })
 })

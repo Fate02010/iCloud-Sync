@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElDatePicker, ElOption, ElSelect } from 'element-plus'
 import {
   toTimeFilterValue,
@@ -8,11 +8,13 @@ import {
   type TimePickerValue,
 } from './time-filter-types'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   disabled?: boolean
   testIdPrefix: string
+  resetKey?: number
 }>(), {
   disabled: false,
+  resetKey: 0,
 })
 
 const emit = defineEmits<{
@@ -32,6 +34,11 @@ const pickerPlaceholder = computed(() => {
   if (mode.value === 'year') return '选择年份'
   if (mode.value === 'month') return '选择月份'
   return '选择日期范围'
+})
+
+watch(() => props.resetKey, () => {
+  mode.value = 'all'
+  pickerValue.value = null
 })
 
 function handleModeChange(nextMode: TimeFilterMode): void {
