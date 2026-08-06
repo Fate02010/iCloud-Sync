@@ -29,10 +29,10 @@ test.describe('本地媒体库管理', () => {
       const { page } = handle
       await openLocalMedia(page)
 
-      await expect(page.locator('.media-card')).toHaveCount(2)
+      await expect(page.locator('.local-media-card')).toHaveCount(2)
       await page.getByTestId('local-media-status').selectOption('missing')
-      await expect(page.locator('.media-card')).toHaveCount(1)
-      await expect(page.locator('.media-card')).toContainText('garden.jpg')
+      await expect(page.locator('.local-media-card')).toHaveCount(1)
+      await expect(page.locator('.local-media-card')).toContainText('garden.jpg')
 
       await page.evaluate(async (downloadDir) => {
         await window.electronAPI.settings.update({ downloadDir })
@@ -41,7 +41,7 @@ test.describe('本地媒体库管理', () => {
       await expect(page.getByTestId('local-media-operation-errors')).toHaveCount(0)
 
       await page.getByRole('button', { name: '清除本地记录' }).click()
-      await expect(page.locator('.media-card')).toHaveCount(0)
+      await expect(page.locator('.local-media-card')).toHaveCount(0)
       await expect(page.getByTestId('local-media-empty')).toBeVisible()
 
       // 清除的是本地受管理记录；云端照片列表仍然存在。
@@ -62,15 +62,15 @@ test.describe('本地媒体库管理', () => {
       await page.getByTestId('scan-local-media').click()
       await expect(page.getByTestId('local-media-status')).toHaveValue('all')
       await page.getByTestId('local-media-status').selectOption('available')
-      await expect(page.locator('.media-card')).toHaveCount(1)
-      await expect(page.locator('.media-card')).toContainText('portrait.jpg')
+      await expect(page.locator('.local-media-card')).toHaveCount(1)
+      await expect(page.locator('.local-media-card')).toContainText('portrait.jpg')
 
-      await page.locator('.media-card input[type="checkbox"]').check()
+      await page.locator('.local-media-card__check').click()
       await page.getByTestId('open-local-delete').click()
       await expect(page.getByTestId('delete-cloud-toggle')).toBeDisabled()
       await page.getByTestId('confirm-delete').click()
 
-      await expect(page.locator('.media-card')).toHaveCount(0)
+      await expect(page.locator('.local-media-card')).toHaveCount(0)
       await expect(page.getByTestId('local-media-empty')).toBeVisible()
     } finally {
       await handle.cleanup()
@@ -83,7 +83,7 @@ test.describe('本地媒体库管理', () => {
       const { page } = handle
       await openLocalMedia(page)
 
-      await page.locator('.media-card input[type="checkbox"]').first().check()
+      await page.locator('.local-media-card__check').first().click()
       await page.getByTestId('open-local-delete').click()
       await expect(page.getByTestId('delete-cloud-toggle')).toBeDisabled()
       await expect(page.getByTestId('cloud-delete-confirmation')).toHaveCount(0)

@@ -17,17 +17,15 @@ function formatBytes(value: number): string {
 
 <template>
   <section class="local-summary" aria-label="local media summary">
-    <div class="summary-card"><span>{{ t('localMedia.available') }}</span><strong v-if="!loading">{{ summary?.availableItems ?? 0 }}</strong><span v-else>—</span></div>
-    <div class="summary-card"><span>{{ t('localMedia.missing') }}</span><strong v-if="!loading">{{ summary?.missingItems ?? 0 }}</strong><span v-else>—</span></div>
-    <div class="summary-card"><span>{{ t('localMedia.localSize') }}</span><strong v-if="!loading">{{ formatBytes(summary?.availableBytes ?? 0) }}</strong><span v-else>—</span></div>
-    <div class="summary-card"><span>{{ t('localMedia.lastChecked') }}</span><strong v-if="!loading">{{ summary?.lastCheckedAt ? new Date(summary.lastCheckedAt).toLocaleString() : t('localMedia.neverChecked') }}</strong><span v-else>—</span></div>
+    <div class="summary-item"><span>{{ t('localMedia.available') }}</span><strong v-if="!loading">{{ summary?.availableItems ?? 0 }}</strong><span v-else>—</span></div>
+    <div class="summary-item"><span>{{ t('localMedia.missing') }}</span><strong v-if="!loading">{{ summary?.missingItems ?? 0 }}</strong><span v-else>—</span></div>
+    <div class="summary-item"><span>{{ t('localMedia.localSize') }}</span><strong v-if="!loading">{{ formatBytes(summary?.availableBytes ?? 0) }}</strong><span v-else>—</span></div>
+    <div class="summary-item"><span>{{ t('localMedia.lastChecked') }}</span><strong v-if="!loading">{{ summary?.lastCheckedAt ? new Date(summary.lastCheckedAt).toLocaleString() : t('localMedia.neverChecked') }}</strong><span v-else>—</span></div>
   </section>
 </template>
 
 <style scoped>
-.local-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.summary-card { display: grid; gap: 6px; padding: 16px; background: var(--color-surface); border: 1px solid var(--color-card-border); border-radius: var(--radius-lg); }
-.summary-card span { color: var(--color-text-tertiary); font-size: 12px; }
-.summary-card strong { color: var(--color-text-primary); font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 780px) { .local-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.local-summary { display: flex; align-items: center; gap: 24px; min-height: 42px; padding: 0 24px; border-bottom: 1px solid var(--color-divider); background: var(--color-surface); }
+.summary-item { display: flex; align-items: baseline; gap: 6px; min-width: 0; }.summary-item span { color: var(--color-text-tertiary); font-size: 12px; }.summary-item strong { color: var(--color-text-primary); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 780px) { .local-summary { overflow-x: auto; gap: 16px; } .summary-item { flex-shrink: 0; } }
 </style>

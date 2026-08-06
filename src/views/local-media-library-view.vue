@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalMediaStore } from '@/stores/local-media-store'
+import { useAccountStore } from '@/stores/account-store'
 import LocalMediaSummary from '@/components/local-media/local-media-summary.vue'
 import LocalMediaToolbar from '@/components/local-media/local-media-toolbar.vue'
 import LocalMediaGrid from '@/components/local-media/local-media-grid.vue'
@@ -9,6 +10,7 @@ import LocalMediaDeleteModal from '@/components/local-media/local-media-delete-m
 
 const { t } = useI18n()
 const store = useLocalMediaStore()
+const accountStore = useAccountStore()
 const deleteModalOpen = ref(false)
 const selectedItems = computed(() => store.selectedItems)
 
@@ -34,6 +36,7 @@ async function redownloadOne(fileId: string): Promise<void> { await store.redown
       :busy="store.busy || store.loading"
       @status="store.setStatus"
       @type="store.setType"
+      @date-range="store.setDateRange"
       @select-all="store.selectAll"
       @scan="store.scan().catch(() => undefined)"
       @delete="deleteModalOpen = true"
@@ -48,6 +51,7 @@ async function redownloadOne(fileId: string): Promise<void> { await store.redown
       <template v-else>
         <LocalMediaGrid
           :items="store.items"
+          :account-id="accountStore.currentAccount?.id ?? ''"
           :selected-ids="store.selectedIds"
           @toggle="store.toggleSelect"
           @redownload="redownloadOne"
@@ -73,10 +77,10 @@ async function redownloadOne(fileId: string): Promise<void> { await store.redown
 </template>
 
 <style scoped>
-.local-media-view { height: 100%; display: flex; flex-direction: column; background: var(--color-content-bg); }
-.local-media-content { flex: 1; min-height: 0; overflow: auto; padding: 20px 28px 36px; }
-.state-card { min-height: 260px; display: grid; place-items: center; color: var(--color-text-secondary); background: var(--color-surface); border: 1px solid var(--color-card-border); border-radius: var(--radius-lg); margin-top: 18px; }
+.local-media-view { height: 100%; display: flex; flex-direction: column; background: var(--color-bg); }
+.local-media-content { flex: 1; min-height: 0; overflow: auto; }
+.state-card { min-height: 260px; display: grid; place-items: center; color: var(--color-text-secondary); margin: 18px 24px; }
 .error-state { display: flex; flex-direction: column; gap: 14px; } .error-state button, .load-more { padding: 9px 16px; border: 1px solid var(--color-blue); border-radius: var(--radius-sm); background: var(--color-blue); color: white; cursor: pointer; }
 .load-more { display: block; margin: 0 auto; } .load-more:disabled { opacity: .5; cursor: default; }
-.result-errors { display: grid; gap: 4px; margin-top: 16px; padding: 12px; color: var(--color-red); background: var(--color-surface); border-radius: var(--radius-sm); font-size: 12px; }
+.result-errors { display: grid; gap: 4px; margin: 16px 24px; padding: 12px; color: var(--color-red); background: var(--color-surface); border-radius: var(--radius-sm); font-size: 12px; }
 </style>
