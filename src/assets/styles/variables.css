@@ -52,6 +52,20 @@
   /* Shadows */
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
+
+  /* Element Plus time picker tokens */
+  --el-color-primary: var(--color-blue);
+  --el-text-color-primary: var(--color-text-primary);
+  --el-text-color-regular: var(--color-text-secondary);
+  --el-text-color-placeholder: var(--color-text-tertiary);
+  --el-bg-color: var(--color-surface);
+  --el-bg-color-overlay: var(--color-surface);
+  --el-fill-color-blank: var(--color-surface);
+  --el-fill-color-light: var(--color-surface-hover);
+  --el-border-color: var(--color-card-border);
+  --el-border-color-light: var(--color-divider);
+  --el-border-radius-base: var(--radius-sm);
+  --el-font-size-base: 14px;
 }
 
 @media (prefers-color-scheme: dark) {
