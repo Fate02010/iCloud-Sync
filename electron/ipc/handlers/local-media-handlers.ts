@@ -19,6 +19,7 @@ const MAX_PAGE_SIZE = 100
 const MAX_BATCH_SIZE = 500
 const LOCAL_MEDIA_STATUSES = ['all', 'unknown', 'available', 'missing'] as const
 const LOCAL_MEDIA_TYPES = ['all', 'photo', 'video'] as const
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 export function registerLocalMediaHandlers(deps: HandlerDeps, register: RegisterFn): void {
   register(IPC_CHANNELS.LOCAL_MEDIA_LIST, async (_event, options: unknown) => {
@@ -98,7 +99,26 @@ function validateListOptions(value: unknown): LocalMediaListOptions {
   if (!isLocalMediaType(type)) {
     throw new HandlerError('local-media:invalid_request', 'type must be a supported value')
   }
-  return { page, pageSize, status, type }
+  const dateRange = validateDateRange(input.dateFrom, input.dateTo)
+  return { page, pageSize, status, type, ...dateRange }
+}
+
+function validateDateRange(dateFrom: unknown, dateTo: unknown): Pick<LocalMediaListOptions, 'dateFrom' | 'dateTo'> {
+  if (dateFrom === undefined && dateTo === undefined) return {}
+  if (!isUtcDay(dateFrom) || !isUtcDay(dateTo) || dateFrom >= dateTo) {
+    throw new HandlerError(
+      'local-media:invalid_request',
+      'dateFrom and dateTo must be valid YYYY-MM-DD values with dateFrom before dateTo',
+    )
+  }
+  return { dateFrom, dateTo }
+}
+
+function isUtcDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !DAY_PATTERN.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
 function validateOptionalIds(value: unknown): string[] | undefined {

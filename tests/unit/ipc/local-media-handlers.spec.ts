@@ -73,9 +73,9 @@ describe('local media IPC handlers', () => {
   test('list normalizes filters and always uses current account', async () => {
     const localMedia = makeLocalMedia()
     const handler = registerMap(makeDeps(localMedia)).get(IPC_CHANNELS.LOCAL_MEDIA_LIST)!
-    await handler(event, { page: 2, pageSize: 30, type: 'video' })
+    await handler(event, { page: 2, pageSize: 30, type: 'video', dateFrom: '2025-01-01', dateTo: '2026-01-01' })
     expect(localMedia.list).toHaveBeenCalledWith('account-a', {
-      page: 2, pageSize: 30, status: 'all', type: 'video',
+      page: 2, pageSize: 30, status: 'all', type: 'video', dateFrom: '2025-01-01', dateTo: '2026-01-01',
     })
   })
 
@@ -85,5 +85,7 @@ describe('local media IPC handlers', () => {
     await expect(handlers.get(IPC_CHANNELS.LOCAL_MEDIA_TRASH)!(event, [])).rejects.toMatchObject({ code: 'local-media:invalid_request' })
     await expect(handlers.get(IPC_CHANNELS.LOCAL_MEDIA_LIST)!(event, { page: 0, pageSize: 20 })).rejects.toMatchObject({ code: 'local-media:invalid_request' })
     await expect(handlers.get(IPC_CHANNELS.LOCAL_MEDIA_LIST)!(event, { page: 1, pageSize: 20, status: 'bad' })).rejects.toMatchObject({ code: 'local-media:invalid_request' })
+    await expect(handlers.get(IPC_CHANNELS.LOCAL_MEDIA_LIST)!(event, { page: 1, pageSize: 20, dateFrom: '2025-01-01' })).rejects.toMatchObject({ code: 'local-media:invalid_request' })
+    await expect(handlers.get(IPC_CHANNELS.LOCAL_MEDIA_LIST)!(event, { page: 1, pageSize: 20, dateFrom: '2025-02-01', dateTo: '2025-01-01' })).rejects.toMatchObject({ code: 'local-media:invalid_request' })
   })
 })

@@ -285,6 +285,11 @@ export class PhotoIndexRepository {
       conditions.push('file_type = ?')
       params.push(options.type)
     }
+    if (options.dateFrom && options.dateTo) {
+      conditions.push('taken_at >= ?')
+      conditions.push('taken_at < ?')
+      params.push(options.dateFrom, options.dateTo)
+    }
 
     const clause = conditions.join(' AND ')
     const countRow = this.db

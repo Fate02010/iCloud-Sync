@@ -83,6 +83,19 @@ export const useLocalMediaStore = defineStore('local-media', () => {
     await load()
   }
 
+  async function setDateRange(dateFrom?: string, dateTo?: string): Promise<void> {
+    const nextFilters: LocalMediaListOptions = { ...filters.value, page: 1 }
+    if (dateFrom && dateTo) {
+      nextFilters.dateFrom = dateFrom
+      nextFilters.dateTo = dateTo
+    } else {
+      delete nextFilters.dateFrom
+      delete nextFilters.dateTo
+    }
+    filters.value = nextFilters
+    await load()
+  }
+
   function toggleSelect(id: string): void {
     const next = new Set(selectedIds.value)
     if (next.has(id)) next.delete(id)
@@ -175,6 +188,7 @@ export const useLocalMediaStore = defineStore('local-media', () => {
     loadMore,
     setStatus,
     setType,
+    setDateRange,
     toggleSelect,
     selectAll,
     resetSelection,

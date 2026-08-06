@@ -254,6 +254,10 @@ export interface LocalMediaListOptions {
   pageSize: number
   status?: LocalMediaStatus | 'all'
   type?: 'photo' | 'video' | 'all'
+  /** Inclusive UTC day boundary in YYYY-MM-DD form. Must be paired with dateTo. */
+  dateFrom?: string
+  /** Exclusive UTC day boundary in YYYY-MM-DD form. Must be paired with dateFrom. */
+  dateTo?: string
 }
 
 export interface LocalMediaItem extends PhotoMetadata {

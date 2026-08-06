@@ -40,4 +40,19 @@ describe('local media store', () => {
     expect(api.list).toHaveBeenLastCalledWith({ page: 2, pageSize: 50, status: 'all', type: 'all' })
     expect(store.items.map(item => item.id)).toEqual(['a', 'b'])
   })
+
+  test('设置时间范围后从第一页重新加载', async () => {
+    const store = useLocalMediaStore()
+
+    await store.setDateRange('2025-01-01', '2026-01-01')
+
+    expect(api.list).toHaveBeenCalledWith({
+      page: 1,
+      pageSize: 50,
+      status: 'all',
+      type: 'all',
+      dateFrom: '2025-01-01',
+      dateTo: '2026-01-01',
+    })
+  })
 })
