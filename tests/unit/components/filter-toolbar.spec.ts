@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'vitest'
+import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import FilterToolbar, { type FilterState } from '@/components/photo/filter-toolbar.vue'
@@ -38,7 +39,15 @@ function mountToolbar(props: Partial<ToolbarProps> = {}) {
       loading: false,
       ...props,
     },
-    global: { plugins: [makeI18n()] },
+    global: {
+      plugins: [makeI18n()],
+      stubs: {
+        TimeFilterPicker: defineComponent({
+          emits: ['change'],
+          template: '<button data-testid="photo-time-filter" @click="$emit(\'change\', { mode: \'year\', year: 2025, dateFrom: \'2025-01-01\', dateTo: \'2026-01-01\' })" />',
+        }),
+      },
+    },
   })
 }
 
@@ -66,88 +75,23 @@ describe('FilterToolbar', () => {
     expect(latestFilter(wrapper)).toEqual({ albumId: 'alb1' })
   })
 
-  test('applies a selected year and closes the time menu', async () => {
-    const wrapper = mountToolbar()
-    const targetYear = new Date().getFullYear() - 1
-
-    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    await wrapper.get(`[data-testid=year-cell-${targetYear}]`).trigger('click')
-
-    expect(latestFilter(wrapper)).toEqual({ year: targetYear })
-    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
-  })
-
-  test('applies a selected month and closes the time menu', async () => {
-    const wrapper = mountToolbar()
-    const expectedYear = new Date().getFullYear() - 1
-
-    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    await wrapper.get('[data-testid=time-tab-month]').trigger('click')
-    await wrapper.get('[data-testid=picker-year-prev]').trigger('click')
-    await wrapper.get('[data-testid=month-cell-3]').trigger('click')
-
-    expect(latestFilter(wrapper)).toEqual({ year: expectedYear, month: 3 })
-    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
-  })
-
-  test('applies a quick date range immediately and closes the time menu', async () => {
+  test('applies the time range emitted by the unified picker', async () => {
     const wrapper = mountToolbar()
 
-    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    await wrapper.get('[data-testid=time-tab-range]').trigger('click')
-    await wrapper.get('[data-testid=quick-range-7]').trigger('click')
+    await wrapper.get('[data-testid=photo-time-filter]').trigger('click')
 
-    expect(latestFilter(wrapper)).toMatchObject({
-      dateFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      dateTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    expect(latestFilter(wrapper)).toEqual({
+      year: 2025,
     })
-    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
-  })
-
-  test('waits for an explicit range action before applying custom dates', async () => {
-    const wrapper = mountToolbar()
-
-    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    await wrapper.get('[data-testid=time-tab-range]').trigger('click')
-    await wrapper.get('[data-testid=date-from]').setValue('2025-01-01')
-    await wrapper.get('[data-testid=date-to]').setValue('2025-12-31')
-
-    expect(wrapper.emitted('apply')).toBeFalsy()
-    await wrapper.get('[data-testid=apply-date-range]').trigger('click')
-
-    expect(latestFilter(wrapper)).toEqual({ dateFrom: '2025-01-01', dateTo: '2025-12-31' })
-    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
-  })
-
-  test('closes the time menu when clicking outside', async () => {
-    const wrapper = mountToolbar()
-
-    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
-  })
-
-  test('closes the time menu when Escape is pressed', async () => {
-    const wrapper = mountToolbar()
-
-    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
   })
 
   test('reset clears applied filters immediately', async () => {
     const wrapper = mountToolbar()
 
     await wrapper.get('[data-testid=type-photo]').trigger('click')
-    await wrapper.get('[data-testid=time-filter-chip]').trigger('click')
     await wrapper.get('[data-testid=filter-reset]').trigger('click')
 
     expect(latestFilter(wrapper)).toEqual({})
-    expect(wrapper.find('[data-testid=time-dropdown]').exists()).toBe(false)
   })
 
   test('disables download button when downloadDisabled prop is true', () => {
