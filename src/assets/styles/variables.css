@@ -92,8 +92,8 @@
     --color-orange: #FF9F0A;
     --color-orange-soft: rgba(255, 159, 10, 0.12);
 
-    --color-sidebar-bg: rgba(28, 28, 30, 0.85);
-    --color-toolbar-bg: rgba(28, 28, 30, 0.75);
+    --color-sidebar-bg: rgba(28, 28, 30, 0.92);
+    --color-toolbar-bg: rgba(28, 28, 30, 0.8);
     --color-statusbar-bg: rgba(28, 28, 30, 0.9);
 
     --color-nav-active: rgba(10, 132, 255, 0.15);
@@ -132,8 +132,8 @@
   --color-orange: #FF9F0A;
   --color-orange-soft: rgba(255, 159, 10, 0.12);
 
-  --color-sidebar-bg: rgba(28, 28, 30, 0.85);
-  --color-toolbar-bg: rgba(28, 28, 30, 0.75);
+  --color-sidebar-bg: rgba(28, 28, 30, 0.92);
+  --color-toolbar-bg: rgba(28, 28, 30, 0.8);
   --color-statusbar-bg: rgba(28, 28, 30, 0.9);
 
   --color-nav-active: rgba(10, 132, 255, 0.15);
@@ -185,4 +185,169 @@
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme="aurora"] {
+  --color-bg: #F8F3EB;
+  --color-surface: #FDFAF5;
+  --color-surface-hover: rgba(160, 120, 50, 0.04);
+  --color-surface-active: rgba(200, 130, 20, 0.1);
+  --color-card-border: rgba(160, 120, 50, 0.08);
+  --color-divider: rgba(160, 120, 50, 0.06);
+  --color-overlay: rgba(160, 120, 50, 0.03);
+  --color-scrollbar: rgba(120, 80, 20, 0.15);
+  --color-text-primary: #2C2112;
+  --color-text-secondary: #8C7A60;
+  --color-text-tertiary: #B8A890;
+  --color-blue: #C87E14;
+  --color-blue-soft: rgba(200, 126, 20, 0.1);
+  --color-green: #5B9A3C;
+  --color-green-soft: rgba(91, 154, 60, 0.12);
+  --color-red: #CC4433;
+  --color-red-soft: rgba(204, 68, 51, 0.1);
+  --color-orange: #D89020;
+  --color-orange-soft: rgba(216, 144, 32, 0.12);
+  --color-sidebar-bg: #F2ECE2;
+  --color-toolbar-bg: #FDFAF5;
+  --color-statusbar-bg: #F2ECE2;
+  --color-nav-active: rgba(200, 126, 20, 0.1);
+  --color-badge-bg: rgba(200, 126, 20, 0.1);
+  --color-badge-text: #C87E14;
+  --color-avatar-ring: rgba(200, 126, 20, 0.3);
+  --color-empty-icon: rgba(160, 120, 50, 0.08);
+  --backdrop-filter: none;
+  --shadow-sm: 0 1px 3px rgba(120, 80, 20, 0.06);
+  --shadow-md: 0 4px 16px rgba(120, 80, 20, 0.08);
+}
+
+:root[data-theme="midnight"] {
+  --color-bg: #08080F;
+  --color-surface: #12121E;
+  --color-surface-hover: rgba(255, 255, 255, 0.03);
+  --color-surface-active: rgba(129, 140, 248, 0.1);
+  --color-card-border: rgba(255, 255, 255, 0.05);
+  --color-divider: rgba(255, 255, 255, 0.04);
+  --color-overlay: rgba(255, 255, 255, 0.02);
+  --color-scrollbar: rgba(255, 255, 255, 0.1);
+  --color-text-primary: #DDDDF0;
+  --color-text-secondary: #6868A0;
+  --color-text-tertiary: #3C3C60;
+  --color-blue: #818CF8;
+  --color-blue-soft: rgba(129, 140, 248, 0.12);
+  --color-green: #6EE7B7;
+  --color-green-soft: rgba(110, 231, 183, 0.12);
+  --color-red: #F87171;
+  --color-red-soft: rgba(248, 113, 113, 0.12);
+  --color-orange: #FBBF24;
+  --color-orange-soft: rgba(251, 191, 36, 0.12);
+  --color-sidebar-bg: rgba(10, 10, 22, 0.92);
+  --color-toolbar-bg: rgba(18, 18, 30, 0.85);
+  --color-statusbar-bg: rgba(10, 10, 22, 0.92);
+  --color-nav-active: rgba(129, 140, 248, 0.12);
+  --color-badge-bg: rgba(129, 140, 248, 0.12);
+  --color-badge-text: #A5B4FC;
+  --color-avatar-ring: rgba(129, 140, 248, 0.35);
+  --color-empty-icon: rgba(255, 255, 255, 0.05);
+  --backdrop-filter: blur(40px) saturate(160%);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="frost"] {
+  --color-bg: #D8E0EA;
+  --color-surface: rgba(255, 255, 255, 0.5);
+  --color-surface-hover: rgba(255, 255, 255, 0.3);
+  --color-surface-active: rgba(74, 124, 194, 0.1);
+  --color-card-border: rgba(255, 255, 255, 0.35);
+  --color-divider: rgba(0, 0, 0, 0.06);
+  --color-overlay: rgba(255, 255, 255, 0.15);
+  --color-scrollbar: rgba(0, 0, 0, 0.12);
+  --color-text-primary: #1A2536;
+  --color-text-secondary: #5A6E82;
+  --color-text-tertiary: #8BA0B4;
+  --color-blue: #4A7CC2;
+  --color-blue-soft: rgba(74, 124, 194, 0.12);
+  --color-green: #2F9E6E;
+  --color-green-soft: rgba(47, 158, 110, 0.12);
+  --color-red: #D04848;
+  --color-red-soft: rgba(208, 72, 72, 0.1);
+  --color-orange: #D09030;
+  --color-orange-soft: rgba(208, 144, 48, 0.12);
+  --color-sidebar-bg: rgba(220, 228, 238, 0.6);
+  --color-toolbar-bg: rgba(255, 255, 255, 0.4);
+  --color-statusbar-bg: rgba(220, 228, 238, 0.6);
+  --color-nav-active: rgba(74, 124, 194, 0.12);
+  --color-badge-bg: rgba(74, 124, 194, 0.12);
+  --color-badge-text: #3568A8;
+  --color-avatar-ring: rgba(74, 124, 194, 0.3);
+  --color-empty-icon: rgba(0, 30, 60, 0.08);
+  --backdrop-filter: blur(40px) saturate(180%);
+  --shadow-sm: 0 1px 4px rgba(0, 30, 60, 0.08);
+  --shadow-md: 0 4px 16px rgba(0, 30, 60, 0.1);
+}
+
+:root[data-theme="forest"] {
+  --color-bg: #0C150F;
+  --color-surface: #142018;
+  --color-surface-hover: rgba(255, 255, 255, 0.03);
+  --color-surface-active: rgba(52, 211, 153, 0.08);
+  --color-card-border: rgba(255, 255, 255, 0.05);
+  --color-divider: rgba(255, 255, 255, 0.04);
+  --color-overlay: rgba(255, 255, 255, 0.02);
+  --color-scrollbar: rgba(255, 255, 255, 0.08);
+  --color-text-primary: #C8E0CE;
+  --color-text-secondary: #5D8B66;
+  --color-text-tertiary: #3A5C42;
+  --color-blue: #34D399;
+  --color-blue-soft: rgba(52, 211, 153, 0.12);
+  --color-green: #6EE7B7;
+  --color-green-soft: rgba(110, 231, 183, 0.12);
+  --color-red: #F87171;
+  --color-red-soft: rgba(248, 113, 113, 0.12);
+  --color-orange: #FBBF24;
+  --color-orange-soft: rgba(251, 191, 36, 0.12);
+  --color-sidebar-bg: rgba(12, 22, 16, 0.92);
+  --color-toolbar-bg: rgba(20, 32, 24, 0.85);
+  --color-statusbar-bg: rgba(12, 22, 16, 0.92);
+  --color-nav-active: rgba(52, 211, 153, 0.12);
+  --color-badge-bg: rgba(52, 211, 153, 0.12);
+  --color-badge-text: #5EEAD4;
+  --color-avatar-ring: rgba(52, 211, 153, 0.3);
+  --color-empty-icon: rgba(255, 255, 255, 0.05);
+  --backdrop-filter: blur(40px) saturate(160%);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-theme="sakura"] {
+  --color-bg: #FDF3F4;
+  --color-surface: #FFFAFB;
+  --color-surface-hover: rgba(200, 80, 120, 0.03);
+  --color-surface-active: rgba(212, 98, 138, 0.08);
+  --color-card-border: rgba(200, 80, 120, 0.08);
+  --color-divider: rgba(200, 80, 120, 0.06);
+  --color-overlay: rgba(200, 80, 120, 0.03);
+  --color-scrollbar: rgba(150, 40, 80, 0.12);
+  --color-text-primary: #2D1820;
+  --color-text-secondary: #9B7080;
+  --color-text-tertiary: #C4A0AF;
+  --color-blue: #D4628A;
+  --color-blue-soft: rgba(212, 98, 138, 0.1);
+  --color-green: #5BA880;
+  --color-green-soft: rgba(91, 168, 128, 0.12);
+  --color-red: #D44E4E;
+  --color-red-soft: rgba(212, 78, 78, 0.1);
+  --color-orange: #D49040;
+  --color-orange-soft: rgba(212, 144, 64, 0.12);
+  --color-sidebar-bg: #F8EDF0;
+  --color-toolbar-bg: #FFFAFB;
+  --color-statusbar-bg: #F8EDF0;
+  --color-nav-active: rgba(212, 98, 138, 0.1);
+  --color-badge-bg: rgba(212, 98, 138, 0.1);
+  --color-badge-text: #D4628A;
+  --color-avatar-ring: rgba(212, 98, 138, 0.3);
+  --color-empty-icon: rgba(150, 40, 80, 0.08);
+  --backdrop-filter: none;
+  --shadow-sm: 0 1px 3px rgba(150, 40, 80, 0.05);
+  --shadow-md: 0 4px 16px rgba(150, 40, 80, 0.06);
 }
