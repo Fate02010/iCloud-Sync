@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import LocalMediaDeleteModal from '@/components/local-media/local-media-delete-modal.vue'
+import zhCN from '@/locales/zh-CN.json'
+import enUS from '@/locales/en-US.json'
 import type { LocalMediaItem } from '@shared/ipc-types'
 
 const item: LocalMediaItem = {
@@ -10,10 +12,19 @@ const item: LocalMediaItem = {
   localPath: '/managed/photo.jpg', localFileStatus: 'available', localCheckedAt: null,
 }
 
+function makeI18n() {
+  return createI18n({
+    legacy: false,
+    locale: 'zh-CN',
+    fallbackLocale: 'en-US',
+    messages: { 'zh-CN': zhCN, 'en-US': enUS },
+  })
+}
+
 function mountModal() {
   return mount(LocalMediaDeleteModal, {
     props: { open: true, items: [item], capability: { canDeleteCloud: true } },
-    global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': {} } })] },
+    global: { plugins: [makeI18n()] },
   })
 }
 
@@ -36,8 +47,30 @@ describe('LocalMediaDeleteModal', () => {
   test('能力不支持时禁用云端删除开关', () => {
     const wrapper = mount(LocalMediaDeleteModal, {
       props: { open: true, items: [item], capability: { canDeleteCloud: false, reason: 'not verified' } },
-      global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': {} } })] },
+      global: { plugins: [makeI18n()] },
     })
     expect(wrapper.get('[data-testid="delete-cloud-toggle"]').attributes('disabled')).toBeDefined()
+  })
+
+  test('使用公共关闭按钮并只映射一次取消事件', async () => {
+    const wrapper = mountModal()
+    const close = wrapper.get('[data-testid="modal-close"]')
+
+    expect(close.attributes('aria-label')).toBe('关闭')
+    await close.trigger('click')
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+  })
+
+  test('删除控件忙碌时仍允许关闭', async () => {
+    const wrapper = mount(LocalMediaDeleteModal, {
+      props: { open: true, items: [item], capability: { canDeleteCloud: true }, busy: true },
+      global: { plugins: [makeI18n()] },
+    })
+
+    expect(wrapper.get('[data-testid="confirm-delete"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="modal-close"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('[data-testid="modal-close"]').trigger('click')
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
   })
 })
