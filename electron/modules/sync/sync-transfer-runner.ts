@@ -288,6 +288,7 @@ export class SyncTransferRunner {
     const snapshot = this.snapshot(state, latest)
     if (snapshot.status === 'completed' || snapshot.status === 'partial_failed') {
       this.deps.sendEvent?.(IPC_CHANNELS.SYNC_COMPLETE, {
+        accountId: snapshot.accountId,
         runId: snapshot.id,
         status: snapshot.status,
         newFiles: snapshot.completedFiles,

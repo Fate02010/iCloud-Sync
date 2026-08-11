@@ -5,6 +5,10 @@ import { join } from 'node:path'
 const source = readFileSync(join(process.cwd(), 'electron/preload.ts'), 'utf8')
 
 describe('local media preload contract', () => {
+  test('exposes the backup summary through the typed sync channel', () => {
+    expect(source).toContain('summary: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_SUMMARY)')
+  })
+
   test('exposes every typed local media operation through declared channels', () => {
     for (const method of ['list', 'summary', 'scan', 'redownload', 'clearRecords', 'trash', 'deleteBoth', 'showInFolder', 'capabilities']) {
       expect(source).toContain(`${method}:`)

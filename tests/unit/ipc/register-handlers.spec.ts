@@ -608,6 +608,19 @@ describe('registerHandlers full-library sync controls', () => {
     await expect(invoke(IPC_CHANNELS.SYNC_PREPARE, 'hourly'))
       .rejects.toMatchObject({ code: 'sync:invalid_mode' })
   })
+
+  test('returns the active account backup summary without a renderer account id', async () => {
+    const deps = makeDeps()
+    const summary = vi.fn(async () => ({
+      icloudCurrentItems: 3, backedUpCurrentItems: 1, retainedRemoteDeletedItems: 1,
+      pendingItems: 1, failedItems: 0, lastCheckedAt: null,
+    }))
+    deps.syncManager = { ...deps.syncManager, summary }
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.SYNC_SUMMARY)).resolves.toMatchObject({ retainedRemoteDeletedItems: 1 })
+    expect(summary).toHaveBeenCalledWith('acc-1')
+  })
 })
 
 // --- 系统服务测试 ---

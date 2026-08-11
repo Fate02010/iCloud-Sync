@@ -20,7 +20,7 @@ export interface LocalMediaFileGateway {
 }
 
 export interface LocalMediaManagerDeps {
-  photos: Pick<PhotoIndexRepository, 'findById' | 'listLocalMedia' | 'getLocalMediaSummary' | 'setLocalFileStatus' | 'clearLocalRecord'>
+  photos: Pick<PhotoIndexRepository, 'findById' | 'listLocalMedia' | 'listDownloadedForVerification' | 'getLocalMediaSummary' | 'setLocalFileStatus' | 'clearLocalRecord'>
   files: LocalMediaFileGateway
   downloads: Pick<DownloadEngine, 'start'>
   cloudDelete: Pick<DeleteManager, 'execute'>

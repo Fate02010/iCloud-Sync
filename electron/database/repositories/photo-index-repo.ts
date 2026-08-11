@@ -356,6 +356,27 @@ export class PhotoIndexRepository {
     }
   }
 
+  listDownloadedForVerification(accountId: string, options: Pick<LocalMediaListOptions, 'page' | 'pageSize'>): PaginatedResult<PhotoIndexRow> {
+    const offset = (options.page - 1) * options.pageSize
+    const count = this.db.prepare(`
+      SELECT COUNT(*) AS total FROM photo_index
+      WHERE account_id = ? AND downloaded = 1 AND local_path IS NOT NULL
+    `).get(accountId) as { total: number }
+    const rows = this.db.prepare(`
+      SELECT * FROM photo_index
+      WHERE account_id = ? AND downloaded = 1 AND local_path IS NOT NULL
+      ORDER BY taken_at DESC, created_at DESC, remote_id ASC
+      LIMIT ? OFFSET ?
+    `).all(accountId, options.pageSize, offset) as PhotoDBRow[]
+    return {
+      items: rows.map(mapPhoto),
+      total: count.total,
+      page: options.page,
+      pageSize: options.pageSize,
+      totalPages: count.total === 0 ? 1 : Math.ceil(count.total / options.pageSize),
+    }
+  }
+
   getLocalMediaSummary(accountId: string): LocalMediaSummary {
     const row = this.db
       .prepare(

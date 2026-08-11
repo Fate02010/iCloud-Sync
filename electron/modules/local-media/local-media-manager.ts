@@ -131,11 +131,9 @@ export class LocalMediaManager implements LocalMediaManagerPort {
     const ids: string[] = []
     let page = 1
     while (true) {
-      const result = this.deps.photos.listLocalMedia(accountId, {
+      const result = this.deps.photos.listDownloadedForVerification(accountId, {
         page,
         pageSize: LOCAL_MEDIA_SCAN_PAGE_SIZE,
-        status: 'all',
-        type: 'all',
       })
       ids.push(...result.items.map(row => row.id))
       if (result.items.length === 0 || page >= result.totalPages) return ids

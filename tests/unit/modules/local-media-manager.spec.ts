@@ -45,6 +45,7 @@ function createManager(options: {
   const photos = {
     findById: vi.fn((_accountId: string, id: string) => byId.get(id)),
     listLocalMedia: vi.fn(() => ({ items: rows, total: rows.length, page: 1, pageSize: 500, totalPages: 1 })),
+    listDownloadedForVerification: vi.fn(() => ({ items: rows, total: rows.length, page: 1, pageSize: 500, totalPages: 1 })),
     getLocalMediaSummary: vi.fn(() => ({ availableItems: 1, missingItems: 1, availableBytes: 100, lastCheckedAt: null })),
     setLocalFileStatus: vi.fn(),
     clearLocalRecord: vi.fn(),
@@ -73,6 +74,20 @@ describe('LocalMediaManager', () => {
     expect(photos.setLocalFileStatus).toHaveBeenCalledWith(ACCOUNT_ID, 'available-a', 'available', expect.any(String))
     expect(photos.setLocalFileStatus).toHaveBeenCalledWith(ACCOUNT_ID, 'missing-a', 'missing', expect.any(String))
     expect(deps.onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ completed: 2, total: 2 }))
+  })
+
+  test('full scan verifies retained remote-deleted backups without exposing them in the default list', async () => {
+    const current = makeRow()
+    const retained = makeRow({ id: 'retained', remoteId: 'remote-deleted', localPath: '/managed/retained.jpg', remoteDeleted: true })
+    const { manager, photos } = createManager({ rows: [current, retained] })
+    photos.listLocalMedia.mockReturnValue({ items: [current], total: 1, page: 1, pageSize: 500, totalPages: 1 })
+
+    await manager.scan(ACCOUNT_ID)
+    const visible = await manager.list(ACCOUNT_ID, { page: 1, pageSize: 20, status: 'all', type: 'all' })
+
+    expect(photos.listDownloadedForVerification).toHaveBeenCalledWith(ACCOUNT_ID, expect.objectContaining({ page: 1 }))
+    expect(photos.setLocalFileStatus).toHaveBeenCalledWith(ACCOUNT_ID, 'retained', 'available', expect.any(String))
+    expect(visible.items.map(item => item.id)).toEqual(['available-a'])
   })
 
   test('local trash clears the database record only after recycle bin succeeds', async () => {

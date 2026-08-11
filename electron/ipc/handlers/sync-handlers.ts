@@ -39,6 +39,12 @@ export function registerSyncHandlers(deps: HandlerDeps, register: RegisterFn): v
     return await deps.syncManager.profile(account.id)
   })
 
+  register(IPC_CHANNELS.SYNC_SUMMARY, async () => {
+    const account = requireCurrentAccount(deps)
+    if (!deps.syncManager.summary) throw unavailable('backup summary')
+    return await deps.syncManager.summary(account.id)
+  })
+
   register(IPC_CHANNELS.SYNC_CONFIGURE_TARGET, async (_event, targetDir: unknown) => {
     const account = requireCurrentAccount(deps)
     if (!deps.syncManager.configureTarget) throw unavailable('sync target configuration')

@@ -216,6 +216,7 @@ export class SyncManager {
     const newPhotoCount = uniquePhotos.filter((p) => p.fileType === 'photo').length
     const newVideoCount = uniquePhotos.filter((p) => p.fileType === 'video').length
     const preview: SyncPreview = {
+      accountId,
       newPhotos: newPhotoCount,
       newVideos: newVideoCount,
       totalSize,
@@ -231,6 +232,7 @@ export class SyncManager {
     if (uniquePhotos.length === 0) {
       // 无新增：发完整结果事件但不打扰用户（UI 层据此显示"已是最新"提示，不弹通知）
       const completeEvent: SyncResult = {
+        accountId,
         newFiles: 0,
         totalSize: 0,
         duration: 0,

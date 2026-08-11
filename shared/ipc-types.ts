@@ -23,6 +23,15 @@ export interface SyncProfile {
   updatedAt: string
 }
 
+export interface BackupSummary {
+  icloudCurrentItems: number
+  backedUpCurrentItems: number
+  retainedRemoteDeletedItems: number
+  pendingItems: number
+  failedItems: number
+  lastCheckedAt: string | null
+}
+
 export interface SyncPreparation {
   runId: string
   mode: SyncMode
@@ -108,6 +117,7 @@ export interface ElectronAPI {
     confirm(): Promise<string>
     confirm(runId: string): Promise<SyncRunSnapshot>
     profile(): Promise<SyncProfile | null>
+    summary(): Promise<BackupSummary>
     configureTarget(targetDir: string): Promise<SyncProfile>
     setFrequency(frequency: SyncFrequency): Promise<SyncProfile>
     getFrequency(): Promise<SyncFrequency>
@@ -413,21 +423,23 @@ export interface DirectBackupStatus {
 }
 
 export interface SyncPreview {
+  accountId: string
   newPhotos: number
   newVideos: number
   totalSize: number
 }
 
 export interface SyncProgress {
+  accountId: string
   phase: 'scanning' | 'downloading'
   progress: number
   detail: string
   runId?: string
-  accountId?: string
   snapshot?: SyncRunSnapshot
 }
 
 export interface SyncResult {
+  accountId: string
   newFiles: number
   totalSize: number
   duration: number

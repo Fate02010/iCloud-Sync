@@ -69,6 +69,7 @@ import { IcloudPdBackupAgent } from '@electron/modules/download/direct-backup-ag
 import { DirectBackupManager } from '@electron/modules/download/direct-backup-manager'
 import { SyncManager } from '@electron/modules/sync/sync-manager'
 import { SyncScheduler } from '@electron/modules/sync/sync-scheduler'
+import { BackupSummaryService } from '@electron/modules/sync/backup-summary-service'
 import { DeleteManager } from '@electron/modules/delete/delete-manager'
 import { deletePhotosIndividually } from '@electron/modules/delete/delete-provider-adapter'
 import { LocalMediaManager } from '@electron/modules/local-media/local-media-manager'
@@ -652,12 +653,16 @@ function createFakePhotoService(
 
 function createFakeLocalMediaPhotoSource(
   fixture: FakeLocalMediaFixture,
-): Pick<PhotoIndexRepository, 'findById' | 'listLocalMedia' | 'getLocalMediaSummary' | 'setLocalFileStatus' | 'clearLocalRecord'> {
+): Pick<PhotoIndexRepository, 'findById' | 'listLocalMedia' | 'listDownloadedForVerification' | 'getLocalMediaSummary' | 'setLocalFileStatus' | 'clearLocalRecord'> {
   const ensureFixture = (accountId: string): void => seedFakeLocalMediaFixture(accountId, fixture)
   return {
     listLocalMedia: (accountId, options) => {
       ensureFixture(accountId)
       return fixture.repo.listLocalMedia(accountId, options)
+    },
+    listDownloadedForVerification: (accountId, options) => {
+      ensureFixture(accountId)
+      return fixture.repo.listDownloadedForVerification(accountId, options)
     },
     getLocalMediaSummary: (accountId) => {
       ensureFixture(accountId)
@@ -817,21 +822,24 @@ function createFakeSyncManager(
   const candidateFilesByRun = new Map<string, PhotoMetadata[]>()
   const now = new Date().toISOString()
   return {
-    async start(_accountId: string): Promise<void> {
+    async start(accountId: string): Promise<void> {
       sendEvent(IPC_CHANNELS.SYNC_PREVIEW, {
+        accountId,
         newPhotos: 2,
         newVideos: 1,
         totalSize: 5_000_000,
       })
     },
-    async confirm(_accountId: string): Promise<string> {
+    async confirm(accountId: string): Promise<string> {
       const taskId = randomUUID()
       sendEvent(IPC_CHANNELS.SYNC_PROGRESS, {
+        accountId,
         phase: 'downloading',
         progress: 50,
         detail: 'syncing',
       })
       sendEvent(IPC_CHANNELS.SYNC_COMPLETE, {
+        accountId,
         newFiles: 3,
         totalSize: 5_000_000,
         duration: 1.0,
@@ -842,6 +850,14 @@ function createFakeSyncManager(
     async profile(accountId: string): Promise<SyncProfile | null> {
       return profileRepo?.get(accountId) ?? profiles.get(accountId) ?? null
     },
+    summary: async () => ({
+      icloudCurrentItems: FAKE_PHOTOS.length,
+      backedUpCurrentItems: 0,
+      retainedRemoteDeletedItems: 0,
+      pendingItems: 0,
+      failedItems: 0,
+      lastCheckedAt: null,
+    }),
     async configureTarget(accountId: string, targetDir: string): Promise<SyncProfile> {
       const existing = profileRepo?.get(accountId) ?? profiles.get(accountId)
       const profile: SyncProfile = {
@@ -950,7 +966,7 @@ function createFakeSyncManager(
       runs.set(runId, completed)
       runRepo?.updateCounters(accountId, runId, { completedFiles: completed.completedFiles, downloadedBytes: completed.downloadedBytes })
       runRepo?.updateStatus(accountId, runId, 'completed', { finishedAt: new Date().toISOString() })
-      sendEvent(IPC_CHANNELS.SYNC_COMPLETE, { runId, status: completed.status, newFiles: completed.completedFiles, totalSize: completed.downloadedBytes, duration: 0, errors: 0 })
+      sendEvent(IPC_CHANNELS.SYNC_COMPLETE, { accountId, runId, status: completed.status, newFiles: completed.completedFiles, totalSize: completed.downloadedBytes, duration: 0, errors: 0 })
       const profile = profileRepo?.get(accountId) ?? profiles.get(accountId)
       if (profile) {
         const completedAt = new Date().toISOString()
@@ -1076,6 +1092,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   const syncProfileRepo = new SyncProfileRepository(db)
   const syncRunRepo = new SyncRunRepository(db)
   const syncItemRepo = new SyncItemRepository(db)
+  const backupSummaryService = new BackupSummaryService(syncItemRepo)
   const fakeLocalMediaFixture = isFakeMode && process.env.ICLOUD_SYNC_FAKE_LOCAL_MEDIA_FIXTURE === '1'
     ? { repo: photoIndexRepo, root: join(app.getPath('userData'), 'local-media-fixture'), seededAccounts: new Set<string>() }
     : undefined
@@ -1301,6 +1318,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
         return typeof result === 'string' ? result : result.id
       },
       profile: (accountId) => sync.profile(accountId),
+      summary: (accountId) => backupSummaryService.summary(accountId),
       configureTarget: async (accountId, targetDir) => {
         const profile = await sync.configureTarget(accountId, targetDir)
         syncScheduler?.setFrequency(profile)

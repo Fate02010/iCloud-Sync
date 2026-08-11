@@ -110,4 +110,16 @@ describe('PhotoIndexRepository local media', () => {
       localFileStatus: 'available',
     })
   })
+
+  test('全量校验分页在相同时间记录之间保持稳定顺序', () => {
+    insertPhoto('tie-c', 'account-a', 1, '/managed/c.jpg', 'available', '2030-01-01T00:00:00.000Z')
+    insertPhoto('tie-a', 'account-a', 1, '/managed/a2.jpg', 'available', '2030-01-01T00:00:00.000Z')
+    insertPhoto('tie-b', 'account-a', 1, '/managed/b2.jpg', 'available', '2030-01-01T00:00:00.000Z')
+
+    const ids = [1, 2, 3].flatMap(page =>
+      repo.listDownloadedForVerification('account-a', { page, pageSize: 1 }).items.map(item => item.id),
+    )
+
+    expect(ids).toEqual(['tie-a', 'tie-b', 'tie-c'])
+  })
 })

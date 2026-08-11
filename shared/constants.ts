@@ -84,6 +84,7 @@ export const IPC_CHANNELS = {
   SYNC_START: 'sync:start',
   SYNC_CONFIRM: 'sync:confirm',
   SYNC_PROFILE: 'sync:profile',
+  SYNC_SUMMARY: 'sync:summary',
   SYNC_CONFIGURE_TARGET: 'sync:configure-target',
   SYNC_SET_FREQUENCY: 'sync:set-frequency',
   SYNC_GET_FREQUENCY: 'sync:get-frequency',

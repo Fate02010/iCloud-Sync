@@ -51,6 +51,7 @@ const api: ElectronAPI = {
     start: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_START),
     confirm: confirmSync,
     profile: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_PROFILE),
+    summary: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_SUMMARY),
     configureTarget: (targetDir) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_CONFIGURE_TARGET, targetDir),
     setFrequency: (frequency) => ipcRenderer.invoke(IPC_CHANNELS.SYNC_SET_FREQUENCY, frequency),
     getFrequency: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_GET_FREQUENCY),

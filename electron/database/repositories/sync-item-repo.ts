@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { SyncItemState } from '@electron/modules/sync/sync-types'
+import type { BackupSummary } from '@shared/ipc-types'
 
 export interface SyncItemRow {
   accountId: string
@@ -42,6 +43,15 @@ interface SyncItemDbRow {
   retry_count: number
 }
 
+interface BackupSummaryDbRow {
+  icloud_current_items: number
+  backed_up_current_items: number
+  retained_remote_deleted_items: number
+  pending_items: number
+  failed_items: number
+  last_checked_at: string | null
+}
+
 function mapItem(row: SyncItemDbRow): SyncItemRow {
   return {
     accountId: row.account_id,
@@ -67,6 +77,32 @@ export class SyncItemRepository {
       .prepare('SELECT * FROM sync_items WHERE account_id = ? AND remote_id = ?')
       .get(accountId, remoteId) as SyncItemDbRow | undefined
     return row ? mapItem(row) : undefined
+  }
+
+  getBackupSummary(accountId: string): BackupSummary {
+    const row = this.db.prepare(`
+      SELECT
+        COUNT(CASE WHEN photo.remote_deleted = 0 THEN 1 END) AS icloud_current_items,
+        COUNT(CASE WHEN photo.remote_deleted = 0 AND photo.downloaded = 1
+          AND photo.local_file_status = 'available' THEN 1 END) AS backed_up_current_items,
+        COUNT(CASE WHEN photo.remote_deleted = 1 AND photo.downloaded = 1
+          AND photo.local_file_status = 'available' THEN 1 END) AS retained_remote_deleted_items,
+        COUNT(CASE WHEN photo.remote_deleted = 0 AND item.state = 'pending' THEN 1 END) AS pending_items,
+        COUNT(CASE WHEN photo.remote_deleted = 0 AND item.state = 'failed' THEN 1 END) AS failed_items,
+        MAX(photo.local_checked_at) AS last_checked_at
+      FROM photo_index photo
+      LEFT JOIN sync_items item
+        ON item.account_id = photo.account_id AND item.remote_id = photo.remote_id
+      WHERE photo.account_id = ?
+    `).get(accountId) as BackupSummaryDbRow
+    return {
+      icloudCurrentItems: row.icloud_current_items,
+      backedUpCurrentItems: row.backed_up_current_items,
+      retainedRemoteDeletedItems: row.retained_remote_deleted_items,
+      pendingItems: row.pending_items,
+      failedItems: row.failed_items,
+      lastCheckedAt: row.last_checked_at,
+    }
   }
 
   upsertScanned(accountId: string, item: SyncItemInput): void {

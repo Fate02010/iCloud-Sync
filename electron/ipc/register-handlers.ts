@@ -14,6 +14,7 @@ import { IPC_CHANNELS, MAIN_TO_RENDERER_CHANNELS } from '@shared/constants'
 import type {
   AccountInfo,
   Album,
+  BackupSummary,
   CloudLibrarySummary,
   AuthResult,
   DeleteResult,
@@ -114,6 +115,7 @@ export interface SyncApi {
   start?(accountId: string): Promise<void>
   confirm?(accountId: string): Promise<string>
   profile?(accountId: string): Promise<SyncProfile | null> | SyncProfile | null
+  summary?(accountId: string): Promise<BackupSummary> | BackupSummary
   configureTarget?(accountId: string, targetDir: string): Promise<SyncProfile>
   setFrequency?(accountId: string, frequency: SyncFrequency): Promise<SyncProfile>
   getFrequency?(accountId: string): Promise<SyncFrequency>
