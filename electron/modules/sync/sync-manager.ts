@@ -211,9 +211,10 @@ export class SyncManager {
       newPhotos.push(...remotePhotos.filter(photo => !downloadedIds.has(photo.remoteId)))
     }
 
-    const totalSize = newPhotos.reduce((sum, p) => sum + p.fileSize, 0)
-    const newPhotoCount = newPhotos.filter((p) => p.fileType === 'photo').length
-    const newVideoCount = newPhotos.filter((p) => p.fileType === 'video').length
+    const uniquePhotos = uniqueByRemoteId(newPhotos)
+    const totalSize = uniquePhotos.reduce((sum, p) => sum + p.fileSize, 0)
+    const newPhotoCount = uniquePhotos.filter((p) => p.fileType === 'photo').length
+    const newVideoCount = uniquePhotos.filter((p) => p.fileType === 'video').length
     const preview: SyncPreview = {
       newPhotos: newPhotoCount,
       newVideos: newVideoCount,
@@ -222,12 +223,12 @@ export class SyncManager {
 
     const result: SyncScanResult = {
       preview,
-      samplePhotos: newPhotos.slice(0, SYNC_PREVIEW_LIMIT),
-      totalCount: newPhotos.length,
-      newPhotos,
+      samplePhotos: uniquePhotos.slice(0, SYNC_PREVIEW_LIMIT),
+      totalCount: uniquePhotos.length,
+      newPhotos: uniquePhotos,
     }
 
-    if (newPhotos.length === 0) {
+    if (uniquePhotos.length === 0) {
       // 无新增：发完整结果事件但不打扰用户（UI 层据此显示"已是最新"提示，不弹通知）
       const completeEvent: SyncResult = {
         newFiles: 0,
@@ -335,6 +336,14 @@ export class SyncManager {
       })
     }
   }
+}
+
+function uniqueByRemoteId(photos: PhotoMetadata[]): PhotoMetadata[] {
+  const unique = new Map<string, PhotoMetadata>()
+  for (const photo of photos) {
+    if (!unique.has(photo.remoteId)) unique.set(photo.remoteId, photo)
+  }
+  return [...unique.values()]
 }
 
 /** 重新导出 PhotoMetadata 便于上层使用。 */

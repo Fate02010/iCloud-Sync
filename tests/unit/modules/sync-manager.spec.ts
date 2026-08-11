@@ -207,6 +207,26 @@ describe('SyncManager.confirm', () => {
     )
     expect(taskId).toBe('task-1')
   })
+
+  test('creates one legacy download item per remote identity', async () => {
+    const photos = [
+      makePhoto({ id: 'p1', remoteId: 'r1' }),
+      makePhoto({ id: 'p1-duplicate', remoteId: 'r1' }),
+      makePhoto({ id: 'p2', remoteId: 'r2' }),
+    ]
+    const mocks = createMocks({ photos })
+
+    await mocks.manager.start(ACCOUNT_ID)
+    await mocks.manager.confirm(ACCOUNT_ID)
+
+    expect(mocks.photoSource.upsert).toHaveBeenCalledTimes(2)
+    expect(mocks.downloadEngine.createTask).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      ['p1', 'p2'],
+      '/tmp/icloud-sync',
+      'year-month',
+    )
+  })
 })
 
 describe('SyncManager.runScheduled', () => {

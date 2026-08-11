@@ -119,10 +119,10 @@ export class SyncTransferRunner {
   }
 
   async retryFailed(accountId: string, runId: string): Promise<SyncRunSnapshot | undefined> {
-    const run = this.deps.runRepo.get(accountId, runId)
-    if (!run) throw new SyncDomainError('sync:run_not_found', 'sync run was not found')
-    this.deps.itemRepo.resetFailed(accountId, runId)
-    this.deps.runRepo.updateCounters(accountId, runId, { failedFiles: 0 })
+    const claim = this.deps.runRepo.claimFailedRetry(accountId, runId)
+    if (claim.status === 'not-found') throw new SyncDomainError('sync:run_not_found', 'sync run was not found')
+    if (claim.status === 'active') throw new SyncDomainError('sync:run_active', 'a sync run is already active for this account')
+    if (claim.status === 'invalid') throw new SyncDomainError('sync:run_not_retryable', 'sync run cannot be retried')
     return this.run(runId, accountId)
   }
 

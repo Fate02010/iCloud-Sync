@@ -146,8 +146,8 @@ export class SyncDomainError extends Error {
 
 export interface SyncScannerDeps {
   profileRepo: Pick<SyncProfileRepository, 'get'>
-  runRepo: Pick<SyncRunRepository, 'create' | 'updateCounters' | 'updateStatus' | 'get'>
-  itemRepo: Pick<SyncItemRepository, 'get' | 'upsertScanned'> & {
+  runRepo: Pick<SyncRunRepository, 'createIfNoActive' | 'updateCounters' | 'updateStatus' | 'get'>
+  itemRepo: Pick<SyncItemRepository, 'get' | 'upsertScanned' | 'listForRun'> & {
     listRelativePaths?: (accountId: string) => string[]
   }
   provider: Pick<ICloudProvider, 'getCursorPage'>
@@ -187,7 +187,7 @@ export interface SyncRunSnapshot {
 
 export interface SyncTransferRunnerDeps {
   profileRepo: Pick<SyncProfileRepository, 'markInitialSyncCompleted'>
-  runRepo: Pick<SyncRunRepository, 'get' | 'updateStatus' | 'updateCounters' | 'listRecoverable'>
+  runRepo: Pick<SyncRunRepository, 'get' | 'updateStatus' | 'updateCounters' | 'listRecoverable' | 'claimFailedRetry'>
   itemRepo: Pick<SyncItemRepository, 'listPendingByRemoteIds' | 'markCompleted' | 'markFailed' | 'resetFailed'> & {
     listForRun?: (accountId: string, runId: string) => SyncItemRow[]
     listPendingByRun?: (accountId: string, runId: string, limit: number) => SyncItemRow[]

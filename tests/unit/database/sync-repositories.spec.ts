@@ -84,6 +84,67 @@ describe('sync repositories', () => {
     })
   })
 
+  test('reuses one account-scoped nonterminal run and creates after it finishes', () => {
+    const first = runs.createIfNoActive({
+      id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', targetDir: '/a', targetVolumeIdentity: 'a',
+    })
+    const duplicate = runs.createIfNoActive({
+      id: 'run-a-duplicate', accountId: ACCOUNT_A, mode: 'incremental', targetDir: '/a', targetVolumeIdentity: 'a',
+    })
+    const otherAccount = runs.createIfNoActive({
+      id: 'run-b', accountId: ACCOUNT_B, mode: 'initial', targetDir: '/b', targetVolumeIdentity: 'b',
+    })
+
+    expect(first).toMatchObject({ created: true, run: { id: 'run-a' } })
+    expect(duplicate).toMatchObject({ created: false, run: { id: 'run-a' } })
+    expect(otherAccount).toMatchObject({ created: true, run: { id: 'run-b' } })
+    expect(runs.findNonTerminal(ACCOUNT_A)?.id).toBe('run-a')
+
+    runs.updateStatus(ACCOUNT_A, 'run-a', 'completed')
+    expect(runs.createIfNoActive({
+      id: 'run-a-next', accountId: ACCOUNT_A, mode: 'incremental', targetDir: '/a', targetVolumeIdentity: 'a',
+    })).toMatchObject({ created: true, run: { id: 'run-a-next' } })
+  })
+
+  test('reuses an active run observed through another WAL connection', () => {
+    db.pragma('journal_mode = WAL')
+    const otherDb = new Database(join(directory, 'test.db'))
+    otherDb.pragma('journal_mode = WAL')
+    otherDb.pragma('foreign_keys = ON')
+    try {
+      runs.createIfNoActive({
+        id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', targetDir: '/a', targetVolumeIdentity: 'a',
+      })
+      const result = new SyncRunRepository(otherDb).createIfNoActive({
+        id: 'run-other-connection', accountId: ACCOUNT_A, mode: 'incremental', targetDir: '/a', targetVolumeIdentity: 'a',
+      })
+
+      expect(result).toMatchObject({ created: false, run: { id: 'run-a' } })
+      expect(db.prepare("SELECT COUNT(*) AS count FROM sync_runs WHERE account_id = ? AND status IN ('scanning', 'awaiting_confirmation', 'syncing', 'paused')").get(ACCOUNT_A)).toEqual({ count: 1 })
+    } finally {
+      otherDb.close()
+    }
+  })
+
+  test('does not mutate a failed run when another run owns the account', () => {
+    runs.create({
+      id: 'run-failed', accountId: ACCOUNT_A, mode: 'initial', status: 'partial_failed',
+      targetDir: '/a', targetVolumeIdentity: 'a', failedFiles: 1,
+    })
+    items.upsertScanned(ACCOUNT_A, {
+      remoteId: 'failed-media', filename: 'failed.jpg', fileType: 'photo', relativePath: 'failed.jpg',
+      state: 'failed', candidateRunId: 'run-failed',
+    })
+    runs.create({
+      id: 'run-active', accountId: ACCOUNT_A, mode: 'incremental', status: 'awaiting_confirmation',
+      targetDir: '/a', targetVolumeIdentity: 'a',
+    })
+
+    expect(runs.claimFailedRetry(ACCOUNT_A, 'run-failed')).toEqual({ status: 'active' })
+    expect(runs.get(ACCOUNT_A, 'run-failed')).toMatchObject({ status: 'partial_failed', failedFiles: 1 })
+    expect(items.get(ACCOUNT_A, 'failed-media')).toMatchObject({ state: 'failed' })
+  })
+
   test('sync item lookup cannot return another account item with the same remote id', () => {
     runs.create({ id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', status: 'scanning', targetDir: '/a', targetVolumeIdentity: 'a' })
     runs.create({ id: 'run-b', accountId: ACCOUNT_B, mode: 'initial', status: 'scanning', targetDir: '/b', targetVolumeIdentity: 'b' })

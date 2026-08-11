@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { Readable } from 'node:stream'
 import { SyncTransferRunner } from '@electron/modules/sync/sync-transfer-runner'
 import type { SyncItemRow } from '@electron/database/repositories/sync-item-repo'
-import type { SyncRunRow } from '@electron/database/repositories/sync-run-repo'
+import type { SyncRetryClaim, SyncRunRow } from '@electron/database/repositories/sync-run-repo'
 
 const ACCOUNT_ID = 'account-a'
 const RUN_ID = 'run-a'
@@ -55,6 +55,7 @@ function createRunner(options: { download?: (photoId: string) => Promise<NodeJS.
   const pending = item()
   const runRepo = {
     get: vi.fn(() => currentRun),
+    claimFailedRetry: vi.fn((_accountId: string, _runId: string): SyncRetryClaim => ({ status: 'claimed', run: { ...currentRun, status: 'syncing', failedFiles: 0 } })),
     updateStatus: vi.fn(),
     updateCounters: vi.fn(),
     listRecoverable: vi.fn(() => []),
@@ -138,5 +139,16 @@ describe('SyncTransferRunner', () => {
     targetMissing.runRepo.listRecoverable.mockReturnValue([targetMissing.runRepo.get() as never])
     await expect(targetMissing.runner.recover(ACCOUNT_ID)).resolves.toEqual([])
     expect(targetMissing.provider.getSessionStatus).not.toHaveBeenCalled()
+  })
+
+  test('rejects retry before mutating a failed run when another run is active', async () => {
+    const mocks = createRunner({ currentRun: run({ status: 'partial_failed', failedFiles: 1 }) })
+    mocks.runRepo.claimFailedRetry.mockReturnValue({ status: 'active' })
+
+    await expect(mocks.runner.retryFailed(ACCOUNT_ID, RUN_ID)).rejects.toMatchObject({ code: 'sync:run_active' })
+
+    expect(mocks.itemRepo.resetFailed).not.toHaveBeenCalled()
+    expect(mocks.runRepo.updateCounters).not.toHaveBeenCalled()
+    expect(mocks.runRepo.updateStatus).not.toHaveBeenCalled()
   })
 })

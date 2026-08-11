@@ -2,6 +2,9 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { IPC_CHANNELS } from '@shared/constants'
+import type { DiskSpaceInfo } from '@shared/ipc-types'
+import type { SyncProfileRow } from '@electron/database/repositories/sync-profile-repo'
+import type { SyncRunRow } from '@electron/database/repositories/sync-run-repo'
 import { assertEnoughSpace, assertMatchingVolume, calculateReserveBytes } from '@electron/modules/system/download-target-policy'
 import { resolveSyncRelativePath } from './sync-file-layout'
 import {
@@ -26,16 +29,9 @@ export class SyncScanner {
   }
 
   async prepare(accountId: string, mode: SyncMode): Promise<SyncPreparation> {
-    const profile = this.deps.profileRepo.get(accountId)
-    if (!profile || !profile.targetDir) {
-      throw new SyncDomainError('sync:target_not_configured', 'sync target is not configured')
-    }
-    this.deps.systemService.assertWritable(profile.targetDir)
-    const actualVolume = await this.deps.systemService.getVolumeIdentity(profile.targetDir)
-    assertMatchingVolume(profile.targetVolumeIdentity, actualVolume)
-    const disk = await this.deps.systemService.getDiskSpace(profile.targetDir)
+    const profile = this.requireProfile(accountId)
     const runId = randomUUID()
-    this.deps.runRepo.create({
+    const claimed = this.deps.runRepo.createIfNoActive({
       id: runId,
       accountId,
       mode,
@@ -43,9 +39,84 @@ export class SyncScanner {
       targetDir: profile.targetDir,
       targetVolumeIdentity: profile.targetVolumeIdentity,
     })
+    if (!claimed.created && claimed.run.status !== 'awaiting_confirmation') {
+      throw new SyncDomainError('sync:run_active', 'a sync run is already active for this account')
+    }
+    try {
+      const disk = await this.validateRunTarget(claimed.run)
+      if (!claimed.created) return await this.reusePreparation(claimed.run, disk)
+      return await this.scanNewRun(claimed.run, disk)
+    } catch (error) {
+      if (claimed.created) this.cancelFailedPreparation(claimed.run, error)
+      throw error
+    }
+  }
+
+  private requireProfile(accountId: string): SyncProfileRow {
+    const profile = this.deps.profileRepo.get(accountId)
+    if (!profile?.targetDir) {
+      throw new SyncDomainError('sync:target_not_configured', 'sync target is not configured')
+    }
+    return profile
+  }
+
+  private async validateRunTarget(run: SyncRunRow): Promise<DiskSpaceInfo> {
+    this.deps.systemService.assertWritable(run.targetDir)
+    const actualVolume = await this.deps.systemService.getVolumeIdentity(run.targetDir)
+    assertMatchingVolume(run.targetVolumeIdentity, actualVolume)
+    return await this.deps.systemService.getDiskSpace(run.targetDir)
+  }
+
+  private cancelFailedPreparation(run: SyncRunRow, error: unknown): void {
+    this.deps.runRepo.updateStatus(run.accountId, run.id, 'cancelled', {
+      pauseReason: null,
+      userPaused: false,
+      errorCode: safePreparationErrorCode(error),
+      errorSummary: null,
+      finishedAt: this.now().toISOString(),
+    })
+  }
+
+  private async reusePreparation(run: SyncRunRow, disk: DiskSpaceInfo): Promise<SyncPreparation> {
+    if (run.status !== 'awaiting_confirmation') {
+      throw new SyncDomainError('sync:run_active', 'a sync run is already active for this account')
+    }
+    const overwriteExtraBytes = run.mode === 'overwrite'
+      ? await this.maximumExistingSize(run)
+      : 0
+    const reserveBytes = calculateReserveBytes(disk.total)
+    assertEnoughSpace(disk.free, run.estimatedBytes + overwriteExtraBytes, disk.total)
+    return {
+      runId: run.id,
+      mode: run.mode,
+      status: 'awaiting_confirmation',
+      scannedFiles: run.scannedFiles,
+      candidateFiles: run.candidateFiles,
+      candidatePhotos: run.candidatePhotos,
+      candidateVideos: run.candidateVideos,
+      estimatedBytes: run.estimatedBytes,
+      targetFreeBytes: disk.free,
+      reserveBytes,
+      overwriteExtraBytes,
+    }
+  }
+
+  private async maximumExistingSize(run: SyncRunRow): Promise<number> {
+    const sizes = await Promise.all(
+      this.deps.itemRepo.listForRun(run.accountId, run.id)
+        .map(item => this.fileSize(join(run.targetDir, item.relativePath))),
+    )
+    return Math.max(0, ...sizes.map(size => size ?? 0))
+  }
+
+  private async scanNewRun(run: SyncRunRow, disk: DiskSpaceInfo): Promise<SyncPreparation> {
+    const accountId = run.accountId
+    const runId = run.id
+    const mode = run.mode
 
     const occupied = new Set(this.deps.itemRepo.listRelativePaths?.(accountId) ?? [])
     const appleId = this.deps.appleIdForAccount(accountId)
+    const seenRemoteIds = new Set<string>()
     let cursor: string | undefined
     let scannedFiles = 0
     let candidateFiles = 0
@@ -56,6 +127,8 @@ export class SyncScanner {
 
     const consumePage = async (items: SyncCursorMediaItem[]): Promise<void> => {
       for (const media of items) {
+        if (seenRemoteIds.has(media.remoteId)) continue
+        seenRemoteIds.add(media.remoteId)
         const existing = this.deps.itemRepo.get(accountId, media.remoteId)
         const relativePath = existing?.relativePath ?? resolveSyncRelativePath({
           appleId,
@@ -65,7 +138,7 @@ export class SyncScanner {
           directoryStructure: 'year-month',
           occupied,
         })
-        const finalPath = join(profile.targetDir, relativePath)
+        const finalPath = join(run.targetDir, relativePath)
         const existingSize = existing?.state === 'completed' ? await this.fileSize(finalPath) : undefined
         const validCompleted = existing?.state === 'completed'
           && existingSize !== undefined
@@ -101,31 +174,21 @@ export class SyncScanner {
       this.emitProgress(accountId, runId, scannedFiles, candidateFiles)
     }
 
-    try {
-      if (this.deps.catalogCoordinator) {
-        const scan = await this.deps.catalogCoordinator.startFullScan(
-          accountId,
-          items => consumePage(items),
-        )
-        if (scan.status !== 'complete') {
-          throw new SyncDomainError('sync:catalog_incomplete', 'catalog scan did not complete')
-        }
-      } else {
-        while (true) {
-          const page = await this.getPage(accountId, cursor)
-          await consumePage(page.items)
-          if (!page.nextCursor) break
-          cursor = page.nextCursor
-        }
+    if (this.deps.catalogCoordinator) {
+      const scan = await this.deps.catalogCoordinator.startFullScan(
+        accountId,
+        items => consumePage(items),
+      )
+      if (scan.status !== 'complete') {
+        throw new SyncDomainError('sync:catalog_incomplete', 'catalog scan did not complete')
       }
-    } catch (error) {
-      this.deps.runRepo.updateStatus(accountId, runId, 'paused', {
-        pauseReason: 'network',
-        userPaused: false,
-        errorCode: error instanceof SyncDomainError ? error.code : 'sync:catalog_scan_failed',
-        errorSummary: error instanceof Error ? error.message : 'catalog scan failed',
-      })
-      throw error
+    } else {
+      while (true) {
+        const page = await this.getPage(accountId, cursor)
+        await consumePage(page.items)
+        if (!page.nextCursor) break
+        cursor = page.nextCursor
+      }
     }
 
     const reserveBytes = calculateReserveBytes(disk.total)
@@ -184,4 +247,10 @@ async function defaultFileSize(path: string): Promise<number | undefined> {
   } catch {
     return undefined
   }
+}
+
+function safePreparationErrorCode(error: unknown): string {
+  if (!error || typeof error !== 'object' || !('code' in error)) return 'sync:catalog_scan_failed'
+  const code = String(error.code)
+  return /^[a-z0-9:_-]{1,64}$/i.test(code) ? code : 'sync:catalog_scan_failed'
 }

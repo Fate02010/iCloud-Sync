@@ -63,6 +63,10 @@ export interface SyncRunStatusUpdate {
   finishedAt?: string | null
 }
 
+export type SyncRetryClaim =
+  | { status: 'claimed'; run: SyncRunRow }
+  | { status: 'active' | 'not-found' | 'invalid' }
+
 interface SyncRunDbRow {
   id: string
   account_id: string
@@ -155,6 +159,55 @@ export class SyncRunRepository {
       .prepare('SELECT * FROM sync_runs WHERE account_id = ? AND id = ?')
       .get(accountId, runId) as SyncRunDbRow | undefined
     return row ? mapRun(row) : undefined
+  }
+
+  findNonTerminal(accountId: string): SyncRunRow | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM sync_runs
+         WHERE account_id = ?
+           AND status IN ('scanning', 'awaiting_confirmation', 'syncing', 'paused')
+         ORDER BY started_at DESC, id DESC
+         LIMIT 1`,
+      )
+      .get(accountId) as SyncRunDbRow | undefined
+    return row ? mapRun(row) : undefined
+  }
+
+  createIfNoActive(input: SyncRunInput): { run: SyncRunRow; created: boolean } {
+    const claim = this.db.transaction(() => {
+      const existing = this.findNonTerminal(input.accountId)
+      if (existing) return { run: existing, created: false }
+      this.create(input)
+      const run = this.get(input.accountId, input.id)
+      if (!run) throw new Error('sync run creation failed')
+      return { run, created: true }
+    })
+    return claim.immediate()
+  }
+
+  claimFailedRetry(accountId: string, runId: string): SyncRetryClaim {
+    const claim = this.db.transaction((): SyncRetryClaim => {
+      const target = this.get(accountId, runId)
+      if (!target) return { status: 'not-found' }
+      if (target.status !== 'partial_failed') return { status: 'invalid' }
+      if (this.findNonTerminal(accountId)) return { status: 'active' }
+      this.db.prepare(`
+        UPDATE sync_items
+        SET state = 'pending', last_error_code = NULL, retry_count = 0
+        WHERE account_id = ? AND candidate_run_id = ? AND state = 'failed'
+      `).run(accountId, runId)
+      this.db.prepare(`
+        UPDATE sync_runs
+        SET status = 'syncing', failed_files = 0, pause_reason = NULL,
+            user_paused = 0, error_code = NULL, error_summary = NULL
+        WHERE account_id = ? AND id = ?
+      `).run(accountId, runId)
+      const run = this.get(accountId, runId)
+      if (!run) throw new Error('sync retry claim failed')
+      return { status: 'claimed', run }
+    })
+    return claim.immediate()
   }
 
   updateStatus(accountId: string, runId: string, status: SyncRunStatus, update: SyncRunStatusUpdate = {}): void {
