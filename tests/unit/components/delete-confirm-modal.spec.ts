@@ -79,8 +79,9 @@ function mountModal(props: Partial<ModalProps> = {}) {
         // AppModal 使用 Teleport，在 jsdom 中内容会传送到 body 外；
         // stub 为简单容器以保持内容在 wrapper 内，便于断言与交互。
         AppModal: {
-          template: '<div v-if="open"><slot /></div>',
+          template: '<div v-if="open"><button data-testid="stub-modal-close" @click="$emit(\'close\')">close</button><slot /></div>',
           props: ['open', 'title'],
+          emits: ['close'],
         },
       },
     },
@@ -124,5 +125,25 @@ describe('DeleteConfirmModal', () => {
 
     expect(executeSpy).toHaveBeenCalledWith(['p1', 'p2'])
     expect(wrapper.emitted('confirmed')).toBeTruthy()
+  })
+
+  test('closing while delete is pending does not cancel or duplicate the submitted operation', async () => {
+    let resolveDelete!: (result: DeleteResult) => void
+    const executeSpy = window.electronAPI.delete.execute as ReturnType<typeof vi.fn>
+    executeSpy.mockReturnValueOnce(new Promise(resolve => { resolveDelete = resolve }))
+    const wrapper = mountModal({ fileIds: ['p1', 'p2'] })
+
+    await wrapper.get('[data-testid=confirm-delete]').trigger('click')
+    await Promise.resolve()
+    await wrapper.get('[data-testid="stub-modal-close"]').trigger('click')
+
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
+    expect(executeSpy).toHaveBeenCalledTimes(1)
+    expect(wrapper.emitted('confirmed')).toBeUndefined()
+
+    resolveDelete(makeDeleteResult())
+    await flushPromises()
+    expect(executeSpy).toHaveBeenCalledTimes(1)
+    expect(wrapper.emitted('confirmed')).toHaveLength(1)
   })
 })
