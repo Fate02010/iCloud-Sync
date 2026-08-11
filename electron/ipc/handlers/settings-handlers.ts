@@ -16,6 +16,7 @@ import {
 } from '../register-handlers'
 import { IPC_CHANNELS } from '@shared/constants'
 import type { AccountSettings } from '@shared/ipc-types'
+import { isTheme } from '@shared/theme'
 import type { SettingsRow } from '@electron/database/repositories/settings-repo'
 
 const DIRECTORY_STRUCTURES = ['year', 'year-month', 'year-month-day', 'flat'] as const
@@ -43,6 +44,12 @@ export function registerSettingsHandlers(deps: HandlerDeps, register: RegisterFn
       throw new HandlerError(
         'settings:invalid_request',
         'directoryStructure must be a supported layout',
+      )
+    }
+    if (obj.theme !== undefined && !isTheme(obj.theme)) {
+      throw new HandlerError(
+        'settings:invalid_request',
+        'theme must be a supported appearance',
       )
     }
     const existing = deps.settingsRepo.get(account.id)

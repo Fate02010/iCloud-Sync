@@ -1,3 +1,5 @@
+import type { Theme } from './theme'
+
 export type SyncMode = 'initial' | 'incremental' | 'overwrite'
 export type SyncFrequency = 'manual' | 'daily' | 'weekly'
 export type SyncRunStatus =
@@ -371,7 +373,7 @@ export interface AccountSettings {
   tlsValidation: boolean
   diskSpaceWarning: number
   language: 'zh-CN' | 'en-US'
-  theme: 'light' | 'dark' | 'system'
+  theme: Theme
 }
 
 export interface DownloadProgress {

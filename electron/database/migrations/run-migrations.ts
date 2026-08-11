@@ -7,6 +7,7 @@ import migration004Sql from './004-download-task-directory-structure.sql?raw'
 import migration005Sql from './005-sync-state.sql?raw'
 import migration006Sql from './006-cloud-catalog.sql?raw'
 import migration007Sql from './007-local-media-library.sql?raw'
+import migration008Sql from './008-multi-theme.sql?raw'
 
 export interface Migration {
   version: number
@@ -25,6 +26,7 @@ const BUILTIN_MIGRATIONS: Migration[] = [
   { version: 5, description: 'sync state', up: migration005Sql },
   { version: 6, description: 'cloud catalog', up: migration006Sql },
   { version: 7, description: 'local media library', up: migration007Sql },
+  { version: 8, description: 'multi theme', up: migration008Sql },
 ]
 
 export function loadMigrations(): Migration[] {

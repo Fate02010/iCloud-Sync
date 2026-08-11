@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   runMigrations,
   getSchemaVersion,
+  loadMigrations,
   type Migration,
 } from '@electron/database/migrations/run-migrations'
 
@@ -62,10 +63,40 @@ describe('database migrations', () => {
     expect(() => runMigrations(db)).not.toThrow()
   })
 
-  test('schema_version is recorded as 7 after bundled migrations', () => {
+  test('schema_version is recorded as 8 after bundled migrations', () => {
     expect(getSchemaVersion(db)).toBe(0)
     runMigrations(db)
-    expect(getSchemaVersion(db)).toBe(7)
+    expect(getSchemaVersion(db)).toBe(8)
+  })
+
+  test('multi-theme migration preserves rows and expands the theme constraint', () => {
+    const migrations = loadMigrations()
+    runMigrations(db, migrations.filter(migration => migration.version <= 7))
+    db.prepare("INSERT INTO accounts (id, apple_id) VALUES ('acc-1', 'a@icloud.com')").run()
+    const insert = db.prepare(`
+      INSERT INTO account_settings
+        (id, account_id, download_dir, directory_structure, theme)
+      VALUES (?, ?, ?, ?, ?)
+    `)
+    insert.run('acc-1', 'acc-1', '/photos', 'year-month', 'dark')
+
+    runMigrations(db, migrations)
+    expect(getSchemaVersion(db)).toBe(8)
+
+    expect(
+      db.prepare("SELECT theme FROM account_settings WHERE account_id = 'acc-1'").get(),
+    ).toEqual({ theme: 'dark' })
+
+    db.prepare("INSERT INTO accounts (id, apple_id) VALUES ('acc-2', 'b@icloud.com')").run()
+    insert.run('acc-2', 'acc-2', '/other', 'flat', 'aurora')
+    expect(
+      db.prepare("SELECT theme FROM account_settings WHERE account_id = 'acc-2'").get(),
+    ).toEqual({ theme: 'aurora' })
+
+    db.prepare("INSERT INTO accounts (id, apple_id) VALUES ('acc-3', 'c@icloud.com')").run()
+    expect(() =>
+      insert.run('acc-3', 'acc-3', '/invalid', 'flat', 'blue'),
+    ).toThrow()
   })
 
   test('catalog migration adds scan persistence, memberships, and keyset support', () => {
@@ -121,7 +152,7 @@ describe('database migrations', () => {
 
     const failingMigrations: Migration[] = [
       {
-        version: 8,
+        version: 9,
         description: 'failing migration for rollback test',
         up: `
           CREATE TABLE migration_rollback_probe (id TEXT PRIMARY KEY);

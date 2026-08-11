@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { isTheme, type Theme } from '@shared/theme'
 
 export type DownloadDirectoryStructure =
   | 'year'
@@ -14,7 +15,7 @@ export interface SettingsRow {
   concurrency: number
   syncFrequency: 'manual' | 'daily' | 'weekly'
   lastSyncAt: string | null
-  theme: 'light' | 'dark' | 'system'
+  theme: Theme
   language: 'zh-CN' | 'en-US'
   createdAt: string
   updatedAt: string
@@ -26,7 +27,7 @@ export interface SettingsInput {
   concurrency?: number
   syncFrequency?: 'manual' | 'daily' | 'weekly'
   lastSyncAt?: string | null
-  theme?: 'light' | 'dark' | 'system'
+  theme?: Theme
   language?: 'zh-CN' | 'en-US'
 }
 
@@ -53,7 +54,7 @@ function mapSettings(row: SettingsDBRow): SettingsRow {
     concurrency: row.concurrency,
     syncFrequency: row.sync_frequency as 'manual' | 'daily' | 'weekly',
     lastSyncAt: row.last_sync_at,
-    theme: row.theme as 'light' | 'dark' | 'system',
+    theme: isTheme(row.theme) ? row.theme : 'system',
     language: row.language as 'zh-CN' | 'en-US',
     createdAt: row.created_at,
     updatedAt: row.updated_at,

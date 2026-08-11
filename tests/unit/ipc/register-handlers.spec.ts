@@ -504,6 +504,27 @@ describe('registerHandlers concurrency validation', () => {
       invoke(IPC_CHANNELS.SETTINGS_UPDATE, { directoryStructure: 'by-device' }),
     ).rejects.toMatchObject({ code: 'settings:invalid_request' })
   })
+
+  test('settings update accepts a prototype theme', async () => {
+    const deps = makeDeps()
+    registerHandlers(deps)
+
+    await expect(
+      invoke(IPC_CHANNELS.SETTINGS_UPDATE, { theme: 'forest' }),
+    ).resolves.toBeUndefined()
+    expect(deps.settingsRepo.upsert).toHaveBeenCalledWith(
+      'acc-1',
+      expect.objectContaining({ theme: 'forest' }),
+    )
+  })
+
+  test('settings update rejects an unsupported theme', async () => {
+    registerHandlers(makeDeps())
+
+    await expect(
+      invoke(IPC_CHANNELS.SETTINGS_UPDATE, { theme: 'blue' }),
+    ).rejects.toMatchObject({ code: 'settings:invalid_request' })
+  })
 })
 
 // --- 未认证时业务请求被拒绝 ---
