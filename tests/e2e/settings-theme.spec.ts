@@ -32,9 +32,9 @@ test.describe('设置页面', () => {
       // 等待主题选项出现
       await page.waitForSelector('.theme-opt', { timeout: 10000 })
 
-      // 验证有三个主题选项
+      // 验证“跟随系统”及七套固定主题均可选择
       const themeOpts = await page.$$('.theme-opt')
-      expect(themeOpts.length).toBe(3)
+      expect(themeOpts.length).toBe(8)
     } finally {
       await handle.cleanup()
     }
@@ -66,18 +66,18 @@ test.describe('设置页面', () => {
 
       await page.waitForSelector('.theme-opt', { timeout: 10000 })
 
-      // 点击「dark」主题
-      await page.click('.theme-opt:nth-child(2)')
+      // 点击「aurora」主题
+      await page.click('[data-theme-option="aurora"]')
 
-      // 验证 dark 主题选项激活
-      const darkOpt = page.locator('.theme-opt:nth-child(2)')
-      await expect(darkOpt).toHaveClass(/active/)
+      // 验证 aurora 主题选项激活
+      const auroraOption = page.locator('[data-theme-option="aurora"]')
+      await expect(auroraOption).toHaveClass(/active/)
 
       // 验证 data-theme 属性应用到 documentElement
       const themeAttr = await page.evaluate(() => {
         return document.documentElement.getAttribute('data-theme')
       })
-      expect(themeAttr).toBe('dark')
+      expect(themeAttr).toBe('aurora')
     } finally {
       await handle.cleanup()
     }
@@ -126,7 +126,7 @@ test.describe('设置页面', () => {
       await page.waitForSelector('.theme-opt', { timeout: 10000 })
 
       // 设置为 dark 主题
-      await page.click('.theme-opt:nth-child(2)')
+      await page.click('[data-theme-option="dark"]')
       await page.waitForTimeout(500)
 
       // 验证设置已保存
@@ -153,7 +153,7 @@ test.describe('设置页面', () => {
       await page.waitForSelector('.theme-opt', { timeout: 10000 })
 
       // 验证 dark 主题仍激活
-      const darkOpt = page.locator('.theme-opt:nth-child(2)')
+      const darkOpt = page.locator('[data-theme-option="dark"]')
       await expect(darkOpt).toHaveClass(/active/)
 
       // 验证 DOM 主题属性

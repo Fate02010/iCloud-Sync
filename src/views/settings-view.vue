@@ -13,6 +13,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useAccountStore } from '@/stores/account-store'
+import { THEME_OPTIONS } from '@/theme/theme-registry'
 import type { AccountSettings, NetworkMode, PreviewCacheLimitMB, SyncFrequency } from '@shared/ipc-types'
 import { PREVIEW_CACHE_LIMITS_MB } from '@shared/constants'
 
@@ -36,11 +37,7 @@ const languages: Array<{ value: AccountSettings['language']; label: string }> = 
   { value: 'en-US', label: 'English' },
 ]
 
-const themes: Array<{ value: AccountSettings['theme']; label: string }> = [
-  { value: 'light', label: 'themeLight' },
-  { value: 'dark', label: 'themeDark' },
-  { value: 'system', label: 'themeAuto' },
-]
+const themes = THEME_OPTIONS
 
 const concurrency = ref(3)
 const downloadDir = ref('')
@@ -109,9 +106,9 @@ async function changeDirectoryStructure(
 }
 
 async function changeTheme(value: AccountSettings['theme']): Promise<void> {
-  theme.value = value
   await store.update({ theme: value })
-  store.applyTheme()
+  theme.value = value
+  store.applyTheme(value)
 }
 
 async function changeLanguage(value: AccountSettings['language']): Promise<void> {
@@ -318,7 +315,7 @@ async function clearPreviewCache(): Promise<void> {
       <section class="settings-group">
         <h2 class="group-title">{{ t('settings.appearance') }}</h2>
         <div class="settings-card">
-          <div class="setting-row">
+          <div class="setting-row theme-setting-row">
             <div class="setting-content">
               <div class="setting-label">{{ t('settings.theme') }}</div>
             </div>
@@ -329,11 +326,15 @@ async function clearPreviewCache(): Promise<void> {
                 type="button"
                 class="theme-opt"
                 :class="{ active: theme === opt.value }"
-                :title="t(`settings.${opt.label}`)"
+                :data-theme-option="opt.value"
+                :data-testid="`theme-option-${opt.value}`"
+                :data-theme-value="opt.value"
+                :aria-pressed="theme === opt.value"
+                :title="t(`settings.${opt.labelKey}`)"
                 @click="changeTheme(opt.value)"
               >
-                <span class="theme-opt-inner" :data-theme-preview="opt.value" />
-                <span class="theme-label">{{ t(`settings.${opt.label}`) }}</span>
+                <span class="theme-opt-inner" :class="opt.previewClass" aria-hidden="true" />
+                <span class="theme-label">{{ t(`settings.${opt.labelKey}`) }}</span>
               </button>
             </div>
           </div>
@@ -610,12 +611,19 @@ async function clearPreviewCache(): Promise<void> {
 
 .theme-options {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.theme-setting-row {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .theme-opt {
-  width: 64px;
+  width: 52px;
   border: 2px solid var(--color-card-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -634,30 +642,29 @@ async function clearPreviewCache(): Promise<void> {
 
 .theme-opt.active {
   border-color: var(--color-blue);
+  background: var(--color-blue-soft);
 }
 
 .theme-opt-inner {
-  height: 32px;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  height: 26px;
+  border-radius: 5px 5px 0 0;
   display: block;
 }
 
-.theme-opt-inner[data-theme-preview='light'] {
-  background: #f5f5f7;
-}
-
-.theme-opt-inner[data-theme-preview='dark'] {
-  background: #1c1c1e;
-}
-
-.theme-opt-inner[data-theme-preview='system'] {
-  background: linear-gradient(to right, #f5f5f7 50%, #1c1c1e 50%);
-}
+.theme-preview-system { background: linear-gradient(to right, #F5F5F7 50%, #1C1C1E 50%); }
+.theme-preview-light { background: #F5F5F7; }
+.theme-preview-dark { background: #1C1C1E; }
+.theme-preview-aurora { background: linear-gradient(135deg, #F8F3EB, #C87E14); }
+.theme-preview-midnight { background: linear-gradient(135deg, #08080F, #818CF8); }
+.theme-preview-frost { background: linear-gradient(135deg, #D8E0EA, #4A7CC2); }
+.theme-preview-forest { background: linear-gradient(135deg, #0C150F, #34D399); }
+.theme-preview-sakura { background: linear-gradient(135deg, #FDF3F4, #D4628A); }
 
 .theme-label {
-  font-size: 11px;
+  font-size: 9px;
   color: var(--color-text-tertiary);
   text-align: center;
-  padding: 4px 0;
+  padding: 3px 0;
+  line-height: 1;
 }
 </style>
