@@ -147,12 +147,57 @@ describe('CloudCatalogCoordinator', () => {
       takenAt: '2025-01-02T00:00:00.000Z', remoteId: 'r-1',
     })
 
-    await mocks.coordinator.list('account-a', { page: 1, pageSize: 20, year: 2024, cursor: first.nextCursor })
+    const filterReset = await mocks.coordinator.list('account-a', {
+      page: 2,
+      pageSize: 20,
+      year: 2024,
+      cursor: first.nextCursor,
+    })
     expect(mocks.local).toHaveBeenLastCalledWith('account-a', expect.anything(), undefined)
+    expect(filterReset).toMatchObject({
+      page: 1,
+      resetRequired: true,
+      resetReason: 'filter-mismatch',
+    })
 
     mocks.state.mockReturnValue({ id: 'new-scan', accountId: 'account-a', scope: { type: 'library' }, kind: 'full', status: 'completed', cursor: null, boundary: null, scanned: 2, indexed: 2, errorCode: null, startedAt: '', completedAt: '' })
-    await mocks.coordinator.list('account-a', { page: 2, pageSize: 20, year: 2025, cursor: first.nextCursor })
+    const revisionReset = await mocks.coordinator.list('account-a', {
+      page: 2,
+      pageSize: 20,
+      year: 2025,
+      cursor: first.nextCursor,
+    })
     expect(mocks.local).toHaveBeenLastCalledWith('account-a', expect.anything(), undefined)
+    expect(revisionReset).toMatchObject({
+      page: 1,
+      resetRequired: true,
+      resetReason: 'catalog-revision-changed',
+    })
+  })
+
+  test('resets malformed or missing continuation cursors and rejects account mismatch', async () => {
+    const mocks = makeCoordinator()
+    mocks.state.mockReturnValue({ id: 'scan', accountId: 'account-a', scope: { type: 'library' }, kind: 'full', status: 'completed', cursor: null, boundary: null, scanned: 2, indexed: 2, errorCode: null, startedAt: '', completedAt: '' })
+    mocks.local.mockReturnValue({
+      items: [localRow(photo(1))], total: 2, page: 1, pageSize: 20, totalPages: 1,
+      cursor: { takenAt: '2025-01-02T00:00:00.000Z', remoteId: 'r-1' },
+    })
+
+    const first = await mocks.coordinator.list('account-a', { page: 1, pageSize: 20 })
+    const malformed = await mocks.coordinator.list('account-a', {
+      page: 2,
+      pageSize: 20,
+      cursor: 'not-a-cursor',
+    })
+    const missing = await mocks.coordinator.list('account-a', { page: 2, pageSize: 20 })
+
+    expect(malformed).toMatchObject({ page: 1, resetRequired: true, resetReason: 'invalid-cursor' })
+    expect(missing).toMatchObject({ page: 1, resetRequired: true, resetReason: 'invalid-cursor' })
+    await expect(mocks.coordinator.list('account-b', {
+      page: 2,
+      pageSize: 20,
+      cursor: first.nextCursor,
+    })).rejects.toThrow('catalog_cursor_account_mismatch')
   })
 
   test('cold start indexes and returns the first 20 items as partial', async () => {

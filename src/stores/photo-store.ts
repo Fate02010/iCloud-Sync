@@ -154,7 +154,12 @@ export const usePhotoStore = defineStore('photo', () => {
   }
 
   function applyResult(result: PaginatedResult<PhotoMetadata>, append: boolean): void {
-    photos.value = append ? [...photos.value, ...result.items] : result.items
+    const shouldAppend = append && result.resetRequired !== true
+    photos.value = uniqueByRemoteId(shouldAppend ? [...photos.value, ...result.items] : result.items)
+    if (!shouldAppend) {
+      const visibleIds = new Set(photos.value.map(item => item.id))
+      selectedIds.value = new Set([...selectedIds.value].filter(id => visibleIds.has(id)))
+    }
     total.value = result.total
     currentPage.value = result.page
     nextCursor.value = result.nextCursor
@@ -224,3 +229,11 @@ export const usePhotoStore = defineStore('photo', () => {
     deleteFromICloud,
   }
 })
+
+function uniqueByRemoteId(items: PhotoMetadata[]): PhotoMetadata[] {
+  const unique = new Map<string, PhotoMetadata>()
+  for (const item of items) {
+    if (!unique.has(item.remoteId)) unique.set(item.remoteId, item)
+  }
+  return [...unique.values()]
+}

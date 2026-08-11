@@ -330,6 +330,8 @@ export interface PaginatedResult<T> {
   pageSize: number
   totalPages: number
   nextCursor?: string
+  resetRequired?: boolean
+  resetReason?: 'catalog-revision-changed' | 'filter-mismatch' | 'invalid-cursor'
   indexedTotal?: number
   completeness?: 'complete' | 'partial'
   source?: 'local' | 'cold-start' | 'targeted'

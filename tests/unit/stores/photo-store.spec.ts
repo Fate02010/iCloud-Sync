@@ -77,6 +77,70 @@ describe('photoStore filters', () => {
     expect(list).toHaveBeenNthCalledWith(2, expect.objectContaining({ page: 2, cursor: 'cursor-1' }))
     expect(list).toHaveBeenCalledTimes(2)
   })
+
+  test('keeps one photo per remote identity across and within appended pages', async () => {
+    list
+      .mockResolvedValueOnce({
+        items: [photo(1), photo(2)],
+        total: 3,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+        nextCursor: 'cursor-1',
+      })
+      .mockResolvedValueOnce({
+        items: [
+          { ...photo(20), remoteId: 'remote-2' },
+          photo(3),
+          { ...photo(30), remoteId: 'remote-3' },
+        ],
+        total: 3,
+        page: 2,
+        pageSize: 20,
+        totalPages: 1,
+      })
+    const store = usePhotoStore()
+
+    await store.loadPhotos('account-1')
+    store.toggleSelect('photo-2')
+    await store.loadMore()
+
+    expect(store.photos.map(item => item.remoteId)).toEqual(['remote-1', 'remote-2', 'remote-3'])
+    expect(new Set(store.photos.map(item => item.remoteId)).size).toBe(store.photos.length)
+    expect(store.selectedIds).toEqual(new Set(['photo-2']))
+  })
+
+  test('replaces stale appended data and invalid selections when the catalog requests reset', async () => {
+    list
+      .mockResolvedValueOnce({
+        items: [photo(1), photo(2)],
+        total: 3,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+        nextCursor: 'old-cursor',
+      })
+      .mockResolvedValueOnce({
+        items: [photo(3), { ...photo(30), remoteId: 'remote-3' }],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+        nextCursor: 'new-cursor',
+        resetRequired: true,
+        resetReason: 'catalog-revision-changed',
+      })
+    const store = usePhotoStore()
+
+    await store.loadPhotos('account-1')
+    store.selectAll(['photo-1', 'photo-2'])
+    await store.loadMore()
+
+    expect(store.photos.map(item => item.remoteId)).toEqual(['remote-3'])
+    expect(store.selectedIds).toEqual(new Set())
+    expect(store.currentPage).toBe(1)
+    expect(store.nextCursor).toBe('new-cursor')
+  })
 })
 
 function page(start: number, total: number, currentPage: number) {

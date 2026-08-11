@@ -73,6 +73,14 @@ interface ActiveFullScan {
 
 type TargetedLoadResult = { source: 'cold-start' | 'targeted'; state?: CatalogState; catalog: CatalogSnapshot }
 
+type CursorResetReason = NonNullable<PaginatedResult<unknown>['resetReason']>
+
+interface LocalCursorRequest {
+  page: number
+  cursor?: PhotoKeysetCursor
+  resetReason?: CursorResetReason
+}
+
 export class CloudCatalogCoordinator {
   private readonly targetedActive = new Map<string, { key: string; promise: Promise<TargetedLoadResult> }>()
   private readonly fullActive = new Map<string, ActiveFullScan>()
@@ -89,9 +97,9 @@ export class CloudCatalogCoordinator {
   async list(accountId: string, options: PhotoListOptions): Promise<PhotoListResult> {
     const listOptions = toListOptions(options)
     const state = this.options.catalogRepo.getState(accountId, scopeFor(options))
-    const localCursor = parseCursor(options.cursor, accountId, options, state?.id)
-    let local = this.listLocal(accountId, listOptions, options.page, localCursor)
-    if (state?.status === 'completed' && state.kind === 'full') return this.localResult(local, 'complete', 'local', state, accountId, options)
+    let cursorRequest = resolveCursorRequest(options, accountId, state?.id)
+    let local = this.listLocal(accountId, listOptions, cursorRequest.page, cursorRequest.cursor)
+    if (state?.status === 'completed' && state.kind === 'full') return this.localResult(local, 'complete', 'local', state, accountId, options, cursorRequest)
 
     const fullScan = this.fullActive.get(accountId)
     if (fullScan) {
@@ -99,17 +107,17 @@ export class CloudCatalogCoordinator {
         this.cancelFullScan(accountId)
         await fullScan.task.catch(() => undefined)
         const refreshedState = this.options.catalogRepo.getState(accountId, scopeFor(options))
-        const refreshedCursor = parseCursor(options.cursor, accountId, options, refreshedState?.id)
-        local = this.listLocal(accountId, listOptions, options.page, refreshedCursor)
+        cursorRequest = resolveCursorRequest(options, accountId, refreshedState?.id)
+        local = this.listLocal(accountId, listOptions, cursorRequest.page, cursorRequest.cursor)
       } else {
-        const refreshed = this.listLocal(accountId, listOptions, options.page, localCursor)
+        const refreshed = this.listLocal(accountId, listOptions, cursorRequest.page, cursorRequest.cursor)
         const refreshedState = this.options.catalogRepo.getState(accountId, scopeFor(options))
-        return this.localResult(refreshed, 'partial', 'local', refreshedState, accountId, options)
+        return this.localResult(refreshed, 'partial', 'local', refreshedState, accountId, options, cursorRequest)
       }
     }
 
     if (local.items.length > 0) {
-      return this.localResult(local, 'partial', 'local', state, accountId, options)
+      return this.localResult(local, 'partial', 'local', state, accountId, options, cursorRequest)
     }
 
     const request: TargetedRequest = { accountId, options, scope: scopeFor(options) }
@@ -118,12 +126,15 @@ export class CloudCatalogCoordinator {
     const targeted = await this.waitForTargeted(targetedPromise)
     if (!targeted) {
       targetedPromise.catch(() => undefined)
-      const refreshed = this.listLocal(accountId, listOptions, options.page, localCursor)
-      return this.localResult(refreshed, 'partial', sourceFor(options), this.options.catalogRepo.getState(accountId, request.scope), accountId, options)
+      const refreshedState = this.options.catalogRepo.getState(accountId, request.scope)
+      cursorRequest = resolveCursorRequest(options, accountId, refreshedState?.id)
+      const refreshed = this.listLocal(accountId, listOptions, cursorRequest.page, cursorRequest.cursor)
+      return this.localResult(refreshed, 'partial', sourceFor(options), refreshedState, accountId, options, cursorRequest)
     }
-    const refreshed = this.listLocal(accountId, listOptions, options.page, localCursor)
+    cursorRequest = resolveCursorRequest(options, accountId, targeted.state?.id)
+    const refreshed = this.listLocal(accountId, listOptions, cursorRequest.page, cursorRequest.cursor)
     return {
-      ...this.localResult(refreshed, 'partial', targeted.source, targeted.state, accountId, options),
+      ...this.localResult(refreshed, 'partial', targeted.source, targeted.state, accountId, options, cursorRequest),
       catalog: targeted.catalog,
     }
   }
@@ -495,11 +506,11 @@ export class CloudCatalogCoordinator {
   }
 
   private listLocal(accountId: string, options: ListOptions, page: number, cursor?: PhotoKeysetCursor): KeysetPaginatedResult<PhotoIndexRow> | PaginatedResult<PhotoIndexRow> {
-    if (this.options.photoRepo.listKeyset) return this.options.photoRepo.listKeyset(accountId, options, cursor)
+    if (this.options.photoRepo.listKeyset) return this.options.photoRepo.listKeyset(accountId, { ...options, page }, cursor)
     return this.options.photoRepo.list(accountId, { ...options, page })
   }
 
-  private localResult(local: KeysetPaginatedResult<PhotoIndexRow> | PaginatedResult<PhotoIndexRow>, completeness: 'complete' | 'partial', source: PhotoListResult['source'], state: CatalogState | undefined, accountId: string, options: PhotoListOptions): PhotoListResult {
+  private localResult(local: KeysetPaginatedResult<PhotoIndexRow> | PaginatedResult<PhotoIndexRow>, completeness: 'complete' | 'partial', source: PhotoListResult['source'], state: CatalogState | undefined, accountId: string, options: PhotoListOptions, cursorRequest: LocalCursorRequest): PhotoListResult {
     const snapshot = state ? snapshotFromState(state) : {
       status: completeness === 'complete' ? 'complete' : 'partial', strategy: 'local', scope: 'library', indexedCount: local.total, scannedCount: local.total,
     } satisfies CatalogSnapshot
@@ -510,8 +521,10 @@ export class CloudCatalogCoordinator {
       : local.total > consumed)
     return {
       ...page,
+      page: cursorRequest.page,
       items: local.items.map(toPhotoMetadata),
       ...(hasMore && cursor ? { nextCursor: makeCursor(cursor, accountId, options, state?.id) } : {}),
+      ...(cursorRequest.resetReason ? { resetRequired: true, resetReason: cursorRequest.resetReason } : {}),
       indexedTotal: local.total,
       completeness,
       source,
@@ -607,15 +620,21 @@ function makeCursor(position: PhotoKeysetCursor, accountId: string, options: Pho
   return Buffer.from(JSON.stringify({ version: 1, accountId, filter: filterKey(options), ...(scanId ? { scanId } : {}), position } satisfies OpaqueCursor)).toString('base64url')
 }
 
-function parseCursor(value: string | undefined, accountId: string, options: PhotoListOptions, scanId?: string): PhotoKeysetCursor | undefined {
-  if (!value) return undefined
-  try {
-    const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'))
-    if (!isOpaqueCursor(parsed) || parsed.accountId !== accountId || parsed.filter !== filterKey(options) || parsed.scanId !== scanId) return undefined
-    return parsed.position
-  } catch {
-    return undefined
+function resolveCursorRequest(options: PhotoListOptions, accountId: string, scanId?: string): LocalCursorRequest {
+  if (!options.cursor) {
+    return options.page > 1 ? { page: 1, resetReason: 'invalid-cursor' } : { page: options.page }
   }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(Buffer.from(options.cursor, 'base64url').toString('utf8'))
+  } catch {
+    return { page: 1, resetReason: 'invalid-cursor' }
+  }
+  if (!isOpaqueCursor(parsed)) return { page: 1, resetReason: 'invalid-cursor' }
+  if (parsed.accountId !== accountId) throw catalogError('catalog_cursor_account_mismatch')
+  if (parsed.filter !== filterKey(options)) return { page: 1, resetReason: 'filter-mismatch' }
+  if (parsed.scanId !== scanId) return { page: 1, resetReason: 'catalog-revision-changed' }
+  return { page: options.page, cursor: parsed.position }
 }
 
 function isOpaqueCursor(value: unknown): value is OpaqueCursor {
@@ -723,7 +742,7 @@ function safeErrorCode(error: unknown): string {
   return /^[a-z0-9:_-]{1,64}$/i.test(value) ? value : 'catalog_request_failed'
 }
 
-function catalogError(code: 'catalog_cursor_loop' | 'catalog_no_progress'): Error {
+function catalogError(code: 'catalog_cursor_loop' | 'catalog_no_progress' | 'catalog_cursor_account_mismatch'): Error {
   const error = new Error(code)
   error.name = code
   return error
