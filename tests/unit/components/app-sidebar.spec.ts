@@ -89,4 +89,38 @@ describe('AppSidebar', () => {
     expect(link).toBeDefined()
     expect(link?.text()).toContain('本地媒体库')
   })
+
+  test('renders a semantic icon for every visible navigation action', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAccountStore().currentAccount = {
+      id: 'account-1',
+      appleId: 'test@example.com',
+      displayName: 'Test',
+      status: 'online',
+      isActive: true,
+    }
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(AppSidebar, {
+      global: { plugins: [pinia, router, makeI18n()] },
+    })
+
+    expect(wrapper.find('[data-testid="app-mark"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-nav-icon]')
+      .filter((icon) => icon.isVisible())
+      .map((icon) => icon.attributes('data-nav-icon')))
+      .toEqual([
+        'photos',
+        'albums',
+        'sync',
+        'downloads',
+        'local-media',
+        'icloud',
+        'history',
+        'settings',
+        'logout',
+      ])
+  })
 })

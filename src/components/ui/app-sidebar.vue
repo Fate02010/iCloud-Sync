@@ -1,8 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import {
+  IconAlbum,
+  IconCloud,
+  IconDownload,
+  IconFolder,
+  IconHistory,
+  IconLogin,
+  IconLogout,
+  IconPhoto,
+  IconRefresh,
+  IconSettings,
+} from '@tabler/icons-vue'
+import appMarkUrl from '@/assets/app-mark.png'
 import { useAccountStore } from '@/stores/account-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { isAuthenticated } from '@/router'
@@ -16,6 +29,7 @@ const activeAccount = computed(() => accountStore.currentAccount)
 interface NavItem {
   name: string
   labelKey: string
+  icon: Component
 }
 
 interface NavSection {
@@ -27,25 +41,25 @@ const sections: NavSection[] = [
   {
     titleKey: 'shell.sidebar.library',
     items: [
-      { name: 'photos', labelKey: 'nav.photos' },
-      { name: 'albums', labelKey: 'nav.albums' },
+      { name: 'photos', labelKey: 'nav.photos', icon: IconPhoto },
+      { name: 'albums', labelKey: 'nav.albums', icon: IconAlbum },
     ],
   },
   {
     titleKey: 'shell.sidebar.tools',
     items: [
-      { name: 'sync', labelKey: 'nav.sync' },
-      { name: 'downloads', labelKey: 'nav.downloads' },
-      { name: 'local-media', labelKey: 'nav.localMedia' },
-      { name: 'icloud', labelKey: 'nav.icloud' },
-      { name: 'history', labelKey: 'nav.history' },
+      { name: 'sync', labelKey: 'nav.sync', icon: IconRefresh },
+      { name: 'downloads', labelKey: 'nav.downloads', icon: IconDownload },
+      { name: 'local-media', labelKey: 'nav.localMedia', icon: IconFolder },
+      { name: 'icloud', labelKey: 'nav.icloud', icon: IconCloud },
+      { name: 'history', labelKey: 'nav.history', icon: IconHistory },
     ],
   },
   {
     titleKey: 'shell.sidebar.system',
     items: [
-      { name: 'settings', labelKey: 'nav.settings' },
-      { name: 'login', labelKey: 'auth.login' },
+      { name: 'settings', labelKey: 'nav.settings', icon: IconSettings },
+      { name: 'login', labelKey: 'auth.login', icon: IconLogin },
     ],
   },
 ]
@@ -63,6 +77,7 @@ async function signOut(): Promise<void> {
 <template>
   <aside class="app-sidebar">
     <div class="sidebar-top">
+      <img :src="appMarkUrl" class="app-mark" data-testid="app-mark" alt="" />
       <span class="app-name">{{ t('app.name') }}</span>
     </div>
 
@@ -77,6 +92,14 @@ async function signOut(): Promise<void> {
           class="nav-item"
           active-class="active"
         >
+          <component
+            :is="item.icon"
+            class="nav-icon"
+            :data-nav-icon="item.name"
+            :size="16"
+            :stroke-width="1.5"
+            aria-hidden="true"
+          />
           {{ t(item.labelKey) }}
         </RouterLink>
         <button
@@ -86,6 +109,13 @@ async function signOut(): Promise<void> {
           data-testid="sign-out"
           @click="signOut"
         >
+          <IconLogout
+            class="nav-icon"
+            data-nav-icon="logout"
+            :size="16"
+            :stroke-width="1.5"
+            aria-hidden="true"
+          />
           {{ t('auth.logout') }}
         </button>
       </template>
@@ -114,8 +144,17 @@ async function signOut(): Promise<void> {
 }
 
 .sidebar-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 20px 16px 12px;
   border-bottom: 1px solid var(--color-divider);
+}
+
+.app-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
 }
 
 .app-name {
@@ -168,10 +207,23 @@ async function signOut(): Promise<void> {
   color: var(--color-text-primary);
 }
 
+.nav-icon {
+  flex: 0 0 auto;
+  opacity: 0.6;
+}
+
+.nav-item:hover .nav-icon {
+  opacity: 0.85;
+}
+
 .nav-item.active {
   background: var(--color-nav-active);
   color: var(--color-blue);
   font-weight: 600;
+}
+
+.nav-item.active .nav-icon {
+  opacity: 1;
 }
 
 .sidebar-footer {
