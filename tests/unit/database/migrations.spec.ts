@@ -63,10 +63,10 @@ describe('database migrations', () => {
     expect(() => runMigrations(db)).not.toThrow()
   })
 
-  test('schema_version is recorded as 9 after bundled migrations', () => {
+  test('schema_version is recorded as 10 after bundled migrations', () => {
     expect(getSchemaVersion(db)).toBe(0)
     runMigrations(db)
-    expect(getSchemaVersion(db)).toBe(9)
+    expect(getSchemaVersion(db)).toBe(10)
   })
 
   test('multi-theme migration preserves rows and expands the theme constraint', () => {
@@ -81,7 +81,7 @@ describe('database migrations', () => {
     insert.run('acc-1', 'acc-1', '/photos', 'year-month', 'dark')
 
     runMigrations(db, migrations)
-    expect(getSchemaVersion(db)).toBe(9)
+    expect(getSchemaVersion(db)).toBe(10)
 
     expect(
       db.prepare("SELECT theme FROM account_settings WHERE account_id = 'acc-1'").get(),
@@ -147,7 +147,7 @@ describe('database migrations', () => {
       FROM download_tasks WHERE id = 'task-1'
     `).get()
 
-    expect(getSchemaVersion(db)).toBe(9)
+    expect(getSchemaVersion(db)).toBe(10)
     expect(photoColumns.map(column => column.name)).toContain('remote_deleted_at')
     expect(indexes.map(index => index.name)).toContain('idx_download_items_task_photo')
     expect(items).toEqual([{ id: 'item-completed', status: 'completed' }])
@@ -158,6 +158,33 @@ describe('database migrations', () => {
       total_bytes: 50,
       downloaded_bytes: 50,
     })
+  })
+
+  test('version 10 normalizes existing running scans before enforcing one active library full scan', () => {
+    const migrations = loadMigrations()
+    runMigrations(db, migrations.filter(migration => migration.version <= 9))
+    db.prepare("INSERT INTO accounts (id, apple_id) VALUES ('acc-1', 'a@icloud.com')").run()
+    const insertScan = db.prepare(`
+      INSERT INTO catalog_scans (
+        id, account_id, scope_type, scope_id, kind, status, started_at
+      ) VALUES (?, 'acc-1', 'library', '', 'full', 'running', ?)
+    `)
+    insertScan.run('scan-old', '2026-08-10 00:00:00')
+    insertScan.run('scan-new', '2026-08-11 00:00:00')
+
+    runMigrations(db, migrations)
+
+    const scans = db.prepare(`
+      SELECT id, status, error_code FROM catalog_scans ORDER BY id
+    `).all()
+    const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as Array<{ name: string }>
+    expect(getSchemaVersion(db)).toBe(10)
+    expect(scans).toEqual([
+      { id: 'scan-new', status: 'running', error_code: null },
+      { id: 'scan-old', status: 'failed', error_code: 'catalog_superseded' },
+    ])
+    expect(indexes.map(index => index.name)).toContain('idx_catalog_scans_one_running_library_full')
+    expect(() => insertScan.run('scan-third', '2026-08-12 00:00:00')).toThrow()
   })
 
   test('settings migration persists download directory structure', () => {
@@ -197,7 +224,7 @@ describe('database migrations', () => {
 
     const failingMigrations: Migration[] = [
       {
-        version: 10,
+        version: 11,
         description: 'failing migration for rollback test',
         up: `
           CREATE TABLE migration_rollback_probe (id TEXT PRIMARY KEY);

@@ -83,7 +83,7 @@ describe('catalog repositories', () => {
     expect(catalog.listMembershipPhotoIds(ACCOUNT_B, 'album-1')).toEqual(new Set(['photo-1']))
   })
 
-  test('does not persist a membership scan ID from another account', () => {
+  test('does not mutate membership for a scan outside the account boundary', () => {
     catalog.startScan({ id: 'scan-a', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
     catalog.startScan({ id: 'scan-b', accountId: ACCOUNT_B, scope: { type: 'library' }, kind: 'full' })
 
@@ -94,7 +94,6 @@ describe('catalog repositories', () => {
       'SELECT photo_remote_id, last_seen_scan_id FROM photo_album_memberships WHERE account_id = ? ORDER BY photo_remote_id',
     ).all(ACCOUNT_A)
     expect(rows).toEqual([
-      { photo_remote_id: 'photo-1', last_seen_scan_id: null },
       { photo_remote_id: 'photo-2', last_seen_scan_id: 'scan-a' },
     ])
   })
@@ -224,6 +223,107 @@ describe('catalog repositories', () => {
       remoteDeleted: false,
       remoteDeletedAt: null,
     })
+  })
+
+  test('atomically completes a main-library full scan and tombstones only unseen current-account media', () => {
+    photos.upsert(ACCOUNT_A, photo('seen-a', 'seen-remote', '2024-01-01T00:00:00.000Z'))
+    photos.upsert(ACCOUNT_A, photo('missing-a', 'missing-remote', '2024-01-01T00:00:00.000Z'))
+    photos.upsert(ACCOUNT_B, photo('missing-b', 'other-account-remote', '2024-01-01T00:00:00.000Z'))
+    catalog.startScan({ id: 'full-a', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    photos.upsertAndMarkSeen(
+      ACCOUNT_A,
+      photo('provider-seen', 'seen-remote', '2024-01-01T00:00:00.000Z'),
+      'full-a',
+    )
+
+    const result = catalog.completeFullScan(ACCOUNT_A, 'full-a', '2026-08-11T00:00:00.000Z')
+
+    expect(result).toEqual({ remoteDeleted: 1 })
+    expect(catalog.getState(ACCOUNT_A, { type: 'library' })?.status).toBe('completed')
+    expect(photos.findByRemoteId(ACCOUNT_A, 'seen-remote')).toMatchObject({
+      remoteDeleted: false,
+      remoteDeletedAt: null,
+    })
+    expect(photos.findByRemoteId(ACCOUNT_A, 'missing-remote')).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedAt: '2026-08-11T00:00:00.000Z',
+    })
+    expect(photos.findByRemoteId(ACCOUNT_B, 'other-account-remote')).toMatchObject({
+      remoteDeleted: false,
+      remoteDeletedAt: null,
+    })
+    expect(() => catalog.completeFullScan(
+      ACCOUNT_A,
+      'full-a',
+      '2026-08-12T00:00:00.000Z',
+    )).toThrow('catalog full scan is not running')
+  })
+
+  test('supersedes an older running library full scan before a newer scan can start', () => {
+    photos.upsert(ACCOUNT_A, photo('photo-a', 'remote-a', '2024-01-01T00:00:00.000Z'))
+    catalog.startScan({ id: 'full-old', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    photos.upsertAndMarkSeen(
+      ACCOUNT_A,
+      photo('provider-a', 'remote-a', '2024-01-01T00:00:00.000Z'),
+      'full-old',
+    )
+
+    catalog.startScan({ id: 'full-new', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+
+    const oldScan = db.prepare(`
+      SELECT status, error_code FROM catalog_scans WHERE id = 'full-old'
+    `).get()
+    expect(oldScan).toEqual({ status: 'failed', error_code: 'catalog_superseded' })
+    expect(() => catalog.completeFullScan(
+      ACCOUNT_A,
+      'full-old',
+      '2026-08-11T00:00:00.000Z',
+    )).toThrow('catalog full scan is not running')
+    expect(catalog.completeFullScan(
+      ACCOUNT_A,
+      'full-new',
+      '2026-08-11T00:00:00.000Z',
+    )).toEqual({ remoteDeleted: 1 })
+  })
+
+  test('does not mutate membership from a superseded scan worker', () => {
+    catalog.startScan({ id: 'full-old', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    catalog.startScan({ id: 'full-new', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+
+    catalog.upsertMembership(ACCOUNT_A, 'remote-old', 'album-a', 'full-old')
+    catalog.upsertMembership(ACCOUNT_A, 'remote-new', 'album-a', 'full-new')
+    catalog.upsertMembership(ACCOUNT_A, 'remote-unscoped', 'album-a')
+
+    expect(catalog.listMembershipPhotoIds(ACCOUNT_A, 'album-a')).toEqual(new Set([
+      'remote-new',
+      'remote-unscoped',
+    ]))
+  })
+
+  test('atomically rejects membership when another connection supersedes the scan before insertion', () => {
+    catalog.startScan({ id: 'full-a', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    const otherConnection = new Database(join(tmpDir, 'test.db'))
+    const interleavedDb = {
+      prepare(sql: string) {
+        if (sql.includes('INSERT INTO photo_album_memberships')) {
+          otherConnection.prepare(`
+            UPDATE catalog_scans
+            SET status = 'failed', error_code = 'catalog_superseded'
+            WHERE id = 'full-a'
+          `).run()
+        }
+        return db.prepare(sql)
+      },
+    } as unknown as Database.Database
+    const interleavedCatalog = new CatalogRepository(interleavedDb)
+
+    try {
+      interleavedCatalog.upsertMembership(ACCOUNT_A, 'remote-a', 'album-a', 'full-a')
+    } finally {
+      otherConnection.close()
+    }
+
+    expect(catalog.listMembershipPhotoIds(ACCOUNT_A, 'album-a')).toEqual(new Set())
   })
 
   test('uses memberships instead of a conflicting legacy album ID', () => {

@@ -72,22 +72,32 @@ export class CatalogRepository {
 
   startScan(input: CatalogScanInput): string {
     const id = input.id ?? randomUUID()
-    this.db.prepare(
-      `INSERT INTO catalog_scans (
-         id, account_id, scope_type, scope_id, kind, status, cursor,
-         boundary_taken_at, boundary_remote_id
-       ) VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
-    ).run(
-      id,
-      input.accountId,
-      input.scope.type,
-      scopeId(input.scope),
-      input.kind,
-      input.cursor ?? null,
-      input.boundary?.takenAt ?? null,
-      input.boundary?.remoteId ?? null,
-    )
-    return id
+    return this.db.transaction(() => {
+      if (input.kind === 'full' && input.scope.type === 'library') {
+        this.db.prepare(
+          `UPDATE catalog_scans
+           SET status = 'failed', error_code = 'catalog_superseded'
+           WHERE account_id = ? AND scope_type = 'library' AND scope_id = ''
+             AND kind = 'full' AND status = 'running'`,
+        ).run(input.accountId)
+      }
+      this.db.prepare(
+        `INSERT INTO catalog_scans (
+           id, account_id, scope_type, scope_id, kind, status, cursor,
+           boundary_taken_at, boundary_remote_id
+         ) VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
+      ).run(
+        id,
+        input.accountId,
+        input.scope.type,
+        scopeId(input.scope),
+        input.kind,
+        input.cursor ?? null,
+        input.boundary?.takenAt ?? null,
+        input.boundary?.remoteId ?? null,
+      )
+      return id
+    })()
   }
 
   updateProgress(accountId: string, scanId: string, progress: CatalogProgress): void {
@@ -106,6 +116,39 @@ export class CatalogRepository {
     ).run(accountId, scanId)
   }
 
+  completeFullScan(
+    accountId: string,
+    scanId: string,
+    deletedAt: string,
+  ): { remoteDeleted: number } {
+    return this.db.transaction(() => {
+      const scan = this.db.prepare(
+        `SELECT 1 FROM catalog_scans
+         WHERE id = ? AND account_id = ?
+           AND scope_type = 'library' AND scope_id = ''
+           AND kind = 'full' AND status = 'running'`,
+      ).get(scanId, accountId)
+      if (!scan) {
+        throw new Error('catalog full scan is not running')
+      }
+
+      const deleted = this.db.prepare(
+        `UPDATE photo_index
+         SET remote_deleted = 1, remote_deleted_at = ?, updated_at = datetime('now')
+         WHERE account_id = ? AND remote_deleted = 0
+           AND (last_seen_full_scan_id IS NULL OR last_seen_full_scan_id != ?)`,
+      ).run(deletedAt, accountId, scanId)
+
+      this.db.prepare(
+        `UPDATE catalog_scans
+         SET status = 'completed', completed_at = datetime('now'), error_code = NULL
+         WHERE id = ? AND account_id = ?`,
+      ).run(scanId, accountId)
+
+      return { remoteDeleted: deleted.changes }
+    })()
+  }
+
   failScan(accountId: string, scanId: string, errorCode: string): void {
     this.db.prepare(
       `UPDATE catalog_scans
@@ -115,17 +158,31 @@ export class CatalogRepository {
   }
 
   upsertMembership(accountId: string, photoRemoteId: string, albumRemoteId: string, scanId?: string): void {
+    if (!scanId) {
+      this.db.prepare(
+        `INSERT INTO photo_album_memberships (
+           account_id, photo_remote_id, album_remote_id, last_seen_scan_id
+         ) VALUES (?, ?, ?, NULL)
+         ON CONFLICT(account_id, photo_remote_id, album_remote_id) DO UPDATE SET
+           last_seen_scan_id = excluded.last_seen_scan_id,
+           updated_at = datetime('now')`,
+      ).run(accountId, photoRemoteId, albumRemoteId)
+      return
+    }
+
     this.db.prepare(
       `INSERT INTO photo_album_memberships (
          account_id, photo_remote_id, album_remote_id, last_seen_scan_id
-       ) VALUES (?, ?, ?, CASE WHEN EXISTS (
+       )
+       SELECT ?, ?, ?, ?
+       WHERE EXISTS (
          SELECT 1 FROM catalog_scans
-         WHERE id = ? AND account_id = ?
-       ) THEN ? END)
+         WHERE id = ? AND account_id = ? AND status = 'running'
+       )
        ON CONFLICT(account_id, photo_remote_id, album_remote_id) DO UPDATE SET
          last_seen_scan_id = excluded.last_seen_scan_id,
          updated_at = datetime('now')`,
-    ).run(accountId, photoRemoteId, albumRemoteId, scanId ?? null, accountId, scanId ?? null)
+    ).run(accountId, photoRemoteId, albumRemoteId, scanId, scanId, accountId)
   }
 
   listMembershipPhotoIds(accountId: string, albumRemoteId: string): Set<string> {

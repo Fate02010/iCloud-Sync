@@ -12,6 +12,7 @@ function photo(index: number): PhotoMetadata {
 function localRow(item: PhotoMetadata) {
   return {
     ...item, accountId: 'account-a', albumId: null, localPath: null, checksum: null, remoteDeleted: false,
+    remoteDeletedAt: null, localFileStatus: 'unknown' as const, localCheckedAt: null,
     createdAt: item.takenAt, updatedAt: item.takenAt,
   }
 }
@@ -28,8 +29,16 @@ function makeCoordinator(overrides: Record<string, unknown> = {}) {
   const startScan = vi.fn().mockReturnValue('scan-1')
   const updateProgress = vi.fn()
   const completeScan = vi.fn()
+  const completeFullScan = vi.fn().mockReturnValue({ remoteDeleted: 0 })
   const failScan = vi.fn()
   const upsertMembership = vi.fn()
+  const seen = new Set<string>()
+  const upsertAndMarkSeen = vi.fn((_accountId: string, input: { remoteId: string }, scanId: string) => {
+    const key = `${scanId}:${input.remoteId}`
+    if (seen.has(key)) return { firstSeenInScan: false }
+    seen.add(key)
+    return { firstSeenInScan: true }
+  })
   const capabilities = vi.fn().mockResolvedValue({ nativeDateRange: false, rankedDateSeek: false, direction: 'unknown' })
   const count = vi.fn().mockResolvedValue(items.length)
   const coordinator = new CloudCatalogCoordinator({
@@ -44,13 +53,35 @@ function makeCoordinator(overrides: Record<string, unknown> = {}) {
       list: local,
       listKeyset: local,
       upsert: vi.fn(),
-      markSeenInFullScan: vi.fn(),
+      upsertAndMarkSeen,
     },
-    catalogRepo: { getState: state, startScan, updateProgress, completeScan, failScan, upsertMembership },
+    catalogRepo: {
+      getState: state,
+      startScan,
+      updateProgress,
+      completeScan,
+      completeFullScan,
+      failScan,
+      upsertMembership,
+    },
     sleep: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   })
-  return { coordinator, page, local, state, startScan, updateProgress, completeScan, failScan, upsertMembership, capabilities, count }
+  return {
+    coordinator,
+    page,
+    local,
+    state,
+    startScan,
+    updateProgress,
+    completeScan,
+    completeFullScan,
+    failScan,
+    upsertMembership,
+    upsertAndMarkSeen,
+    capabilities,
+    count,
+  }
 }
 
 describe('CloudCatalogCoordinator', () => {
@@ -321,7 +352,7 @@ describe('CloudCatalogCoordinator', () => {
     const [scan, result] = await Promise.all([full, list])
     expect(scan.status).toBe('paused')
     expect(result.completeness).toBe('partial')
-    expect(mocks.completeScan).not.toHaveBeenCalled()
+    expect(mocks.completeFullScan).not.toHaveBeenCalled()
   })
 
   test('publishes full catalog progress before and after the scan', async () => {
@@ -332,6 +363,76 @@ describe('CloudCatalogCoordinator', () => {
 
     expect(progress).toHaveBeenCalledWith('account-a', expect.objectContaining({ status: 'scanning', indexedCount: 25 }))
     expect(progress).toHaveBeenLastCalledWith('account-a', expect.objectContaining({ status: 'complete', indexedCount: 25 }))
+  })
+
+  test('publishes and counts each remote identity once across duplicate full-scan pages', async () => {
+    const mocks = makeCoordinator()
+    mocks.page
+      .mockResolvedValueOnce({
+        items: [photo(1), { ...photo(1), albumId: 'album-late' }],
+        nextCursor: 'cursor-2',
+      })
+      .mockResolvedValueOnce({ items: [photo(1), photo(2)] })
+    const consumer = vi.fn()
+
+    const result = await mocks.coordinator.startFullScan('account-a', consumer)
+
+    expect(result).toMatchObject({ scannedCount: 2, indexedCount: 2, status: 'complete' })
+    expect(consumer).toHaveBeenNthCalledWith(
+      1,
+      [expect.objectContaining({ remoteId: 'r-1' })],
+      expect.objectContaining({ scannedCount: 1, indexedCount: 1 }),
+    )
+    expect(consumer).toHaveBeenNthCalledWith(
+      2,
+      [expect.objectContaining({ remoteId: 'r-2' })],
+      expect.objectContaining({ scannedCount: 2, indexedCount: 2 }),
+    )
+    expect(mocks.completeFullScan).toHaveBeenCalledWith('account-a', 'scan-1', expect.any(String))
+    expect(mocks.upsertMembership).toHaveBeenCalledWith(
+      'account-a',
+      'r-1',
+      'album-late',
+      'scan-1',
+    )
+  })
+
+  test('fails a full scan when a continuation page contains no new identity', async () => {
+    const mocks = makeCoordinator()
+    mocks.page
+      .mockResolvedValueOnce({ items: [photo(1)], nextCursor: 'cursor-1' })
+      .mockResolvedValueOnce({ items: [photo(1)], nextCursor: 'cursor-2' })
+
+    await expect(mocks.coordinator.startFullScan('account-a')).rejects.toThrow('catalog_no_progress')
+
+    expect(mocks.failScan).toHaveBeenCalledWith('account-a', 'scan-1', 'catalog_no_progress')
+    expect(mocks.completeFullScan).not.toHaveBeenCalled()
+  })
+
+  test('fails a full scan when the provider repeats a cursor', async () => {
+    const mocks = makeCoordinator()
+    mocks.page
+      .mockResolvedValueOnce({ items: [photo(1)], nextCursor: 'cursor-1' })
+      .mockResolvedValueOnce({ items: [photo(2)], nextCursor: 'cursor-1' })
+
+    await expect(mocks.coordinator.startFullScan('account-a')).rejects.toThrow('catalog_cursor_loop')
+
+    expect(mocks.failScan).toHaveBeenCalledWith('account-a', 'scan-1', 'catalog_cursor_loop')
+    expect(mocks.completeFullScan).not.toHaveBeenCalled()
+  })
+
+  test('rejects a repeated cursor before ingesting or publishing its duplicate page', async () => {
+    const mocks = makeCoordinator()
+    mocks.page
+      .mockResolvedValueOnce({ items: [photo(1)], nextCursor: 'cursor-1' })
+      .mockResolvedValueOnce({ items: [photo(1)], nextCursor: 'cursor-1' })
+    const consumer = vi.fn()
+
+    await expect(mocks.coordinator.startFullScan('account-a', consumer)).rejects.toThrow('catalog_cursor_loop')
+
+    expect(mocks.upsertAndMarkSeen).toHaveBeenCalledTimes(1)
+    expect(consumer).toHaveBeenCalledTimes(1)
+    expect(mocks.failScan).toHaveBeenCalledWith('account-a', 'scan-1', 'catalog_cursor_loop')
   })
 
   test('does not wait for an active full scan before returning local partial results', async () => {
@@ -381,16 +482,34 @@ describe('CloudCatalogCoordinator', () => {
   })
 
   test('reconciles deletions only after a successful full scan', async () => {
-    const reconcile = vi.fn()
-    const mocks = makeCoordinator({ reconcileFullScan: reconcile })
+    const mocks = makeCoordinator()
     await mocks.coordinator.startFullScan('account-a')
-    expect(reconcile).toHaveBeenCalledWith('account-a', 'scan-1')
+    expect(mocks.completeFullScan).toHaveBeenCalledWith('account-a', 'scan-1', expect.any(String))
 
-    const failing = makeCoordinator({ reconcileFullScan: reconcile })
+    const failing = makeCoordinator()
     failing.page.mockRejectedValue(new Error('offline'))
     await expect(failing.coordinator.startFullScan('account-a')).rejects.toThrow('offline')
-    expect(reconcile).toHaveBeenCalledTimes(1)
+    expect(failing.completeFullScan).not.toHaveBeenCalled()
     expect(failing.failScan).toHaveBeenCalled()
+  })
+
+  test('does not turn catalog work into failure when progress or logging observers throw', async () => {
+    const observerError = new Error('observer failed')
+    const mocks = makeCoordinator({
+      onProgress: () => { throw observerError },
+      logger: {
+        debug: () => { throw observerError },
+        info: () => { throw observerError },
+        warn: () => { throw observerError },
+      },
+    })
+
+    await expect(mocks.coordinator.startFullScan('account-a')).resolves.toMatchObject({
+      status: 'complete',
+      scannedCount: 25,
+    })
+    expect(mocks.completeFullScan).toHaveBeenCalledTimes(1)
+    expect(mocks.failScan).not.toHaveBeenCalled()
   })
 
   test('emits account-safe performance records for catalog pages and writes', async () => {

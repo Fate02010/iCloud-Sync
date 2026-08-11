@@ -9,6 +9,7 @@ import migration006Sql from './006-cloud-catalog.sql?raw'
 import migration007Sql from './007-local-media-library.sql?raw'
 import migration008Sql from './008-multi-theme.sql?raw'
 import migration009Sql from './009-idempotent-backup-sync.sql?raw'
+import migration010Sql from './010-single-active-catalog-scan.sql?raw'
 
 export interface Migration {
   version: number
@@ -29,6 +30,7 @@ const BUILTIN_MIGRATIONS: Migration[] = [
   { version: 7, description: 'local media library', up: migration007Sql },
   { version: 8, description: 'multi theme', up: migration008Sql },
   { version: 9, description: 'idempotent backup sync', up: migration009Sql },
+  { version: 10, description: 'single active catalog scan', up: migration010Sql },
 ]
 
 export function loadMigrations(): Migration[] {

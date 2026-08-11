@@ -37,10 +37,9 @@ export interface CatalogScanSnapshot extends CatalogSnapshot {
 
 export interface CloudCatalogCoordinatorOptions {
   provider: Pick<ICloudProvider, 'getCatalogCapabilities' | 'getCatalogPage' | 'getCatalogCount' | 'getCursorPage' | 'getPhotoList'>
-  photoRepo: Pick<PhotoIndexRepository, 'list' | 'listKeyset' | 'upsert' | 'markSeenInFullScan'>
-  catalogRepo: Pick<CatalogRepository, 'getState' | 'startScan' | 'updateProgress' | 'completeScan' | 'failScan'>
+  photoRepo: Pick<PhotoIndexRepository, 'list' | 'listKeyset' | 'upsert' | 'upsertAndMarkSeen'>
+  catalogRepo: Pick<CatalogRepository, 'getState' | 'startScan' | 'updateProgress' | 'completeScan' | 'completeFullScan' | 'failScan'>
     & Partial<Pick<CatalogRepository, 'upsertMembership'>>
-  reconcileFullScan?: (accountId: string, scanId: string) => void | Promise<void>
   sleep?: (milliseconds: number) => Promise<void>
   targetedListWaitMs?: number
   onProgress?: (accountId: string, catalog: CatalogSnapshot) => void
@@ -329,26 +328,41 @@ export class CloudCatalogCoordinator {
     const id = this.options.catalogRepo.startScan({ accountId, scope, kind: 'full' })
     const run: ScanRun = { id, strategy: 'sequential', scannedCount: 0, indexedCount: 0 }
     let cursor: string | undefined
+    const visitedCursors = new Set<string>()
     try {
       while (!this.isFullCancelled(accountId)) {
         const page = await this.fetchPage(accountId, scope, cursor, FULL_SCAN_PAGE_SIZE)
+        if (page.nextCursor && (page.nextCursor === cursor || visitedCursors.has(page.nextCursor))) {
+          throw catalogError('catalog_cursor_loop')
+        }
         const writeStartedAt = this.now()
+        const uniqueItems: PhotoMetadata[] = []
         for (const item of page.items) {
-          this.upsert(accountId, item, id, scope)
-          this.options.photoRepo.markSeenInFullScan(accountId, item.remoteId, id)
+          const firstSeen = this.options.photoRepo.upsertAndMarkSeen(
+            accountId,
+            toPhotoIndexInput(item),
+            id,
+          )
+          if (item.albumId) {
+            this.options.catalogRepo.upsertMembership?.(accountId, item.remoteId, item.albumId, id)
+          }
+          if (!firstSeen.firstSeenInScan) continue
+          uniqueItems.push(item)
           run.scannedCount++
           run.indexedCount++
         }
         this.logDebug('cloud catalog database page indexed', accountId, {
           operation: 'catalog-db-write', strategy: run.strategy, scopeType: scope.type,
           outcome: 'success', durationMs: this.now() - writeStartedAt,
-          itemCount: page.items.length, indexedCount: run.indexedCount,
+          itemCount: uniqueItems.length, indexedCount: run.indexedCount,
         })
         this.options.catalogRepo.updateProgress(accountId, id, { cursor: page.nextCursor ?? cursor, scanned: run.scannedCount, indexed: run.indexedCount })
         const progress = makeSnapshot(accountId, run, 'scanning', scope)
         this.publishProgress(accountId, progress)
-        if (consumer) await consumer(page.items, progress)
+        if (consumer && uniqueItems.length > 0) await consumer(uniqueItems, progress)
         if (!page.nextCursor) break
+        if (uniqueItems.length === 0) throw catalogError('catalog_no_progress')
+        visitedCursors.add(page.nextCursor)
         cursor = page.nextCursor
       }
       if (this.isFullCancelled(accountId)) {
@@ -357,8 +371,7 @@ export class CloudCatalogCoordinator {
         this.publishProgress(accountId, paused)
         return paused
       }
-      if (this.options.reconcileFullScan) await this.options.reconcileFullScan(accountId, id)
-      this.options.catalogRepo.completeScan(accountId, id)
+      this.options.catalogRepo.completeFullScan(accountId, id, new Date(this.now()).toISOString())
       const complete = makeSnapshot(accountId, run, 'complete', scope)
       this.publishProgress(accountId, complete)
       this.logInfo('cloud catalog full scan completed', accountId, {
@@ -518,23 +531,37 @@ export class CloudCatalogCoordinator {
   private isFullCancelled(accountId: string): boolean { return this.fullCancelled.has(accountId) }
 
   private logDebug(message: string, accountId: string, fields: Record<string, unknown>): void {
-    this.options.logger?.debug?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+    this.observe(() => {
+      this.options.logger?.debug?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+    })
   }
 
   private logInfo(message: string, accountId: string, fields: Record<string, unknown>): void {
-    this.options.logger?.info?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+    this.observe(() => {
+      this.options.logger?.info?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+    })
   }
 
   private logWarn(message: string, accountId: string, fields: Record<string, unknown>): void {
-    this.options.logger?.warn?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+    this.observe(() => {
+      this.options.logger?.warn?.(message, { ...this.accountFields(accountId), module: 'cloud-catalog', ...fields })
+    })
   }
 
   private publishProgress(accountId: string, catalog: CatalogSnapshot): void {
-    this.options.onProgress?.(accountId, catalog)
+    this.observe(() => this.options.onProgress?.(accountId, catalog))
   }
 
   private accountFields(accountId: string): Record<string, string> {
     return { accountHash: hashLogIdentifier(accountId) }
+  }
+
+  private observe(operation: () => void): void {
+    try {
+      operation()
+    } catch {
+      // Progress and logging observers must never change catalog state.
+    }
   }
 }
 
@@ -694,4 +721,10 @@ function snapshotFromState(state: CatalogState): CatalogSnapshot {
 function safeErrorCode(error: unknown): string {
   const value = error instanceof Error && error.name ? error.name : 'catalog_request_failed'
   return /^[a-z0-9:_-]{1,64}$/i.test(value) ? value : 'catalog_request_failed'
+}
+
+function catalogError(code: 'catalog_cursor_loop' | 'catalog_no_progress'): Error {
+  const error = new Error(code)
+  error.name = code
+  return error
 }

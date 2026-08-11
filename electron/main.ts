@@ -1214,13 +1214,6 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
       onProgress: (accountId, catalogSnapshot) => {
         sendEvent(IPC_CHANNELS.PHOTO_CATALOG_PROGRESS, { accountId, catalog: catalogSnapshot })
       },
-      reconcileFullScan: (accountId, scanId) => {
-        db.prepare(
-          `UPDATE photo_index
-           SET remote_deleted = 1, updated_at = datetime('now')
-           WHERE account_id = ? AND (last_seen_full_scan_id IS NULL OR last_seen_full_scan_id != ?)`,
-        ).run(accountId, scanId)
-      },
       logger: {
         debug: (message, fields) => logger.debug(message, fields),
         info: (message, fields) => logger.info(message, fields),
