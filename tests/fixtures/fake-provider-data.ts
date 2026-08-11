@@ -30,6 +30,7 @@ export const FAKE_ENV = {
   RECOVERED_TASK: 'ICLOUD_SYNC_FAKE_RECOVERED_TASK',
   DB_DIR: 'ICLOUD_SYNC_FAKE_DB_DIR',
   LOCAL_MEDIA_FIXTURE: 'ICLOUD_SYNC_FAKE_LOCAL_MEDIA_FIXTURE',
+  CATALOG_DUPLICATES: 'ICLOUD_SYNC_FAKE_CATALOG_DUPLICATES',
 } as const
 
 /** 默认测试 Apple ID；使用 .invalid 顶级域，不会触发真实网络请求。 */
@@ -143,6 +144,8 @@ export interface FakeEnvOptions {
   recoveredTask?: boolean
   /** 为本地媒体库 E2E 创建隔离的可用/缺失受管理记录。 */
   localMediaFixture?: boolean
+  /** 在两个远端分页的边界注入一次重复 remoteId。 */
+  catalogDuplicates?: boolean
   dbDir?: string
 }
 
@@ -169,6 +172,9 @@ export function buildFakeEnv(options: FakeEnvOptions = {}): Record<string, strin
   }
   if (options.localMediaFixture) {
     env[FAKE_ENV.LOCAL_MEDIA_FIXTURE] = '1'
+  }
+  if (options.catalogDuplicates) {
+    env[FAKE_ENV.CATALOG_DUPLICATES] = '1'
   }
   if (options.dbDir) {
     env[FAKE_ENV.DB_DIR] = options.dbDir

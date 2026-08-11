@@ -470,6 +470,22 @@ const FAKE_PHOTOS: PhotoMetadata[] = [
   },
 ]
 
+function fakeCatalogDuplicateObservations(): PhotoMetadata[] {
+  const unique = Array.from({ length: 25 }, (_, index): PhotoMetadata => ({
+    id: `catalog-${index + 1}`,
+    remoteId: `catalog-remote-${index + 1}`,
+    filename: `catalog-${index + 1}.jpg`,
+    fileType: 'photo',
+    mimeType: 'image/jpeg',
+    fileSize: 1_000 + index,
+    width: 100,
+    height: 100,
+    takenAt: `2026-07-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`,
+    downloaded: false,
+  }))
+  return [...unique.slice(0, 20), unique[19], ...unique.slice(20)]
+}
+
 const FAKE_ALBUMS: Album[] = [
   { id: 'alb-001', remoteId: 'ralb-001', name: 'Recents', photoCount: FAKE_PHOTOS.length, source: 'smart' },
   { id: 'alb-002', remoteId: 'ralb-002', name: 'Favorites', photoCount: 2, source: 'user' },
@@ -495,8 +511,9 @@ function createFakeProviderFromEnv(): FakeProvider {
     deleteFailureRaw ? deleteFailureRaw.split(',').map(s => s.trim()).filter(Boolean) : [],
   )
   const tokenExpired = process.env.ICLOUD_SYNC_FAKE_TOKEN_EXPIRED === '1'
+  const catalogDuplicates = process.env.ICLOUD_SYNC_FAKE_CATALOG_DUPLICATES === '1'
   return new FakeProvider({
-    photos: FAKE_PHOTOS,
+    photos: catalogDuplicates ? fakeCatalogDuplicateObservations() : FAKE_PHOTOS,
     albums: FAKE_ALBUMS,
     storageInfo: FAKE_STORAGE,
     authMode,
@@ -505,6 +522,8 @@ function createFakeProviderFromEnv(): FakeProvider {
     injectDownloadError,
     deleteFailureIds,
     tokenExpired,
+    cursorPageMaxSize: catalogDuplicates ? 20 : undefined,
+    fullScanPageDelayMs: catalogDuplicates ? 2_000 : 0,
   })
 }
 
@@ -624,6 +643,9 @@ function createFakePhotoService(
         totalPages: Math.max(1, Math.ceil(all.length / options.pageSize)),
       }
     },
+    async refresh(accountId: string): Promise<void> {
+      await fakeProvider.getPhotoList(accountId, { page: 1, pageSize: 10_000, accountId })
+    },
     async summary(accountId: string) {
       const all = await fakeProvider.getPhotoList(accountId, { page: 1, pageSize: 10_000 })
       const downloaded = all.filter(photo => photo.downloaded)
@@ -648,6 +670,33 @@ function createFakePhotoService(
       if (!photo) throw new Error(`photo ${photoId} not found`)
       return { ...photo, checksum: 'fake-checksum', thumbnailUrl: '' }
     },
+  }
+}
+
+function createFakeCatalogPhotoService(
+  fakeProvider: FakeProvider,
+  photoRepo: PhotoIndexRepository,
+  albumRepo: AlbumRepository,
+  catalogRepo: CatalogRepository,
+  previewCache: DiskPreviewCache,
+  sendEvent: (channel: string, ...args: unknown[]) => void,
+): PhotoApi {
+  const catalog = new CloudCatalogCoordinator({
+    provider: fakeProvider,
+    photoRepo,
+    catalogRepo,
+    onProgress: (accountId, catalogSnapshot) => {
+      sendEvent(IPC_CHANNELS.PHOTO_CATALOG_PROGRESS, { accountId, catalog: catalogSnapshot })
+    },
+  })
+  const photos = new PhotoService({ photoRepo, albumRepo, provider: fakeProvider, previewCache, coordinator: catalog })
+  return {
+    list: (accountId, options) => photos.getPhotoList(accountId, options),
+    refresh: accountId => photos.refreshCatalog(accountId),
+    summary: async accountId => photos.getSummary(accountId),
+    albums: accountId => photos.getAlbums(accountId),
+    thumbnail: (accountId, photoId) => photos.getThumbnail(accountId, photoId),
+    detail: (accountId, photoId) => photos.getPhotoDetail(accountId, photoId),
   }
 }
 
@@ -1219,7 +1268,9 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
   let deleteManager: DeleteApi
   const fileWriter = new FileWriter({ logger })
   if (isFakeMode && fakeProvider) {
-    photoService = createFakePhotoService(fakeProvider, fakeLocalMediaFixture)
+    photoService = process.env.ICLOUD_SYNC_FAKE_CATALOG_DUPLICATES === '1'
+      ? createFakeCatalogPhotoService(fakeProvider, photoIndexRepo, albumRepo, catalogRepo, previewCache, sendEvent)
+      : createFakePhotoService(fakeProvider, fakeLocalMediaFixture)
     downloadEngine = createFakeDownloadEngine(fakeProvider, sendEvent)
     syncManager = createFakeSyncManager(sendEvent, syncProfileRepo, syncRunRepo)
     deleteManager = createFakeDeleteManager(fakeProvider, sendEvent)
@@ -1267,6 +1318,7 @@ async function bootstrap(window: BrowserWindow): Promise<void> {
           throw error
         }
       },
+      refresh: accountId => photos.refreshCatalog(accountId),
       summary: async (accountId) => photos.getSummary(accountId),
       albums: (accountId) => photos.getAlbums(accountId),
       thumbnail: async (accountId, photoId) => {

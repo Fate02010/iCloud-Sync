@@ -89,6 +89,7 @@ export interface ElectronAPI {
   }
   photo: {
     list(options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>>
+    refresh(): Promise<void>
     summary(): Promise<CloudLibrarySummary>
     albums(): Promise<Album[]>
     thumbnail(photoId: string): Promise<string>

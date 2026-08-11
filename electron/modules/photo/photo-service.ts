@@ -72,6 +72,15 @@ export class PhotoService {
     return this.toPaginatedResult(local)
   }
 
+  /** Starts an explicit full-library reconciliation while callers retain their current page. */
+  async refreshCatalog(accountId: string): Promise<void> {
+    if (this.options.coordinator?.refresh) {
+      await this.options.coordinator.refresh(accountId)
+      return
+    }
+    await this.refreshIndex(accountId)
+  }
+
   /**
    * 获取相册列表。
    * 本地为空时从 provider 拉取并 upsert，再返回。

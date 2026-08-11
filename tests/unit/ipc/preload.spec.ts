@@ -9,6 +9,10 @@ describe('local media preload contract', () => {
     expect(source).toContain('summary: () => ipcRenderer.invoke(IPC_CHANNELS.SYNC_SUMMARY)')
   })
 
+  test('exposes an explicit full cloud catalog refresh', () => {
+    expect(source).toContain('refresh: () => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_REFRESH)')
+  })
+
   test('exposes every typed local media operation through declared channels', () => {
     for (const method of ['list', 'summary', 'scan', 'redownload', 'clearRecords', 'trash', 'deleteBoth', 'showInFolder', 'capabilities']) {
       expect(source).toContain(`${method}:`)

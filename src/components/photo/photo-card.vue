@@ -73,6 +73,7 @@ onUnmounted(() => {
   <div
     ref="cardRef"
     class="photo-card"
+    :data-photo-remote-id="props.photo.remoteId"
     :class="{ selected: props.selected }"
     :aria-busy="thumbnailState === 'queued' || thumbnailState === 'loading'"
     @click="$emit('open')"

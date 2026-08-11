@@ -32,6 +32,10 @@ export interface FakeProviderOptions {
   maxTwoFAAttempts?: number
   /** 锁定时长（毫秒），默认 5 分钟。 */
   lockoutDurationMs?: number
+  /** 限制单个远端游标页，用于复现 provider 分页边界。 */
+  cursorPageMaxSize?: number
+  /** 仅延迟被 provider 页上限拆分的全量扫描页；默认不延迟。 */
+  fullScanPageDelayMs?: number
 }
 
 const DEFAULT_LOCKOUT_MS = 5 * 60 * 1000
@@ -50,6 +54,8 @@ export class FakeProvider implements ICloudProvider {
   private readonly maxTwoFAAttempts: number
   private readonly lockoutDurationMs: number
   private readonly tokenExpired: boolean
+  private readonly cursorPageMaxSize: number | undefined
+  private readonly fullScanPageDelayMs: number
 
   private authenticated = false
   private twoFAAttempts = 0
@@ -75,6 +81,8 @@ export class FakeProvider implements ICloudProvider {
     this.maxTwoFAAttempts = options.maxTwoFAAttempts ?? DEFAULT_2FA_ATTEMPTS
     this.lockoutDurationMs = options.lockoutDurationMs ?? DEFAULT_LOCKOUT_MS
     this.tokenExpired = options.tokenExpired ?? false
+    this.cursorPageMaxSize = options.cursorPageMaxSize
+    this.fullScanPageDelayMs = options.fullScanPageDelayMs ?? 0
   }
 
   async authenticate(appleId: string, _password: string): Promise<AuthResult> {
@@ -142,11 +150,13 @@ export class FakeProvider implements ICloudProvider {
 
   async getCursorPage(_accountId: string, cursor: string | undefined, limit: number): Promise<RemoteCursorPage> {
     this.assertNoNetworkError()
+    const pageSize = this.cursorPageMaxSize === undefined ? limit : Math.min(limit, this.cursorPageMaxSize)
+    if (limit > pageSize && this.fullScanPageDelayMs > 0) await delay(this.fullScanPageDelayMs)
     const offset = cursor ? Number.parseInt(cursor, 10) : 0
     if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1) {
       throw new Error('fake: invalid cursor page')
     }
-    const items = this.photos.slice(offset, offset + limit)
+    const items = this.photos.slice(offset, offset + pageSize)
     const nextOffset = offset + items.length
     return {
       items: [...items],
@@ -218,6 +228,10 @@ export class FakeProvider implements ICloudProvider {
       throw new Error('fake: network error')
     }
   }
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, milliseconds))
 }
 
 function matchesPhotoOptions(photo: PhotoMetadata, options: PhotoListOptions): boolean {

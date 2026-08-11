@@ -1,5 +1,10 @@
 import { describe, expect, test, vi } from 'vitest'
+import Database from 'better-sqlite3'
 import { CloudCatalogCoordinator } from '@electron/modules/photo/cloud-catalog-coordinator'
+import { runMigrations } from '@electron/database/migrations/run-migrations'
+import { AccountRepository } from '@electron/database/repositories/account-repo'
+import { CatalogRepository } from '@electron/database/repositories/catalog-repo'
+import { PhotoIndexRepository } from '@electron/database/repositories/photo-index-repo'
 import type { PhotoMetadata } from '@shared/ipc-types'
 
 function photo(index: number): PhotoMetadata {
@@ -441,6 +446,43 @@ describe('CloudCatalogCoordinator', () => {
       'scan-1',
     )
   })
+
+  test('indexes 100,000 identities with repeated page boundaries through persisted first-seen state', async () => {
+    const identityCount = 100_000
+    const db = new Database(':memory:')
+    runMigrations(db)
+    new AccountRepository(db).insert({ id: 'account-a', appleId: 'a@icloud.com', displayName: 'A', status: 1 })
+    const page = vi.fn(async (_accountId: string, cursor: string | undefined) => {
+      const start = Number(cursor ?? 0)
+      const newItems = Array.from(
+        { length: Math.min(start === 0 ? 100 : 99, identityCount - start) },
+        (_, offset) => photo(start + offset),
+      )
+      const items = start === 0 ? newItems : [photo(start - 1), ...newItems]
+      const next = start + newItems.length
+      return { items, ...(next < identityCount ? { nextCursor: String(next) } : {}) }
+    })
+    const coordinator = new CloudCatalogCoordinator({
+      provider: { getCursorPage: page, getPhotoList: vi.fn() },
+      photoRepo: new PhotoIndexRepository(db),
+      catalogRepo: new CatalogRepository(db),
+    })
+
+    try {
+      const result = await coordinator.startFullScan('account-a')
+      const persisted = db.prepare(`
+        SELECT COUNT(*) AS identities,
+               COUNT(DISTINCT remote_id) AS distinct_identities,
+               COUNT(DISTINCT last_seen_full_scan_id) AS scan_ids
+        FROM photo_index WHERE account_id = ?
+      `).get('account-a') as { identities: number; distinct_identities: number; scan_ids: number }
+
+      expect(result).toMatchObject({ status: 'complete', scannedCount: identityCount, indexedCount: identityCount })
+      expect(persisted).toEqual({ identities: identityCount, distinct_identities: identityCount, scan_ids: 1 })
+    } finally {
+      db.close()
+    }
+  }, 30_000)
 
   test('fails a full scan when a continuation page contains no new identity', async () => {
     const mocks = makeCoordinator()

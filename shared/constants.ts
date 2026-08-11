@@ -54,6 +54,7 @@ export const IPC_CHANNELS = {
 
   // Photo: renderer -> main
   PHOTO_LIST: 'photo:list',
+  PHOTO_REFRESH: 'photo:refresh',
   PHOTO_SUMMARY: 'photo:summary',
   PHOTO_ALBUMS: 'photo:albums',
   PHOTO_THUMBNAIL: 'photo:thumbnail',

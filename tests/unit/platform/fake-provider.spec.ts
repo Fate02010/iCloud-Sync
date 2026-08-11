@@ -95,6 +95,25 @@ describe('FakeProvider authentication flow', () => {
 })
 
 describe('FakeProvider data operations', () => {
+  test('reproduces a duplicate identity across the configured provider page boundary', async () => {
+    const unique = Array.from({ length: 25 }, (_, index): PhotoMetadata => ({
+      ...samplePhotos[0],
+      id: `p-${index}`,
+      remoteId: `r-${index}`,
+    }))
+    const provider = new FakeProvider({
+      photos: [...unique.slice(0, 20), unique[19], ...unique.slice(20)],
+      cursorPageMaxSize: 20,
+    })
+
+    const first = await provider.getCursorPage('account-a', undefined, 100)
+    const second = await provider.getCursorPage('account-a', first.nextCursor, 100)
+
+    expect(first.items).toHaveLength(20)
+    expect(second.items).toHaveLength(6)
+    expect(first.items.at(-1)?.remoteId).toBe(second.items[0]?.remoteId)
+  })
+
   test('getPhotoList returns fixture photos', async () => {
     const provider = new FakeProvider({ photos: samplePhotos })
     const result = await provider.getPhotoList('acc1', { page: 1, pageSize: 10 })

@@ -79,6 +79,7 @@ export type GlobalSettingsApi = Pick<GlobalSettingsRepository, 'get' | 'set'>
 /** 未实现的业务模块（photo/download/sync/delete）的最小接口；T6 仅做参数校验与转发。 */
 export interface PhotoApi {
   list(accountId: string, options: PhotoListOptions): Promise<PaginatedResult<PhotoMetadata>>
+  refresh(accountId: string): Promise<void>
   summary(accountId: string): Promise<CloudLibrarySummary>
   albums(accountId: string): Promise<Album[]>
   thumbnail(accountId: string, photoId: string): Promise<string>

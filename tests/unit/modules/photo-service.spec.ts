@@ -150,6 +150,22 @@ function createMocks(options: {
 }
 
 describe('PhotoService.getPhotoList', () => {
+  test('starts an explicit full catalog refresh without replacing the current page', async () => {
+    const refresh = vi.fn().mockResolvedValue(undefined)
+    const mocks = createMocks()
+    const service = new PhotoService({
+      photoRepo: mocks.photoRepo,
+      albumRepo: mocks.albumRepo,
+      provider: mocks.provider,
+      previewCache: mocks.previewCache,
+      coordinator: { list: vi.fn(), refresh },
+    } as ConstructorParameters<typeof PhotoService>[0])
+
+    await service.refreshCatalog(ACCOUNT_ID)
+
+    expect(refresh).toHaveBeenCalledWith(ACCOUNT_ID)
+  })
+
   test('starts the shared full catalog scan after returning the first page', async () => {
     const backgroundScan = vi.fn().mockResolvedValue(undefined)
     const mocks = createMocks()

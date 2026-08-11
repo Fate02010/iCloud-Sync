@@ -50,6 +50,19 @@ afterEach(() => {
 })
 
 describe('PhotoCard', () => {
+  test('exposes the stable remote identity for duplicate-card regression checks', () => {
+    Object.assign(window, {
+      electronAPI: { photo: { thumbnail }, download: { start: downloadStart } },
+    })
+
+    const wrapper = mount(PhotoCard, {
+      props: { photo, accountId: 'account-a', selected: false },
+      global: { plugins: [makeI18n()] },
+    })
+
+    expect(wrapper.get('.photo-card').attributes('data-photo-remote-id')).toBe('remote-1')
+  })
+
   test('marks a pending thumbnail as busy without dimming the photo library view', async () => {
     let resolveThumbnail: ((value: string) => void) | undefined
     thumbnail.mockImplementation(() => new Promise((resolve) => {

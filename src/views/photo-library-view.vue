@@ -79,8 +79,8 @@ async function loadPhotosManually(): Promise<void> {
 }
 
 async function refreshPhotos(): Promise<void> {
-  const accountId = accountStore.currentAccount?.id
-  if (accountId) await photoStore.loadPhotos(accountId)
+  if (!accountStore.currentAccount?.id) return
+  await window.electronAPI.photo.refresh()
 }
 
 function loadMore(): void {

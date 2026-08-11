@@ -83,6 +83,7 @@ function makeDeps(overloads: Partial<HandlerDeps> = {}): HandlerDeps {
   }
   const photoService = {
     list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 })),
+    refresh: vi.fn(async () => undefined),
     summary: vi.fn(async () => ({ indexedItems: 0, indexedPhotos: 0, indexedVideos: 0, downloadedItems: 0, downloadedBytes: 0 })),
     albums: vi.fn(async () => []),
     thumbnail: vi.fn(async () => 'data:image/jpeg;base64,dGh1bWI='),
@@ -436,6 +437,15 @@ describe('registerHandlers pagination validation', () => {
 })
 
 describe('registerHandlers cloud library summary', () => {
+  test('refreshes the full catalog for the active account', async () => {
+    const deps = makeDeps()
+    deps.photoService.refresh = vi.fn(async () => undefined)
+    registerHandlers(deps)
+
+    await expect(invoke(IPC_CHANNELS.PHOTO_REFRESH)).resolves.toBeUndefined()
+    expect(deps.photoService.refresh).toHaveBeenCalledWith('acc-1')
+  })
+
   test('returns the active account summary through the photo IPC contract', async () => {
     const deps = makeDeps()
     deps.photoService.summary = vi.fn(async () => ({

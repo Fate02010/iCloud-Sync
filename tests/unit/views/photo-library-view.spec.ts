@@ -38,6 +38,7 @@ beforeEach(() => {
       photo: {
         albums: vi.fn(async () => []),
         list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 200, totalPages: 1 })),
+        refresh: vi.fn(async () => undefined),
       },
     },
     electronEvents: { on: vi.fn(() => () => {}) },
@@ -237,7 +238,6 @@ describe('PhotoLibraryView', () => {
   test('refreshes the cloud list from the toolbar after the initial load succeeds', async () => {
     ;(window.electronAPI.photo.list as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce({ items: mediaItems(1, 0), total: 1, page: 1, pageSize: 20, totalPages: 1 })
-      .mockResolvedValueOnce({ items: mediaItems(1, 1), total: 1, page: 1, pageSize: 20, totalPages: 1 })
     const pinia = createPinia()
     setActivePinia(pinia)
     useAccountStore().currentAccount = {
@@ -253,7 +253,9 @@ describe('PhotoLibraryView', () => {
 
     await vi.waitFor(() => expect(usePhotoStore().photos[0]?.id).toBe('photo-0'))
     await wrapper.get('[data-testid="refresh-photos"]').trigger('click')
-    await vi.waitFor(() => expect(usePhotoStore().photos[0]?.id).toBe('photo-1'))
+    await vi.waitFor(() => expect(window.electronAPI.photo.refresh).toHaveBeenCalledTimes(1))
+    expect(window.electronAPI.photo.list).toHaveBeenCalledTimes(1)
+    expect(usePhotoStore().photos[0]?.id).toBe('photo-0')
   })
 
   test('routes selected photos to the download confirmation page', async () => {

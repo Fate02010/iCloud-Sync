@@ -25,6 +25,7 @@ const api: ElectronAPI = {
   },
   photo: {
     list: (options) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_LIST, options),
+    refresh: () => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_REFRESH),
     summary: () => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_SUMMARY),
     albums: () => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_ALBUMS),
     thumbnail: (photoId) => ipcRenderer.invoke(IPC_CHANNELS.PHOTO_THUMBNAIL, photoId),

@@ -22,6 +22,11 @@ export function registerPhotoHandlers(deps: HandlerDeps, register: RegisterFn): 
     return await deps.photoService.list(account.id, opts)
   })
 
+  register(IPC_CHANNELS.PHOTO_REFRESH, async () => {
+    const account = requireCurrentAccount(deps)
+    await deps.photoService.refresh(account.id)
+  })
+
   register(IPC_CHANNELS.PHOTO_SUMMARY, async () => {
     const account = requireCurrentAccount(deps)
     return await deps.photoService.summary(account.id)
