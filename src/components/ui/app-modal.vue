@@ -1,5 +1,7 @@
 <script setup lang="ts">
-defineProps<{ open: boolean; title?: string }>()
+import AppModalCloseButton from '@/components/ui/app-modal-close-button.vue'
+
+defineProps<{ open: boolean; title: string }>()
 defineEmits<{ close: [] }>()
 </script>
 
@@ -8,7 +10,10 @@ defineEmits<{ close: [] }>()
     <Transition name="fade">
       <div v-if="open" class="app-modal-backdrop" @click.self="$emit('close')">
         <div class="app-modal-panel">
-          <header v-if="title" class="app-modal-header">{{ title }}</header>
+          <header class="app-modal-header">
+            <span>{{ title }}</span>
+            <AppModalCloseButton @close="$emit('close')" />
+          </header>
           <div class="app-modal-body">
             <slot />
           </div>
@@ -43,7 +48,12 @@ defineEmits<{ close: [] }>()
 }
 
 .app-modal-header {
-  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  padding: 12px 14px 12px 20px;
   font-size: 15px;
   font-weight: 700;
   border-bottom: 1px solid var(--color-divider);
