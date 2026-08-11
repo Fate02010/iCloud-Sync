@@ -103,6 +103,21 @@ describe('FileWriter', () => {
     expect(readFileSync(target)).toEqual(existing)
   })
 
+  test('overwrites a different existing file in place without creating a suffix', async () => {
+    const target = join(tmpDir, 'photo.jpg')
+    writeFileSync(target, 'old-content')
+
+    const result = await writer.write(Readable.from('new-content'), target, {
+      stagingDirectory: join(tmpDir, 'staging'),
+      overwrite: true,
+    })
+
+    expect(result.path).toBe(target)
+    expect(readFileSync(target, 'utf8')).toBe('new-content')
+    expect(existsSync(join(tmpDir, 'photo_1.jpg'))).toBe(false)
+    expect(readdirSync(tmpDir).filter(name => /^photo_\d+\.jpg$/.test(name))).toEqual([])
+  })
+
   test('increments suffix until available path found', async () => {
     const target = join(tmpDir, 'photo.jpg')
     writeFileSync(target, Buffer.from('a'))

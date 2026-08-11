@@ -165,6 +165,24 @@ export class SyncItemRepository {
       .run(completedAt, accountId, remoteId)
   }
 
+  completeTransfer(accountId: string, remoteId: string, localPath: string, completedAt: string): void {
+    this.db.transaction(() => {
+      const photo = this.db.prepare(`
+        UPDATE photo_index
+        SET downloaded = 1, local_path = ?, local_file_status = 'available',
+            local_checked_at = ?, updated_at = datetime('now')
+        WHERE account_id = ? AND remote_id = ?
+      `).run(localPath, completedAt, accountId, remoteId)
+      if (photo.changes !== 1) throw new Error('sync transfer photo is missing')
+      const item = this.db.prepare(`
+        UPDATE sync_items
+        SET state = 'completed', completed_at = ?, last_error_code = NULL
+        WHERE account_id = ? AND remote_id = ?
+      `).run(completedAt, accountId, remoteId)
+      if (item.changes !== 1) throw new Error('sync transfer item is missing')
+    })()
+  }
+
   markFailed(accountId: string, remoteId: string, errorCode: string, retryCount: number): void {
     this.db
       .prepare(

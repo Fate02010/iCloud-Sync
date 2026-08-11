@@ -64,6 +64,7 @@ function createRunner(options: { download?: (photoId: string) => Promise<NodeJS.
     listPendingByRemoteIds: vi.fn(() => [pending]),
     ...(options.useCatalogCandidates ? { listForRun: vi.fn(() => [pending]) } : {}),
     markCompleted: vi.fn(),
+    completeTransfer: vi.fn(),
     markFailed: vi.fn(),
     resetFailed: vi.fn(),
   }
@@ -96,8 +97,8 @@ function createRunner(options: { download?: (photoId: string) => Promise<NodeJS.
 }
 
 describe('SyncTransferRunner', () => {
-  test('re-enumerates pages and streams only pending candidates to the target staging directory', async () => {
-    const mocks = createRunner()
+  test('repairs the stable sync-owned path in place and records it by remote identity', async () => {
+    const mocks = createRunner({ currentRun: run({ mode: 'incremental' }) })
 
     const result = await mocks.runner.run(RUN_ID)
 
@@ -105,8 +106,14 @@ describe('SyncTransferRunner', () => {
     expect(mocks.provider.downloadOriginal).toHaveBeenCalledWith('remote-pending')
     expect(mocks.fileWriter.write).toHaveBeenCalledWith(expect.anything(), '/target/a@icloud.com/2026/08/photo.jpg', expect.objectContaining({
       stagingDirectory: '/target/.icloud-sync-staging/run-a',
+      overwrite: true,
     }))
-    expect(mocks.itemRepo.markCompleted).toHaveBeenCalledWith(ACCOUNT_ID, 'remote-pending', expect.any(String))
+    expect(mocks.itemRepo.completeTransfer).toHaveBeenCalledWith(
+      ACCOUNT_ID,
+      'remote-pending',
+      '/target/a@icloud.com/2026/08/photo.jpg',
+      expect.any(String),
+    )
     expect(result).toMatchObject({ status: 'completed', completedFiles: 1, downloadedBytes: 4 })
   })
 
@@ -119,6 +126,21 @@ describe('SyncTransferRunner', () => {
     expect(download).toHaveBeenCalledTimes(4)
     expect(mocks.itemRepo.markFailed).toHaveBeenCalledWith(ACCOUNT_ID, 'remote-pending', 'engine_network_unavailable', 3)
     expect(result?.status).toBe('partial_failed')
+  })
+
+  test('does not advance completion counters when atomic database completion fails', async () => {
+    const mocks = createRunner()
+    mocks.itemRepo.completeTransfer.mockImplementation(() => { throw new Error('database unavailable') })
+
+    const result = await mocks.runner.run(RUN_ID)
+
+    expect(result).toMatchObject({
+      status: 'partial_failed',
+      completedFiles: 0,
+      failedFiles: 1,
+      downloadedBytes: 0,
+    })
+    expect(mocks.itemRepo.markFailed).toHaveBeenCalledWith(ACCOUNT_ID, 'remote-pending', 'persistence_failed', 0)
   })
 
   test('transfers persisted candidates without re-enumerating provider pages', async () => {

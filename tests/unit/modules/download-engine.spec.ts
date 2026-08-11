@@ -267,6 +267,26 @@ describe('DownloadEngine.start validation', () => {
       expect.objectContaining({ photoIndexId: 'p1' }),
     )
   })
+
+  test('counts and queues one item per remote identity', async () => {
+    const photoSource = createMockPhotoSource({
+      p1: makePhoto({ id: 'p1', remoteId: 'remote-1', fileSize: 100 }),
+      p2: makePhoto({ id: 'p2', remoteId: 'remote-1', fileSize: 100 }),
+      p3: makePhoto({ id: 'p3', remoteId: 'remote-2', fileSize: 200 }),
+    })
+    const { engine, store, complete } = createEngine({ photoSource })
+
+    await engine.start(ACCOUNT_ID, ['p1', 'p1', 'p2', 'p3'], tmpDir)
+    await complete
+
+    expect(store.createTask).toHaveBeenCalledWith(ACCOUNT_ID, expect.objectContaining({
+      totalFiles: 2,
+      totalBytes: 300,
+    }))
+    expect(store.addItem).toHaveBeenCalledTimes(2)
+    expect(store.addItem).toHaveBeenNthCalledWith(1, ACCOUNT_ID, expect.any(String), expect.objectContaining({ photoIndexId: 'p1' }))
+    expect(store.addItem).toHaveBeenNthCalledWith(2, ACCOUNT_ID, expect.any(String), expect.objectContaining({ photoIndexId: 'p3' }))
+  })
 })
 
 describe('DownloadEngine directory structure', () => {
@@ -361,9 +381,9 @@ describe('DownloadEngine concurrency', () => {
       provider.downloadOriginal.mockImplementation(async () => streams[callIndex++])
 
       const photos = {
-        p1: makePhoto({ id: 'p1', filename: 'f1.jpg' }),
-        p2: makePhoto({ id: 'p2', filename: 'f2.jpg' }),
-        p3: makePhoto({ id: 'p3', filename: 'f3.jpg' }),
+        p1: makePhoto({ id: 'p1', remoteId: 'r1', filename: 'f1.jpg' }),
+        p2: makePhoto({ id: 'p2', remoteId: 'r2', filename: 'f2.jpg' }),
+        p3: makePhoto({ id: 'p3', remoteId: 'r3', filename: 'f3.jpg' }),
       }
       const { engine } = createEngine({
         provider,
@@ -503,8 +523,8 @@ describe('DownloadEngine pause/resume', () => {
       .mockResolvedValue(Readable.from(Buffer.from('p2-content')))
 
     const photoSource = createMockPhotoSource({
-      p1: makePhoto({ id: 'p1', filename: 'f1.jpg' }),
-      p2: makePhoto({ id: 'p2', filename: 'f2.jpg' }),
+      p1: makePhoto({ id: 'p1', remoteId: 'r1', filename: 'f1.jpg' }),
+      p2: makePhoto({ id: 'p2', remoteId: 'r2', filename: 'f2.jpg' }),
     })
     const { engine, complete } = createEngine({ provider, photoSource, concurrency: 1 })
     const taskId = await engine.start(ACCOUNT_ID, ['p1', 'p2'], tmpDir)
@@ -707,9 +727,9 @@ describe('DownloadEngine progress', () => {
     let currentTime = 0
     const onProgress = vi.fn()
     const photos = {
-      p1: makePhoto({ id: 'p1', filename: 'f1.jpg', fileSize: 10 }),
-      p2: makePhoto({ id: 'p2', filename: 'f2.jpg', fileSize: 10 }),
-      p3: makePhoto({ id: 'p3', filename: 'f3.jpg', fileSize: 10 }),
+      p1: makePhoto({ id: 'p1', remoteId: 'r1', filename: 'f1.jpg', fileSize: 10 }),
+      p2: makePhoto({ id: 'p2', remoteId: 'r2', filename: 'f2.jpg', fileSize: 10 }),
+      p3: makePhoto({ id: 'p3', remoteId: 'r3', filename: 'f3.jpg', fileSize: 10 }),
     }
     const provider = createMockProvider()
     provider.downloadOriginal
@@ -745,7 +765,7 @@ describe('DownloadEngine progress', () => {
     const onProgress = vi.fn()
     const photos = {
       p1: makePhoto({ id: 'p1', filename: 'f1.jpg', fileSize: 10 }),
-      p2: makePhoto({ id: 'p2', filename: 'f2.jpg', fileSize: 10 }),
+      p2: makePhoto({ id: 'p2', remoteId: 'r2', filename: 'f2.jpg', fileSize: 10 }),
     }
     const provider = createMockProvider()
     provider.downloadOriginal

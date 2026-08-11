@@ -225,12 +225,12 @@ export class DownloadEngine {
   }
 
   private resolvePhotos(accountId: string, fileIds: string[]): PhotoIndexRow[] {
-    const photos: PhotoIndexRow[] = []
+    const photos = new Map<string, PhotoIndexRow>()
     for (const fileId of fileIds) {
       const photo = this.options.photoSource.findById(accountId, fileId)
-      if (photo) photos.push(photo)
+      if (photo && !photos.has(photo.remoteId)) photos.set(photo.remoteId, photo)
     }
-    return photos
+    return [...photos.values()]
   }
 
   private enqueuePhotos(

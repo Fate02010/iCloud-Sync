@@ -389,6 +389,16 @@ export class PhotoIndexRepository {
       .run(status, checkedAt, accountId, id)
   }
 
+  setLocalFileStatusByRemoteId(accountId: string, remoteId: string, status: LocalMediaStatus, checkedAt: string): void {
+    this.db
+      .prepare(
+        `UPDATE photo_index
+         SET local_file_status = ?, local_checked_at = ?, updated_at = datetime('now')
+         WHERE account_id = ? AND remote_id = ? AND downloaded = 1 AND local_path IS NOT NULL`,
+      )
+      .run(status, checkedAt, accountId, remoteId)
+  }
+
   clearLocalRecord(accountId: string, id: string): void {
     this.db
       .prepare(
@@ -423,6 +433,17 @@ export class PhotoIndexRepository {
          WHERE account_id = ? AND id = ?`,
       )
       .run(localPath, accountId, id)
+  }
+
+  markDownloadedByRemoteId(accountId: string, remoteId: string, localPath: string): void {
+    this.db
+      .prepare(
+        `UPDATE photo_index
+         SET downloaded = 1, local_path = ?, local_file_status = 'available',
+             local_checked_at = datetime('now'), updated_at = datetime('now')
+         WHERE account_id = ? AND remote_id = ?`,
+      )
+      .run(localPath, accountId, remoteId)
   }
 
   markSeenInFullScan(accountId: string, remoteId: string, scanId: string): void {

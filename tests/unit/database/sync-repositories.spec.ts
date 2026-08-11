@@ -145,6 +145,32 @@ describe('sync repositories', () => {
     expect(items.get(ACCOUNT_A, 'failed-media')).toMatchObject({ state: 'failed' })
   })
 
+  test('atomically completes a sync item and its photo download state', () => {
+    runs.create({
+      id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', status: 'syncing',
+      targetDir: '/a', targetVolumeIdentity: 'a',
+    })
+    items.upsertScanned(ACCOUNT_A, {
+      remoteId: 'remote-1', filename: 'a.jpg', fileType: 'photo', relativePath: 'a.jpg',
+      state: 'pending', candidateRunId: 'run-a',
+    })
+
+    expect(() => items.completeTransfer(
+      ACCOUNT_A, 'remote-1', '/a/a.jpg', '2026-08-11T00:00:00.000Z',
+    )).toThrow('sync transfer photo is missing')
+    expect(items.get(ACCOUNT_A, 'remote-1')?.state).toBe('pending')
+
+    photos.upsert(ACCOUNT_A, {
+      id: 'photo-1', remoteId: 'remote-1', filename: 'a.jpg', fileType: 'photo', mimeType: 'image/jpeg',
+    })
+    items.completeTransfer(ACCOUNT_A, 'remote-1', '/a/a.jpg', '2026-08-11T00:00:00.000Z')
+
+    expect(items.get(ACCOUNT_A, 'remote-1')).toMatchObject({ state: 'completed', completedAt: '2026-08-11T00:00:00.000Z' })
+    expect(photos.findByRemoteId(ACCOUNT_A, 'remote-1')).toMatchObject({
+      downloaded: true, localPath: '/a/a.jpg', localFileStatus: 'available',
+    })
+  })
+
   test('sync item lookup cannot return another account item with the same remote id', () => {
     runs.create({ id: 'run-a', accountId: ACCOUNT_A, mode: 'initial', status: 'scanning', targetDir: '/a', targetVolumeIdentity: 'a' })
     runs.create({ id: 'run-b', accountId: ACCOUNT_B, mode: 'initial', status: 'scanning', targetDir: '/b', targetVolumeIdentity: 'b' })

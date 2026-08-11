@@ -217,7 +217,7 @@ export class SyncTransferRunner {
         const stream = await this.deps.provider.downloadOriginal(item.remoteId)
         const result = await this.deps.fileWriter.write(stream, targetPath, {
           stagingDirectory: stagingDirectoryFor(state.run.targetDir, state.run.id),
-          overwrite: state.run.mode === 'overwrite',
+          overwrite: true,
           onProgress: bytesWritten => {
             state.inFlightBytes.set(item.remoteId, bytesWritten)
             state.downloadedBytes = state.completedBytes + sumInFlight(state.inFlightBytes)
@@ -225,10 +225,19 @@ export class SyncTransferRunner {
           },
         })
         state.inFlightBytes.delete(item.remoteId)
+        try {
+          this.deps.itemRepo.completeTransfer(
+            state.run.accountId,
+            item.remoteId,
+            result.path,
+            this.now().toISOString(),
+          )
+        } catch {
+          throw new SyncDomainError('sync:persistence_failed', 'sync completion could not be persisted')
+        }
         state.completedBytes += result.bytesWritten
         state.downloadedBytes = state.completedBytes + sumInFlight(state.inFlightBytes)
         state.completedFiles++
-        this.deps.itemRepo.markCompleted(state.run.accountId, item.remoteId, this.now().toISOString())
         this.persistProgress(state)
         return
       } catch (error) {

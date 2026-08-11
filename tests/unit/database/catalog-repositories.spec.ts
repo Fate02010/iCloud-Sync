@@ -350,6 +350,27 @@ describe('catalog repositories', () => {
     expect(second.items.map(item => item.remoteId)).toEqual(['remote-1'])
   })
 
+  test('updates downloaded and local status by remote identity without crossing accounts', () => {
+    photos.upsert(ACCOUNT_A, photo('photo-a', 'shared-remote', '2024-01-01T00:00:00.000Z'))
+    photos.upsert(ACCOUNT_B, photo('photo-b', 'shared-remote', '2024-01-01T00:00:00.000Z'))
+
+    photos.markDownloadedByRemoteId(ACCOUNT_A, 'shared-remote', '/backup/a.jpg')
+    photos.markDownloadedByRemoteId(ACCOUNT_B, 'shared-remote', '/backup/b.jpg')
+    photos.setLocalFileStatusByRemoteId(ACCOUNT_A, 'shared-remote', 'missing', '2026-08-11T00:00:00.000Z')
+
+    expect(photos.findByRemoteId(ACCOUNT_A, 'shared-remote')).toMatchObject({
+      downloaded: true,
+      localPath: '/backup/a.jpg',
+      localFileStatus: 'missing',
+      localCheckedAt: '2026-08-11T00:00:00.000Z',
+    })
+    expect(photos.findByRemoteId(ACCOUNT_B, 'shared-remote')).toMatchObject({
+      downloaded: true,
+      localPath: '/backup/b.jpg',
+      localFileStatus: 'available',
+    })
+  })
+
   function lastSeen(photoId: string): string | null {
     const row = db.prepare('SELECT last_seen_full_scan_id FROM photo_index WHERE id = ?').get(photoId) as {
       last_seen_full_scan_id: string | null

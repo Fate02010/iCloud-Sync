@@ -188,7 +188,7 @@ export interface SyncRunSnapshot {
 export interface SyncTransferRunnerDeps {
   profileRepo: Pick<SyncProfileRepository, 'markInitialSyncCompleted'>
   runRepo: Pick<SyncRunRepository, 'get' | 'updateStatus' | 'updateCounters' | 'listRecoverable' | 'claimFailedRetry'>
-  itemRepo: Pick<SyncItemRepository, 'listPendingByRemoteIds' | 'markCompleted' | 'markFailed' | 'resetFailed'> & {
+  itemRepo: Pick<SyncItemRepository, 'listPendingByRemoteIds' | 'completeTransfer' | 'markFailed' | 'resetFailed'> & {
     listForRun?: (accountId: string, runId: string) => SyncItemRow[]
     listPendingByRun?: (accountId: string, runId: string, limit: number) => SyncItemRow[]
   }
