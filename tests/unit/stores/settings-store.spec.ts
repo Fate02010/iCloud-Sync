@@ -2,6 +2,7 @@ import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useSettingsStore } from '@/stores/settings-store'
 import type { AccountSettings, ElectronAPI, NetworkMode } from '@shared/ipc-types'
+import { THEME_IDS } from '@shared/theme'
 
 function defaultSettings(overrides: Partial<AccountSettings> = {}): AccountSettings {
   return {
@@ -77,6 +78,40 @@ describe('settingsStore', () => {
     expect(store.settings?.concurrency).toBe(5)
     // Other fields preserved
     expect(store.settings?.downloadDir).toBe('/photos/acc-1')
+  })
+
+  test('does not merge a setting when persistence fails', async () => {
+    const initial = defaultSettings({ theme: 'light' })
+    ;(window.electronAPI.settings.get as ReturnType<typeof vi.fn>).mockResolvedValue(initial)
+    ;(window.electronAPI.settings.update as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('write failed'),
+    )
+
+    const store = useSettingsStore()
+    await store.load()
+
+    await expect(store.update({ theme: 'forest' })).rejects.toThrow('write failed')
+    expect(store.settings?.theme).toBe('light')
+  })
+
+  test.each(THEME_IDS.filter((theme) => theme !== 'system'))(
+    'applies the %s theme to the document root',
+    (theme) => {
+      const store = useSettingsStore()
+
+      store.applyTheme(theme)
+
+      expect(document.documentElement.dataset.theme).toBe(theme)
+    },
+  )
+
+  test('clears the document theme override for the system theme', () => {
+    document.documentElement.dataset.theme = 'dark'
+    const store = useSettingsStore()
+
+    store.applyTheme('system')
+
+    expect(document.documentElement.dataset.theme).toBeUndefined()
   })
 
   test('settings are isolated per account: switching reloads the other account settings', async () => {

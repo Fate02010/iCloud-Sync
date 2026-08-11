@@ -1,29 +1,9 @@
 <script setup lang="ts">
-import { watchEffect, onUnmounted } from 'vue'
 import { RouterView } from 'vue-router'
+import { useGlobalPreferences } from '@/composables/use-global-preferences'
 import AppSidebar from './app-sidebar.vue'
 
-type Theme = 'light' | 'dark' | 'system'
-
-const props = withDefaults(defineProps<{ theme?: Theme }>(), { theme: 'system' })
-
-function applyTheme(theme: Theme) {
-  const root = document.documentElement
-  if (theme === 'system') {
-    // Remove the override so the CSS `@media (prefers-color-scheme)` rule applies.
-    delete root.dataset.theme
-  } else {
-    root.dataset.theme = theme
-  }
-}
-
-watchEffect(() => {
-  applyTheme(props.theme)
-})
-
-onUnmounted(() => {
-  delete document.documentElement.dataset.theme
-})
+useGlobalPreferences()
 </script>
 
 <template>

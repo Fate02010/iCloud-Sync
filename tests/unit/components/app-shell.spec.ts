@@ -83,32 +83,4 @@ describe('AppShell', () => {
     })
   })
 
-  describe('theme', () => {
-    it('applies the light theme to the document root', () => {
-      const router = makeRouter()
-      mount(AppShell, {
-        props: { theme: 'light' },
-        global: { plugins: [createPinia(), router, makeI18n()] },
-      })
-      expect(document.documentElement.dataset.theme).toBe('light')
-    })
-
-    it('applies the dark theme to the document root', () => {
-      const router = makeRouter()
-      mount(AppShell, {
-        props: { theme: 'dark' },
-        global: { plugins: [createPinia(), router, makeI18n()] },
-      })
-      expect(document.documentElement.dataset.theme).toBe('dark')
-    })
-
-    it('clears the theme attribute for the system theme', () => {
-      const router = makeRouter()
-      mount(AppShell, {
-        props: { theme: 'system' },
-        global: { plugins: [createPinia(), router, makeI18n()] },
-      })
-      expect(document.documentElement.dataset.theme).toBeUndefined()
-    })
-  })
 })

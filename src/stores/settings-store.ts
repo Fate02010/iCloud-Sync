@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { AccountSettings, NetworkMode, PreviewCacheLimitMB } from '@shared/ipc-types'
 import { DEFAULT_PREVIEW_CACHE_MAX_MB } from '@shared/constants'
+import type { Theme } from '@shared/theme'
 
 /**
  * settingsStore：渲染进程侧的账号设置状态镜像。
@@ -18,6 +19,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const previewCacheLimitMB = ref<PreviewCacheLimitMB>(DEFAULT_PREVIEW_CACHE_MAX_MB)
   const networkMode = ref<NetworkMode>('direct')
   const networkModeUpdating = ref(false)
+  let loadVersion = 0
 
   async function loadNetworkMode(): Promise<void> {
     networkMode.value = await window.electronAPI.network.getMode()
@@ -33,12 +35,16 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function load(): Promise<void> {
+  async function load(): Promise<boolean> {
+    const version = ++loadVersion
     loading.value = true
     try {
-      settings.value = await window.electronAPI.settings.get()
+      const loaded = await window.electronAPI.settings.get()
+      if (version !== loadVersion) return false
+      settings.value = loaded
+      return true
     } finally {
-      loading.value = false
+      if (version === loadVersion) loading.value = false
     }
   }
 
@@ -62,10 +68,8 @@ export const useSettingsStore = defineStore('settings', () => {
     await window.electronAPI.previewCache.clear()
   }
 
-  /** 将当前 theme 应用到 document.documentElement；store 无 settings 时无操作。 */
-  function applyTheme(): void {
-    const theme = settings.value?.theme
-    if (!theme) return
+  /** 将指定主题应用到文档根节点；缺省时使用当前账号设置。 */
+  function applyTheme(theme: Theme = settings.value?.theme ?? 'system'): void {
     if (theme === 'system') {
       document.documentElement.removeAttribute('data-theme')
     } else {
