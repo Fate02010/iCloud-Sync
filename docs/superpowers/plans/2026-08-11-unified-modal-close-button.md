@@ -369,38 +369,143 @@ git commit -m "feat: unify local media modal close control"
 ### Task 4: Caller and Background-Operation Contracts
 
 **Files:**
-- Create: `tests/unit/components/modal-callers.spec.ts`
+- Create: `tests/unit/components/modal-close-callers.spec.ts`
+- Create: `tests/unit/components/account-switcher.spec.ts`
 - Modify: `tests/unit/components/delete-confirm-modal.spec.ts`
 
 **Interfaces:**
 - Consumes: required `AppModal.title`, existing close/cancel mappings, `photoStore.deleteFromICloud()` Promise.
-- Produces: regression evidence that five shared-modal callers preserve UI-only close wiring and a submitted delete continues after close.
+- Produces: behavior-level evidence that all five shared-modal callers preserve UI-only close wiring and a submitted delete continues after close.
 
-- [ ] **Step 1: Add a lightweight five-caller wiring contract**
+- [ ] **Step 1: Add real close-behavior tests for the three stateless callers**
 
 ```ts
-import { describe, expect, test } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, test } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { createI18n } from 'vue-i18n'
+import { nextTick } from 'vue'
+import PhotoDetail from '@/components/photo/photo-detail.vue'
+import DownloadConfirmModal from '@/components/download/download-confirm-modal.vue'
+import SyncOverwriteConfirmModal from '@/components/sync/sync-overwrite-confirm-modal.vue'
+import zhCN from '@/locales/zh-CN.json'
+import enUS from '@/locales/en-US.json'
 
-const callers = [
-  ['src/components/photo/photo-detail.vue', '@close="$emit(\'close\')"'],
-  ['src/components/photo/delete-confirm-modal.vue', '@close="emit(\'cancel\')"'],
-  ['src/components/download/download-confirm-modal.vue', '@close="emit(\'cancel\')"'],
-  ['src/components/sync/sync-overwrite-confirm-modal.vue', '@close="emit(\'cancel\')"'],
-  ['src/components/account/account-switcher.vue', '@close="cancelRemove"'],
-] as const
+let wrapper: VueWrapper | null = null
 
-describe('shared modal callers', () => {
-  test.each(callers)('%s supplies a title and keeps its UI-only close mapping', (path, closeBinding) => {
-    const source = readFileSync(path, 'utf8')
-    expect(source).toContain('<AppModal')
-    expect(source).toMatch(/:title="[^"]+"/)
-    expect(source).toContain(closeBinding)
+function makeI18n() {
+  return createI18n({
+    legacy: false,
+    locale: 'zh-CN',
+    fallbackLocale: 'en-US',
+    messages: { 'zh-CN': zhCN, 'en-US': enUS },
+  })
+}
+
+async function clickClose(): Promise<void> {
+  ;(document.body.querySelector('[data-testid="modal-close"]') as HTMLButtonElement).click()
+  await nextTick()
+}
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = null
+  document.body.replaceChildren()
+})
+
+describe('shared modal caller close behavior', () => {
+  test('photo detail closes without starting a download', async () => {
+    wrapper = mount(PhotoDetail, {
+      attachTo: document.body,
+      props: { open: true, photo: null },
+      global: { plugins: [makeI18n()] },
+    })
+    await clickClose()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(wrapper.emitted('download')).toBeUndefined()
+  })
+
+  test('download confirmation closes without confirming or selecting a directory', async () => {
+    wrapper = mount(DownloadConfirmModal, {
+      attachTo: document.body,
+      props: { open: true, fileCount: 2, estimatedSize: 2048, targetDir: '/backup' },
+      global: { plugins: [makeI18n()] },
+    })
+    await clickClose()
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    expect(wrapper.emitted('selectDirectory')).toBeUndefined()
+  })
+
+  test('overwrite confirmation closes without confirming sync', async () => {
+    wrapper = mount(SyncOverwriteConfirmModal, {
+      attachTo: document.body,
+      props: { open: true, estimatedBytes: 2048, targetDir: '/backup' },
+      global: { plugins: [makeI18n()] },
+    })
+    await clickClose()
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
+    expect(wrapper.emitted('confirm')).toBeUndefined()
   })
 })
 ```
 
-- [ ] **Step 2: Add a pending-delete close regression test**
+- [ ] **Step 2: Add a real account-removal close test**
+
+```ts
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createI18n } from 'vue-i18n'
+import { nextTick } from 'vue'
+import AccountSwitcher from '@/components/account/account-switcher.vue'
+import { useAccountStore } from '@/stores/account-store'
+import zhCN from '@/locales/zh-CN.json'
+import enUS from '@/locales/en-US.json'
+import type { ElectronAPI } from '@shared/ipc-types'
+
+describe('AccountSwitcher modal close', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    window.electronAPI = {
+      account: { list: vi.fn(), switch: vi.fn(), remove: vi.fn() },
+    } as unknown as ElectronAPI
+  })
+
+  afterEach(() => { document.body.replaceChildren() })
+
+  test('closes removal confirmation without removing the account', async () => {
+    const store = useAccountStore()
+    store.accounts = [{
+      id: 'account-1',
+      appleId: 'tester@example.invalid',
+      displayName: 'Tester',
+      status: 'online',
+      isActive: true,
+    }]
+    const wrapper = mount(AccountSwitcher, {
+      attachTo: document.body,
+      global: {
+        plugins: [createI18n({
+          legacy: false,
+          locale: 'zh-CN',
+          fallbackLocale: 'en-US',
+          messages: { 'zh-CN': zhCN, 'en-US': enUS },
+        })],
+      },
+    })
+
+    await wrapper.get('.remove-btn').trigger('click')
+    ;(document.body.querySelector('[data-testid="modal-close"]') as HTMLButtonElement).click()
+    await nextTick()
+
+    expect(window.electronAPI.account.remove).not.toHaveBeenCalled()
+    expect(document.body.querySelector('[data-testid="modal-close"]')).toBeNull()
+    wrapper.unmount()
+  })
+})
+```
+
+- [ ] **Step 3: Add a pending-delete close regression test**
 
 Update the existing `AppModal` test stub in `mountModal()` so it can emit close:
 
@@ -436,22 +541,22 @@ test('closing while delete is pending does not cancel or duplicate the submitted
 })
 ```
 
-- [ ] **Step 3: Run the contract tests**
+- [ ] **Step 4: Run the caller behavior tests**
 
-Run: `pnpm test -- tests/unit/components/modal-callers.spec.ts tests/unit/components/delete-confirm-modal.spec.ts --run`
+Run: `pnpm test -- tests/unit/components/modal-close-callers.spec.ts tests/unit/components/account-switcher.spec.ts tests/unit/components/delete-confirm-modal.spec.ts --run`
 
-Expected: 2 files pass; five source contracts and all delete-confirm behaviors pass.
+Expected: 3 files pass; the five real callers close without invoking their confirm/download/delete/remove paths.
 
-- [ ] **Step 4: Run all affected component tests**
+- [ ] **Step 5: Run all affected component tests**
 
-Run: `pnpm test -- tests/unit/components/app-modal-close-button.spec.ts tests/unit/components/app-modal.spec.ts tests/unit/components/local-media-delete-modal.spec.ts tests/unit/components/delete-confirm-modal.spec.ts tests/unit/components/sync-overwrite-confirm-modal.spec.ts tests/unit/components/modal-callers.spec.ts --run`
+Run: `pnpm test -- tests/unit/components/app-modal-close-button.spec.ts tests/unit/components/app-modal.spec.ts tests/unit/components/local-media-delete-modal.spec.ts tests/unit/components/delete-confirm-modal.spec.ts tests/unit/components/sync-overwrite-confirm-modal.spec.ts tests/unit/components/modal-close-callers.spec.ts tests/unit/components/account-switcher.spec.ts --run`
 
-Expected: all six files pass.
+Expected: all seven files pass.
 
-- [ ] **Step 5: Commit Task 4**
+- [ ] **Step 6: Commit Task 4**
 
 ```bash
-git add tests/unit/components/modal-callers.spec.ts tests/unit/components/delete-confirm-modal.spec.ts
+git add tests/unit/components/modal-close-callers.spec.ts tests/unit/components/account-switcher.spec.ts tests/unit/components/delete-confirm-modal.spec.ts
 git commit -m "test: lock modal close behavior"
 ```
 
