@@ -212,15 +212,26 @@ export class DownloadHistoryRepository {
   }
 
   addItem(accountId: string, taskId: string, item: DownloadItemInput): void {
-    // Conditional insert: only inserts when the task belongs to the given account.
-    const result = this.db
+    const ownedTaskAndPhoto = this.db
+      .prepare(
+        `SELECT 1
+         FROM download_tasks task
+         JOIN photo_index photo ON photo.id = ? AND photo.account_id = task.account_id
+         WHERE task.id = ? AND task.account_id = ?`,
+      )
+      .get(item.photoIndexId, taskId, accountId)
+    if (!ownedTaskAndPhoto) {
+      throw new Error(`Task ${taskId} or photo ${item.photoIndexId} does not belong to account ${accountId}`)
+    }
+
+    this.db
       .prepare(
         `INSERT INTO download_items (
           id, task_id, photo_index_id, status, retry_count, error_message, local_path
+        ) VALUES (
+          @id, @task_id, @photo_index_id, @status, @retry_count, @error_message, @local_path
         )
-        SELECT @id, @task_id, @photo_index_id, @status, @retry_count, @error_message, @local_path
-        FROM download_tasks
-        WHERE id = @task_id AND account_id = @account_id`,
+        ON CONFLICT(task_id, photo_index_id) DO NOTHING`,
       )
       .run({
         id: item.id,
@@ -230,11 +241,7 @@ export class DownloadHistoryRepository {
         retry_count: item.retryCount ?? 0,
         error_message: item.errorMessage ?? null,
         local_path: item.localPath ?? null,
-        account_id: accountId,
       })
-    if (result.changes === 0) {
-      throw new Error(`Task ${taskId} does not belong to account ${accountId}`)
-    }
   }
 
   listItems(accountId: string, taskId: string): DownloadItemRow[] {

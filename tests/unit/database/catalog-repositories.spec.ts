@@ -117,6 +117,115 @@ describe('catalog repositories', () => {
     expect(lastSeen('photo-b')).toBeNull()
   })
 
+  test('counts a media identity once per running full scan and clears its tombstone on reappearance', () => {
+    catalog.startScan({ id: 'full-a-1', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    db.prepare(`
+      INSERT INTO photo_index (
+        id, account_id, remote_id, filename, file_type, mime_type,
+        remote_deleted, remote_deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+    `).run(
+      'photo-a',
+      ACCOUNT_A,
+      'remote-a',
+      'a.jpg',
+      'photo',
+      'image/jpeg',
+      '2026-08-10T00:00:00.000Z',
+    )
+
+    const first = photos.upsertAndMarkSeen(
+      ACCOUNT_A,
+      photo('provider-id-a', 'remote-a', '2024-01-01T00:00:00.000Z'),
+      'full-a-1',
+    )
+    const repeated = photos.upsertAndMarkSeen(
+      ACCOUNT_A,
+      photo('provider-id-a', 'remote-a', '2024-01-01T00:00:00.000Z'),
+      'full-a-1',
+    )
+    catalog.completeScan(ACCOUNT_A, 'full-a-1')
+    catalog.startScan({ id: 'full-a-2', accountId: ACCOUNT_A, scope: { type: 'library' }, kind: 'full' })
+    const nextScan = photos.upsertAndMarkSeen(
+      ACCOUNT_A,
+      photo('provider-id-a', 'remote-a', '2024-01-01T00:00:00.000Z'),
+      'full-a-2',
+    )
+
+    expect(first).toEqual({ firstSeenInScan: true })
+    expect(repeated).toEqual({ firstSeenInScan: false })
+    expect(nextScan).toEqual({ firstSeenInScan: true })
+    expect(photos.findByRemoteId(ACCOUNT_A, 'remote-a')).toMatchObject({
+      id: 'photo-a',
+      remoteDeleted: false,
+      remoteDeletedAt: null,
+    })
+  })
+
+  test('rejects invalid or non-library full scans before mutating photo state', () => {
+    photos.upsert(ACCOUNT_A, photo('photo-a', 'remote-a', '2024-01-01T00:00:00.000Z'))
+    db.prepare(`
+      UPDATE photo_index
+      SET remote_deleted = 1, remote_deleted_at = '2026-08-10T00:00:00.000Z'
+      WHERE account_id = ? AND remote_id = ?
+    `).run(ACCOUNT_A, 'remote-a')
+    catalog.startScan({
+      id: 'album-full',
+      accountId: ACCOUNT_A,
+      scope: { type: 'album', id: 'album-a' },
+      kind: 'full',
+    })
+    catalog.startScan({
+      id: 'completed-library',
+      accountId: ACCOUNT_A,
+      scope: { type: 'library' },
+      kind: 'full',
+    })
+    catalog.completeScan(ACCOUNT_A, 'completed-library')
+
+    expect(photos.upsertAndMarkSeen(
+      ACCOUNT_A,
+      { ...photo('provider-a', 'remote-a', '2024-01-02T00:00:00.000Z'), filename: 'changed.jpg' },
+      'missing-scan',
+    )).toEqual({ firstSeenInScan: false })
+    expect(photos.upsertAndMarkSeen(
+      ACCOUNT_A,
+      photo('album-photo', 'album-remote', '2024-01-02T00:00:00.000Z'),
+      'album-full',
+    )).toEqual({ firstSeenInScan: false })
+    expect(photos.upsertAndMarkSeen(
+      ACCOUNT_A,
+      photo('completed-photo', 'completed-remote', '2024-01-02T00:00:00.000Z'),
+      'completed-library',
+    )).toEqual({ firstSeenInScan: false })
+
+    expect(photos.findByRemoteId(ACCOUNT_A, 'remote-a')).toMatchObject({
+      filename: 'photo-a.jpg',
+      remoteDeleted: true,
+      remoteDeletedAt: '2026-08-10T00:00:00.000Z',
+    })
+    expect(photos.findByRemoteId(ACCOUNT_A, 'album-remote')).toBeUndefined()
+    expect(photos.findByRemoteId(ACCOUNT_A, 'completed-remote')).toBeUndefined()
+  })
+
+  test('timestamps explicit remote deletion and clears the timestamp on reappearance', () => {
+    photos.upsert(ACCOUNT_A, {
+      ...photo('photo-a', 'remote-a', '2024-01-01T00:00:00.000Z'),
+      remoteDeleted: true,
+    })
+
+    expect(photos.findByRemoteId(ACCOUNT_A, 'remote-a')).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedAt: expect.any(String),
+    })
+
+    photos.upsert(ACCOUNT_A, photo('provider-a', 'remote-a', '2024-01-01T00:00:00.000Z'))
+    expect(photos.findByRemoteId(ACCOUNT_A, 'remote-a')).toMatchObject({
+      remoteDeleted: false,
+      remoteDeletedAt: null,
+    })
+  })
+
   test('uses memberships instead of a conflicting legacy album ID', () => {
     photos.upsert(ACCOUNT_A, {
       ...photo('photo-a', 'remote-a', '2024-01-01T00:00:00.000Z'),

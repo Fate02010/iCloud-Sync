@@ -61,6 +61,7 @@ function makePhoto(overrides: Partial<PhotoIndexRow> = {}): PhotoIndexRow {
     localFileStatus: 'unknown',
     localCheckedAt: null,
     remoteDeleted: false,
+    remoteDeletedAt: null,
     createdAt: '',
     updatedAt: '',
     ...overrides,

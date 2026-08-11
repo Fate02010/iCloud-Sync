@@ -92,7 +92,6 @@ export class SyncItemRepository {
           file_type = excluded.file_type,
           file_size = excluded.file_size,
           taken_at = excluded.taken_at,
-          relative_path = excluded.relative_path,
           state = CASE WHEN @state IS NULL THEN sync_items.state ELSE excluded.state END,
           candidate_run_id = excluded.candidate_run_id,
           completed_at = CASE WHEN @state = 'pending' THEN NULL ELSE sync_items.completed_at END,

@@ -63,10 +63,10 @@ describe('database migrations', () => {
     expect(() => runMigrations(db)).not.toThrow()
   })
 
-  test('schema_version is recorded as 8 after bundled migrations', () => {
+  test('schema_version is recorded as 9 after bundled migrations', () => {
     expect(getSchemaVersion(db)).toBe(0)
     runMigrations(db)
-    expect(getSchemaVersion(db)).toBe(8)
+    expect(getSchemaVersion(db)).toBe(9)
   })
 
   test('multi-theme migration preserves rows and expands the theme constraint', () => {
@@ -81,7 +81,7 @@ describe('database migrations', () => {
     insert.run('acc-1', 'acc-1', '/photos', 'year-month', 'dark')
 
     runMigrations(db, migrations)
-    expect(getSchemaVersion(db)).toBe(8)
+    expect(getSchemaVersion(db)).toBe(9)
 
     expect(
       db.prepare("SELECT theme FROM account_settings WHERE account_id = 'acc-1'").get(),
@@ -113,6 +113,51 @@ describe('database migrations', () => {
       'idx_photo_index_account_deleted_taken_remote',
     ]))
     expect(photoColumns.map(column => column.name)).toContain('last_seen_full_scan_id')
+  })
+
+  test('idempotent backup migration timestamps tombstones and uniquely keys task media', () => {
+    const migrations = loadMigrations()
+    runMigrations(db, migrations.filter(migration => migration.version <= 8))
+    db.prepare("INSERT INTO accounts (id, apple_id) VALUES ('acc-1', 'a@icloud.com')").run()
+    db.prepare(`
+      INSERT INTO photo_index (id, account_id, remote_id, filename, file_type, mime_type, file_size)
+      VALUES ('photo-1', 'acc-1', 'remote-1', 'a.jpg', 'photo', 'image/jpeg', 50)
+    `).run()
+    db.prepare(`
+      INSERT INTO download_tasks (
+        id, account_id, target_dir, total_files, total_bytes, downloaded_bytes
+      ) VALUES ('task-1', 'acc-1', '/backup', 2, 100, 100)
+    `).run()
+    const insertItem = db.prepare(`
+      INSERT INTO download_items (id, task_id, photo_index_id, status)
+      VALUES (?, 'task-1', 'photo-1', ?)
+    `)
+    insertItem.run('item-pending', 'pending')
+    insertItem.run('item-completed', 'completed')
+
+    runMigrations(db, migrations)
+
+    const photoColumns = db.prepare('PRAGMA table_info(photo_index)').all() as Array<{ name: string }>
+    const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as Array<{ name: string }>
+    const items = db.prepare(`
+      SELECT id, status FROM download_items WHERE task_id = 'task-1'
+    `).all()
+    const task = db.prepare(`
+      SELECT total_files, completed_files, failed_files, total_bytes, downloaded_bytes
+      FROM download_tasks WHERE id = 'task-1'
+    `).get()
+
+    expect(getSchemaVersion(db)).toBe(9)
+    expect(photoColumns.map(column => column.name)).toContain('remote_deleted_at')
+    expect(indexes.map(index => index.name)).toContain('idx_download_items_task_photo')
+    expect(items).toEqual([{ id: 'item-completed', status: 'completed' }])
+    expect(task).toEqual({
+      total_files: 1,
+      completed_files: 1,
+      failed_files: 0,
+      total_bytes: 50,
+      downloaded_bytes: 50,
+    })
   })
 
   test('settings migration persists download directory structure', () => {
@@ -152,7 +197,7 @@ describe('database migrations', () => {
 
     const failingMigrations: Migration[] = [
       {
-        version: 9,
+        version: 10,
         description: 'failing migration for rollback test',
         up: `
           CREATE TABLE migration_rollback_probe (id TEXT PRIMARY KEY);

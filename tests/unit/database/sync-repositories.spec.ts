@@ -8,6 +8,8 @@ import { AccountRepository } from '@electron/database/repositories/account-repo'
 import { SyncProfileRepository } from '@electron/database/repositories/sync-profile-repo'
 import { SyncRunRepository } from '@electron/database/repositories/sync-run-repo'
 import { SyncItemRepository } from '@electron/database/repositories/sync-item-repo'
+import { DownloadHistoryRepository } from '@electron/database/repositories/download-history-repo'
+import { PhotoIndexRepository } from '@electron/database/repositories/photo-index-repo'
 
 const ACCOUNT_A = 'account-a'
 const ACCOUNT_B = 'account-b'
@@ -18,6 +20,8 @@ describe('sync repositories', () => {
   let profiles: SyncProfileRepository
   let runs: SyncRunRepository
   let items: SyncItemRepository
+  let history: DownloadHistoryRepository
+  let photos: PhotoIndexRepository
 
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'icloud-sync-repositories-'))
@@ -30,6 +34,8 @@ describe('sync repositories', () => {
     profiles = new SyncProfileRepository(db)
     runs = new SyncRunRepository(db)
     items = new SyncItemRepository(db)
+    history = new DownloadHistoryRepository(db)
+    photos = new PhotoIndexRepository(db)
   })
 
   afterEach(() => {
@@ -122,5 +128,66 @@ describe('sync repositories', () => {
     expect(items.get(ACCOUNT_A, 'remote-1')?.state).toBe('pending')
     items.markFailed(ACCOUNT_A, 'remote-1', 'engine_network_unavailable', 3)
     expect(items.get(ACCOUNT_A, 'remote-1')).toMatchObject({ state: 'failed', lastErrorCode: 'engine_network_unavailable', retryCount: 3 })
+  })
+
+  test('preserves the first stable relative path when a media identity is scanned again', () => {
+    items.upsertScanned(ACCOUNT_A, {
+      remoteId: 'remote-1',
+      filename: 'original.jpg',
+      fileType: 'photo',
+      relativePath: '2026/08/original.jpg',
+      state: 'completed',
+    })
+
+    items.upsertScanned(ACCOUNT_A, {
+      remoteId: 'remote-1',
+      filename: 'renamed.jpg',
+      fileType: 'photo',
+      relativePath: '2026/08/renamed.jpg',
+      state: 'pending',
+    })
+
+    expect(items.get(ACCOUNT_A, 'remote-1')).toMatchObject({
+      filename: 'renamed.jpg',
+      relativePath: '2026/08/original.jpg',
+      state: 'pending',
+    })
+  })
+
+  test('adding the same media identity to one download task is an idempotent no-op', () => {
+    photos.upsert(ACCOUNT_A, {
+      id: 'photo-1',
+      remoteId: 'remote-1',
+      filename: 'a.jpg',
+      fileType: 'photo',
+      mimeType: 'image/jpeg',
+    })
+    photos.upsert(ACCOUNT_B, {
+      id: 'photo-b',
+      remoteId: 'remote-b',
+      filename: 'b.jpg',
+      fileType: 'photo',
+      mimeType: 'image/jpeg',
+    })
+    history.createTask(ACCOUNT_A, { id: 'task-1', targetDir: '/backup', totalFiles: 1 })
+
+    history.addItem(ACCOUNT_A, 'task-1', { id: 'item-1', photoIndexId: 'photo-1' })
+    expect(() => history.addItem(
+      ACCOUNT_A,
+      'task-1',
+      { id: 'item-2', photoIndexId: 'photo-1' },
+    )).not.toThrow()
+
+    expect(history.listItems(ACCOUNT_A, 'task-1').map(item => item.id)).toEqual(['item-1'])
+    expect(() => history.addItem(
+      ACCOUNT_B,
+      'task-1',
+      { id: 'cross-account', photoIndexId: 'photo-1' },
+    )).toThrow('does not belong to account')
+    expect(() => history.addItem(
+      ACCOUNT_A,
+      'task-1',
+      { id: 'cross-account-photo', photoIndexId: 'photo-b' },
+    )).toThrow('does not belong to account')
   })
 })

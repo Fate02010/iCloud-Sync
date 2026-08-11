@@ -24,6 +24,7 @@ function makeRow(overrides: Partial<PhotoIndexRow> = {}): PhotoIndexRow {
     localFileStatus: 'available',
     localCheckedAt: '2026-08-05T00:00:00.000Z',
     remoteDeleted: false,
+    remoteDeletedAt: null,
     createdAt: '2025-01-01T00:00:00.000Z',
     updatedAt: '2026-08-05T00:00:00.000Z',
     ...overrides,

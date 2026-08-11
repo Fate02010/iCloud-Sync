@@ -37,6 +37,7 @@ export interface PhotoIndexRow {
   localFileStatus: LocalMediaStatus
   localCheckedAt: string | null
   remoteDeleted: boolean
+  remoteDeletedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -85,6 +86,7 @@ interface PhotoDBRow {
   local_file_status: LocalMediaStatus
   local_checked_at: string | null
   remote_deleted: number
+  remote_deleted_at: string | null
   created_at: string
   updated_at: string
 }
@@ -123,6 +125,7 @@ function mapPhoto(row: PhotoDBRow): PhotoIndexRow {
     localFileStatus: row.local_file_status,
     localCheckedAt: row.local_checked_at,
     remoteDeleted: row.remote_deleted === 1,
+    remoteDeletedAt: row.remote_deleted_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -137,11 +140,12 @@ export class PhotoIndexRepository {
         `INSERT INTO photo_index (
           id, account_id, remote_id, filename, file_type, mime_type,
           file_size, width, height, taken_at, album_id, local_path,
-          checksum, downloaded, remote_deleted
+          checksum, downloaded, remote_deleted, remote_deleted_at
         ) VALUES (
           @id, @account_id, @remote_id, @filename, @file_type, @mime_type,
           @file_size, @width, @height, @taken_at, @album_id, @local_path,
-          @checksum, @downloaded, @remote_deleted
+          @checksum, @downloaded, @remote_deleted,
+          CASE WHEN @remote_deleted = 1 THEN datetime('now') ELSE NULL END
         )
         ON CONFLICT(account_id, remote_id) DO UPDATE SET
           filename = excluded.filename,
@@ -154,6 +158,11 @@ export class PhotoIndexRepository {
           album_id = excluded.album_id,
           checksum = excluded.checksum,
           remote_deleted = excluded.remote_deleted,
+          remote_deleted_at = CASE
+            WHEN excluded.remote_deleted = 1
+              THEN COALESCE(photo_index.remote_deleted_at, excluded.remote_deleted_at)
+            ELSE NULL
+          END,
           local_path = CASE
             WHEN excluded.downloaded = 1 AND excluded.local_path IS NOT NULL
               THEN excluded.local_path
@@ -192,6 +201,40 @@ export class PhotoIndexRepository {
         downloaded: photo.downloaded ? 1 : 0,
         remote_deleted: photo.remoteDeleted ? 1 : 0,
       })
+  }
+
+  upsertAndMarkSeen(
+    accountId: string,
+    photo: PhotoIndexInput,
+    scanId: string,
+  ): { firstSeenInScan: boolean } {
+    return this.db.transaction(() => {
+      const runningLibraryFullScan = this.db.prepare(
+        `SELECT 1 FROM catalog_scans
+         WHERE id = ? AND account_id = ?
+           AND scope_type = 'library' AND scope_id = ''
+           AND kind = 'full' AND status = 'running'`,
+      ).get(scanId, accountId)
+      if (!runningLibraryFullScan) {
+        return { firstSeenInScan: false }
+      }
+
+      this.upsert(accountId, photo)
+      const result = this.db.prepare(
+        `UPDATE photo_index
+         SET last_seen_full_scan_id = ?, remote_deleted = 0,
+             remote_deleted_at = NULL, updated_at = datetime('now')
+         WHERE account_id = ? AND remote_id = ?
+           AND COALESCE(last_seen_full_scan_id, '') != ?
+           AND EXISTS (
+             SELECT 1 FROM catalog_scans
+             WHERE id = ? AND account_id = ?
+               AND scope_type = 'library' AND scope_id = ''
+               AND kind = 'full' AND status = 'running'
+           )`,
+      ).run(scanId, accountId, photo.remoteId, scanId, scanId, accountId)
+      return { firstSeenInScan: result.changes === 1 }
+    })()
   }
 
   list(accountId: string, options: ListOptions): PaginatedResult<PhotoIndexRow> {
